@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings shared by several features. / Birden çok özelliğin paylaştığı metinler. -->
+<resources>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="action_app_info">App info</string>
+    <string name="action_uninstall">Uninstall</string>
+</resources>

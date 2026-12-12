@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="close">Kapat</string>
+    <string name="back">Geri</string>
+    <string name="action_app_info">Bilgi</string>
+    <string name="action_uninstall">Kaldır</string>
+</resources>
