@@ -62,6 +62,7 @@ fun RubyRoot(
     RubyTheme(
         themeMode = settings.themeMode,
         scheme = settings.colorScheme,
+        font = settings.font,
     ) {
         val isDark = RubyTheme.isDark
         LaunchedEffect(isDark) {

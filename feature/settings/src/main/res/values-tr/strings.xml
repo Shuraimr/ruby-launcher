@@ -104,4 +104,9 @@
     <string name="settings_update_whats_new">Yenilikler</string>
     <string name="settings_update_show">Göster</string>
     <string name="settings_update_hide">Gizle</string>
+    <string name="settings_font">Yazı tipi</string>
+    <string name="settings_font_inter">Inter</string>
+    <string name="settings_font_system">Sistem</string>
+    <string name="settings_font_atkinson">Atkinson</string>
+    <string name="settings_font_maple">Maple Mono</string>
 </resources>

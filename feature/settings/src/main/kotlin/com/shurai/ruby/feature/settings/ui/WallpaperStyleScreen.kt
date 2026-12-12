@@ -2,6 +2,8 @@
 // WallpaperStyleScreen: canlı önizleme, duvar kâğıdı seçimi (Android seçicisi yok), renk şemaları, tema ve simgeler (Figma 181:945).
 package com.shurai.ruby.feature.settings.ui
 
+import com.shurai.ruby.core.designsystem.theme.fontFamily
+import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.model.WallpaperKind
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -290,6 +292,16 @@ fun WallpaperStyleScreen(
                 ThemeSegmentedSelector(
                     selected = state.settings.themeMode,
                     onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetThemeMode(it)) },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
+            // Font picker: each tile previews "Aa" in its own font. / Yazı tipi seçici: her kutu "Aa"yı kendi yazı tipiyle gösterir.
+            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                SettingsGroupTitle(text = stringResource(R.string.settings_font))
+                FontSelector(
+                    selected = state.settings.font,
+                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetFont(it)) },
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -631,3 +643,67 @@ private fun ThemeSegmentedSelector(
         }
     }
 }
+
+private val FONT_ORDER = listOf(FontChoice.INTER, FontChoice.SYSTEM, FontChoice.ATKINSON, FontChoice.MAPLE_MONO)
+
+private fun fontLabelRes(font: FontChoice): Int = when (font) {
+    FontChoice.INTER -> R.string.settings_font_inter
+    FontChoice.SYSTEM -> R.string.settings_font_system
+    FontChoice.ATKINSON -> R.string.settings_font_atkinson
+    FontChoice.MAPLE_MONO -> R.string.settings_font_maple
+}
+
+/**
+ * Four equal tiles; the selected one gets the vurgu border. Names are drawn in the current UI font
+ * so they stay readable, only the "Aa" sample uses the tile's own font.
+ *
+ * Dört eşit kutu; seçili olan vurgu kenarlığı alır. Adlar okunur kalsın diye arayüzün o anki yazı
+ * tipiyle, yalnız "Aa" örneği kutunun kendi yazı tipiyle çizilir.
+ */
+@Composable
+private fun FontSelector(
+    selected: FontChoice,
+    onSelect: (FontChoice) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FONT_ORDER.forEach { font ->
+            val isSelected = font == selected
+            val shape = RoundedCornerShape(16.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(if (isSelected) colors.ton else colors.yuzey2)
+                    .border(BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.vurgu else colors.kenar), shape)
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(font) })
+                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Aa",
+                    fontFamily = font.fontFamily(),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isSelected) colors.tonUstu else colors.yazi,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(fontLabelRes(font)),
+                    fontSize = 12.sp,
+                    color = if (isSelected) colors.tonUstu else colors.yazi2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+

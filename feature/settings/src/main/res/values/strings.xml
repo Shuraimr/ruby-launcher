@@ -104,4 +104,9 @@
     <string name="settings_update_whats_new">What\'s new</string>
     <string name="settings_update_show">Show</string>
     <string name="settings_update_hide">Hide</string>
+    <string name="settings_font">Font</string>
+    <string name="settings_font_inter">Inter</string>
+    <string name="settings_font_system">System</string>
+    <string name="settings_font_atkinson">Atkinson</string>
+    <string name="settings_font_maple">Maple Mono</string>
 </resources>

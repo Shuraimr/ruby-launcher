@@ -14,6 +14,7 @@ import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.core.platform.WallpaperSource
@@ -40,6 +41,7 @@ sealed interface WallpaperStyleEvent {
     data class SetColorScheme(val id: ColorSchemeId) : WallpaperStyleEvent
     data class SetThemeMode(val mode: ThemeMode) : WallpaperStyleEvent
     data class SetThemedIcons(val enabled: Boolean) : WallpaperStyleEvent
+    data class SetFont(val font: FontChoice) : WallpaperStyleEvent
     data class ApplyPickedPhoto(val uri: Uri) : WallpaperStyleEvent
     data object RefreshSystemState : WallpaperStyleEvent
 }
@@ -105,6 +107,10 @@ class WallpaperStyleViewModel(
 
             is WallpaperStyleEvent.SetThemeMode -> viewModelScope.launch {
                 settingsRepository.setThemeMode(event.mode)
+            }
+
+            is WallpaperStyleEvent.SetFont -> viewModelScope.launch {
+                settingsRepository.setFont(event.font)
             }
 
             is WallpaperStyleEvent.SetThemedIcons -> viewModelScope.launch {

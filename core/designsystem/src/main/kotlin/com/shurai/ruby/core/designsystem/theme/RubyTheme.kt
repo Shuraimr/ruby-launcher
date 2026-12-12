@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.ThemeMode
 
 private val LocalRubyColors = staticCompositionLocalOf { TelaDark }
@@ -41,6 +42,7 @@ object RubyTheme {
 fun RubyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     scheme: ColorSchemeId = ColorSchemeId.TELA,
+    font: FontChoice = FontChoice.INTER,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -59,13 +61,14 @@ fun RubyTheme(
     }
     val motion = remember(context) { RubyMotion(animationsEnabled = animatorScale(context) != 0f) }
     val materialScheme = remember(colors, dark) { colors.toMaterialScheme(dark) }
+    val typography = remember(font) { rubyTypography(font.fontFamily()) }
 
     CompositionLocalProvider(
         LocalRubyColors provides colors,
         LocalRubyMotion provides motion,
         LocalRubyIsDark provides dark,
     ) {
-        MaterialTheme(colorScheme = materialScheme, content = content)
+        MaterialTheme(colorScheme = materialScheme, typography = typography, content = content)
     }
 }
 

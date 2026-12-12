@@ -7,6 +7,9 @@ import java.nio.charset.StandardCharsets
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
+/** App font; the same choices as rubychat. / Uygulama yazı tipi; rubychat ile aynı seçenekler. */
+enum class FontChoice { INTER, SYSTEM, ATKINSON, MAPLE_MONO }
+
 /**
  * What RUBY draws behind the home screen. None of these touch the system wallpaper: PHOTO is a
  * copy kept in RUBY's own files, SYSTEM only lets the existing system wallpaper show through.
@@ -59,6 +62,7 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorScheme: ColorSchemeId = ColorSchemeId.TELA,
     val themedIcons: Boolean = true,
+    val font: FontChoice = FontChoice.INTER,
     val wallpaperKind: WallpaperKind = WallpaperKind.RUBY,
     /** Bumped on every new photo so cached bitmaps reload. / Her yeni fotoğrafta artar; önbellekteki görsel yenilenir. */
     val wallpaperPhotoVersion: Long = 0L,

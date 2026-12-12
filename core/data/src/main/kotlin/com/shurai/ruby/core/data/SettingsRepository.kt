@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.model.FontChoice
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -43,6 +44,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setColorScheme(id: ColorSchemeId) = update { it[COLOR_SCHEME] = id.name }
 
     suspend fun setThemedIcons(enabled: Boolean) = update { it[THEMED_ICONS] = enabled }
+
+    suspend fun setFont(font: FontChoice) = update { it[FONT] = font.name }
 
     suspend fun setWallpaperKind(kind: WallpaperKind) = update { it[WALLPAPER_KIND] = kind.name }
 
@@ -103,6 +106,7 @@ class SettingsRepository(private val context: Context) {
             themeMode = enumOrNull<ThemeMode>(this[THEME_MODE]) ?: defaults.themeMode,
             colorScheme = enumOrNull<ColorSchemeId>(this[COLOR_SCHEME]) ?: defaults.colorScheme,
             themedIcons = this[THEMED_ICONS] ?: defaults.themedIcons,
+            font = enumOrNull<FontChoice>(this[FONT]) ?: defaults.font,
             // v0.1.0 stored a boolean; read it as a fallback so the choice survives the update.
             // v0.1.0 bir boolean saklıyordu; seçim güncellemede kaybolmasın diye yedek olarak okunur.
             wallpaperKind = enumOrNull<WallpaperKind>(this[WALLPAPER_KIND])
@@ -126,6 +130,7 @@ class SettingsRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val COLOR_SCHEME = stringPreferencesKey("color_scheme")
         val THEMED_ICONS = booleanPreferencesKey("themed_icons")
+        val FONT = stringPreferencesKey("font")
         val RUBY_WALLPAPER = booleanPreferencesKey("ruby_wallpaper")
         val WALLPAPER_KIND = stringPreferencesKey("wallpaper_kind")
         val WALLPAPER_PHOTO_VERSION = longPreferencesKey("wallpaper_photo_version")
