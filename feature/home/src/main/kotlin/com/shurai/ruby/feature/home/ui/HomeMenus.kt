@@ -698,11 +698,11 @@ private fun EmptyMenuRow(
 }
 
 /**
- * Open folder card (Figma D): [RubyScrim] + [RubyAnimatedPopup] originating from the folder tile's center,
+ * Open folder card (Figma D): [RubyScrim] + [FolderContainerTransform] growing out of the tapped folder tile,
  * `yuzey2` corner 28 card, tap-to-edit title saving on IME Done, scrollable 4-column app grid,
  * long-press for app menu or drag out to remove from folder onto home.
  *
- * Açık klasör kartı (Figma D): klasör simgesinin merkezinden açılan [RubyScrim] + [RubyAnimatedPopup],
+ * Açık klasör kartı (Figma D): dokunulan klasör kutusunun içinden büyüyen [RubyScrim] + [FolderContainerTransform],
  * köşe 28 `yuzey2` kart, dokununca satır içi düzenlenip Tamam'da kaydedilen başlık, kaydırılabilir
  * 4 sütunlu simge ızgarası, uzun basmada menü ve dışarı sürükleyerek klasörden çıkarma.
  */
@@ -744,172 +744,185 @@ internal fun HomeFolderOverlay(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val screenW = constraints.maxWidth.coerceAtLeast(1)
-        val screenH = constraints.maxHeight.coerceAtLeast(1)
-        val origin = folder.anchor?.let { a ->
-            val cx = ((a.left + a.right) * 0.5f / screenW).coerceIn(0.1f, 0.9f)
-            val cy = ((a.top + a.bottom) * 0.5f / screenH).coerceIn(0.1f, 0.9f)
-            TransformOrigin(cx, cy)
-        } ?: TransformOrigin.Center
-
-        RubyScrim(
-            visible = visible,
-            onClick = {
-                if (editing) commitRename()
-                onDismiss()
-            },
-            alpha = 0.55f,
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            RubyAnimatedPopup(
-                visible = visible,
-                transformOrigin = origin,
-                onExitFinished = onExitFinished,
+    // Title row and app grid; shared by the container transform and the fallback popup.
+    // Başlık satırı ve simge ızgarası; kap dönüşümü ile yedek açılır pencere ortak kullanır.
+    val panelContent: @Composable () -> Unit = {
+        Column(modifier = Modifier.padding(18.dp)) {
+            // Folder title row: tap to edit inline, save on keyboard Done.
+            // Klasör başlık satırı: dokun → satır içi düzenleme, klavye Tamam'da kaydet.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(
+                        if (!editing && !layoutLocked) {
+                            Modifier.clickable(role = Role.Button) { editing = true }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 360.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { if (editing) commitRename() },
+                if (editing) {
+                    BasicTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.yazi,
                         ),
-                    shape = RoundedCornerShape(28.dp),
-                    color = colors.yuzey2,
-                    border = BorderStroke(1.dp, colors.kenar),
-                    shadowElevation = 8.dp,
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        // Folder title row: tap to edit inline, save on keyboard Done.
-                        // Klasör başlık satırı: dokun → satır içi düzenleme, klavye Tamam'da kaydet.
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .then(
-                                    if (!editing && !layoutLocked) {
-                                        Modifier.clickable(role = Role.Button) { editing = true }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (editing) {
-                                BasicTextField(
-                                    value = draftName,
-                                    onValueChange = { draftName = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.yazi,
-                                    ),
-                                    cursorBrush = SolidColor(colors.vurgu),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = { commitRename() }),
-                                    decorationBox = { inner ->
-                                        Box(modifier = Modifier.fillMaxWidth()) {
-                                            if (draftName.isEmpty()) {
-                                                Text(
-                                                    text = stringResource(R.string.folder_name_placeholder),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = colors.yazi2,
-                                                )
-                                            }
-                                            inner()
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .focusRequester(focusRequester),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .clickable(role = Role.Button) { commitRename() },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = RubyIcons.Check,
-                                        contentDescription = null,
-                                        tint = colors.vurgu,
-                                        modifier = Modifier.size(20.dp),
+                        cursorBrush = SolidColor(colors.vurgu),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { commitRename() }),
+                        decorationBox = { inner ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (draftName.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.folder_name_placeholder),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.yazi2,
                                     )
                                 }
-                            } else {
-                                Text(
-                                    text = folder.name.ifBlank { untitled },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.yazi,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (!layoutLocked) {
-                                    Icon(
-                                        imageVector = RubyIcons.Edit,
-                                        contentDescription = stringResource(R.string.folder_action_rename),
-                                        tint = colors.yazi2,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                inner()
                             }
-                        }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { commitRename() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = RubyIcons.Check,
+                            contentDescription = null,
+                            tint = colors.vurgu,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = folder.name.ifBlank { untitled },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.yazi,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!layoutLocked) {
+                        Icon(
+                            imageVector = RubyIcons.Edit,
+                            contentDescription = stringResource(R.string.folder_action_rename),
+                            tint = colors.yazi2,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
 
-                        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
 
-                        // 4-column app grid; scrolls internally when a folder holds many apps.
-                        // 4 sütunlu simge ızgarası; uzun klasörlerde kendi içinde kayar.
-                        val rows = folder.apps.chunked(4)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rows.forEach { rowApps ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Start,
-                                ) {
-                                    for (col in 0 until 4) {
-                                        val entry = rowApps.getOrNull(col)
-                                        Box(
-                                            modifier = Modifier.weight(1f),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (entry != null) {
-                                                FolderAppIconCell(
-                                                    entry = entry,
-                                                    themedIcons = themedIcons,
-                                                    iconShape = iconShape,
-                                                    iconSize = iconSize,
-                                                    showLabels = showLabels,
-                                                    hasBadge = entry.key.packageName in badgedPackages,
-                                                    onClick = { onAppClick(entry.key) },
-                                                    onLongClick = { anchor -> onAppLongClick(entry, anchor) },
-                                                )
-                                            }
-                                        }
-                                    }
+            // 4-column app grid; scrolls internally when a folder holds many apps.
+            // 4 sütunlu simge ızgarası; uzun klasörlerde kendi içinde kayar.
+            val rows = folder.apps.chunked(4)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rows.forEach { rowApps ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                    ) {
+                        for (col in 0 until 4) {
+                            val entry = rowApps.getOrNull(col)
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (entry != null) {
+                                    FolderAppIconCell(
+                                        entry = entry,
+                                        themedIcons = themedIcons,
+                                        iconShape = iconShape,
+                                        iconSize = iconSize,
+                                        showLabels = showLabels,
+                                        hasBadge = entry.key.packageName in badgedPackages,
+                                        onClick = { onAppClick(entry.key) },
+                                        onLongClick = { anchor -> onAppLongClick(entry, anchor) },
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    RubyScrim(
+        visible = visible,
+        onClick = {
+            if (editing) commitRename()
+            onDismiss()
+        },
+        alpha = 0.55f,
+    )
+
+    val source = folder.anchor
+    if (source != null) {
+        FolderContainerTransform(
+            visible = visible,
+            source = source,
+            previewApps = folder.apps,
+            themedIcons = themedIcons,
+            iconShape = iconShape,
+            onPanelTap = { if (editing) commitRename() },
+            onExitFinished = onExitFinished,
+            content = panelContent,
+        )
+        return
+    }
+
+    // Fallback without a known tile position (e.g. a folder just created by dragging): plain centred popup.
+    // Kutunun konumu bilinmiyorsa (ör. sürükleyerek yeni oluşturulan klasör): ortada düz açılır pencere.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        RubyAnimatedPopup(
+            visible = visible,
+            transformOrigin = TransformOrigin.Center,
+            onExitFinished = onExitFinished,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { if (editing) commitRename() },
+                    ),
+                shape = RoundedCornerShape(28.dp),
+                color = colors.yuzey2,
+                border = BorderStroke(1.dp, colors.kenar),
+                shadowElevation = 8.dp,
+            ) {
+                panelContent()
             }
         }
     }

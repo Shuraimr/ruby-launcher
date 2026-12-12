@@ -81,6 +81,7 @@ import com.shurai.ruby.feature.home.ui.HomeDragUiState
 import com.shurai.ruby.feature.home.ui.WidgetResizeUiState
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
 import com.shurai.ruby.feature.home.vm.HomeUiState
+import com.shurai.ruby.feature.home.vm.MenuAnchor
 import com.shurai.ruby.feature.home.vm.OpenFolderState
 import com.shurai.ruby.feature.home.widget.AgendaDayItem
 import com.shurai.ruby.feature.home.widget.AgendaEventItem
@@ -907,6 +908,13 @@ class EkranGoruntusuTest {
             ),
         )
         captureHomeShot("53-klasor-acik", openFolderHome, widgets, iconLoader, dark = true)
+
+        // 53b: same folder opened from a tile (container transform, settled state).
+        // 53b: aynı klasör bir kutudan açılmış hâli (kap dönüşümü, oturmuş durum).
+        val openFromTile = openFolderHome.copy(
+            openFolder = openFolderHome.openFolder!!.copy(anchor = MenuAnchor(120f, 1500f, 267f, 1647f)),
+        )
+        captureHomeShot("53b-klasor-kutudan", openFromTile, widgets, iconLoader, dark = true)
 
         // 54 (E): widget resize/move preview with 2 dp ton border, bottom 40×6 dp handle & "4 × 2" pill.
         // 54 (E): 2 dp ton çerçeve, alt 40×6 dp tutamaç ve "4 × 2" boyut hapıyla widget düzenleme.

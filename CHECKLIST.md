@@ -6,6 +6,9 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## v0.3.2 (2026-12-13, telefonda doğrulanmadı)
+- [ ] Klasör açılışı kap dönüşümü: dokunulan kutu büyüyüp açık klasöre dönüşüyor, kapanınca geri küçülüyor (Robolectric karelerinde doğru)
+
 ## v0.3.1 (2026-12-12, telefonda doğrulanmadı)
 - [ ] Ayarlar › Ana ekran uygulaması: RUBY varsayılanken sistem seçicisi açılıyor, başka launcher'a dönülebiliyor
 

@@ -514,6 +514,15 @@ fun HomeContent(
                 )
             },
     ) {
+        // Declared before the grid because the grid hides the source folder tile while the folder is open
+        // or still animating closed; otherwise the tile and the growing container would show twice.
+        // Izgaradan önce tanımlı: klasör açıkken ya da kapanış animasyonu sürerken ızgara kaynak klasör
+        // simgesini gizler; yoksa simge ile büyüyen kap ekranda iki kez görünürdü.
+        val retainedFolder = rememberRetained(state.openFolder)
+        var folderMounted by remember { mutableStateOf(false) }
+        if (state.openFolder != null) folderMounted = true
+        val hiddenFolderId = if (folderMounted && retainedFolder?.anchor != null) retainedFolder.placedItemId else null
+
         Column(modifier = Modifier.fillMaxSize()) {
             // Top area: during active drag show the top action pills; otherwise at-a-glance or spacer.
             // Üst alan: sürükleme boyunca üst hedef haplarını, normalde bir bakışta başlığını göster.
@@ -579,6 +588,7 @@ fun HomeContent(
                         removingWidgetIds = state.removingWidgetIds,
                         selectedWidgetId = state.widgetMenu?.placedItemId,
                         overlaysOpen = state.hasOverlay,
+                        hiddenFolderId = hiddenFolderId,
                         dragState = activeDragState,
                         onGridBoundsChanged = { bounds ->
                             if (pageIndex == pagerState.currentPage) {
@@ -726,11 +736,8 @@ fun HomeContent(
             )
         }
 
-        // Open folder overlay (RubyScrim + RubyAnimatedPopup + inline rename + drag-out support).
-        // Açık klasör katmanı (RubyScrim + RubyAnimatedPopup + satır içi adlandırma + dışarı sürükleme).
-        val retainedFolder = rememberRetained(state.openFolder)
-        var folderMounted by remember { mutableStateOf(false) }
-        if (state.openFolder != null) folderMounted = true
+        // Open folder overlay: the tapped folder tile itself grows into the open folder (container transform).
+        // Açık klasör katmanı: dokunulan klasör kutusunun kendisi büyüyüp açık klasöre dönüşür (kap dönüşümü).
         if (folderMounted && retainedFolder != null) {
             HomeFolderOverlay(
                 visible = state.openFolder != null,
@@ -1074,6 +1081,7 @@ private fun HomeGridArea(
     removingWidgetIds: Set<Long>,
     selectedWidgetId: Long?,
     overlaysOpen: Boolean,
+    hiddenFolderId: Long?,
     dragState: HomeDragUiState?,
     onGridBoundsChanged: (ComposeRect) -> Unit,
     onCellMetricsMeasured: (Dp, Dp) -> Unit,
@@ -1219,7 +1227,9 @@ private fun HomeGridArea(
                         modifier = Modifier
                             .offset { animatedOffset }
                             .size(width = itemWidth, height = itemHeight)
-                            .graphicsLayer { alpha = if (isBeingDragged) 0f else 1f },
+                            .graphicsLayer {
+                                alpha = if (isBeingDragged || slot.placedItemId == hiddenFolderId) 0f else 1f
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isFolderTarget) {
@@ -1534,6 +1544,11 @@ private fun GridFolderIconCell(
 ) {
     val colors = RubyTheme.colors
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
+    // Tap opens from the container's own bounds (circle or box, not the label) so the open folder grows
+    // out of exactly that shape. Long-press menus keep using the whole cell.
+    // Dokunuş kabın kendi sınırlarından açılır (ad değil, daire ya da kutu); açık klasör tam o şekilden
+    // büyür. Uzun basma menüleri bütün hücreyi kullanmaya devam eder.
+    var containerAnchor by remember { mutableStateOf<MenuAnchor?>(null) }
     val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
     val shadow = if (onWallpaper && RubyTheme.isDark) {
         Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
@@ -1550,14 +1565,19 @@ private fun GridFolderIconCell(
             }
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
-                onClick = { onClick(anchor) },
+                onClick = { onClick(containerAnchor ?: anchor) },
                 onLongClick = { anchor?.let(onLongClick) },
             )
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier
+                .size(iconSize)
+                .onGloballyPositioned { coords ->
+                    val rect = coords.boundsInRoot()
+                    containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
+                },
             shape = CircleShape,
             color = colors.yuzey3,
             border = BorderStroke(1.dp, colors.kenar),
@@ -1608,6 +1628,11 @@ private fun GridFolderBoxCell(
 ) {
     val colors = RubyTheme.colors
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
+    // Tap opens from the container's own bounds (circle or box, not the label) so the open folder grows
+    // out of exactly that shape. Long-press menus keep using the whole cell.
+    // Dokunuş kabın kendi sınırlarından açılır (ad değil, daire ya da kutu); açık klasör tam o şekilden
+    // büyür. Uzun basma menüleri bütün hücreyi kullanmaya devam eder.
+    var containerAnchor by remember { mutableStateOf<MenuAnchor?>(null) }
     val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
     val shadow = if (onWallpaper && RubyTheme.isDark) {
         Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
@@ -1624,7 +1649,7 @@ private fun GridFolderBoxCell(
             }
             .clip(RoundedCornerShape(32.dp))
             .combinedClickable(
-                onClick = { onClick(anchor) },
+                onClick = { onClick(containerAnchor ?: anchor) },
                 onLongClick = { anchor?.let(onLongClick) },
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1632,7 +1657,11 @@ private fun GridFolderBoxCell(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .onGloballyPositioned { coords ->
+                    val rect = coords.boundsInRoot()
+                    containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
+                },
             shape = RoundedCornerShape(32.dp),
             color = colors.yuzey2.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, colors.kenarInce),
