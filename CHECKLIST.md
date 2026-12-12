@@ -17,4 +17,4 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Baseline Profiles + Macrobenchmark modülü
 - [ ] Başka renk şemaları
 - [ ] Uygulama içi güncelleme (GitHub sürümleri)
-- [ ] LICENSE dosyası (GPL-3.0 metni)
+- [x] LICENSE dosyası (GPL-3.0 metni)
