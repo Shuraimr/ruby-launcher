@@ -164,9 +164,9 @@
     <string name="settings_update_row_up_to_date">Güncel · %1$s</string>
     <string name="settings_backup">Yedekle ve geri yükle</string>
     <string name="settings_backup_summary">Ayarlar ve ana ekran düzeni</string>
-    <string name="settings_default_home">Varsayılan ana ekran</string>
-    <string name="settings_default_home_yes">Evet</string>
-    <string name="settings_default_home_no">Değil · uygulama gibi kullanıyorsun</string>
+    <string name="settings_default_home">Ana ekran uygulaması</string>
+    <string name="settings_default_home_yes">RUBY · başka launcher\'a geçmek için dokun</string>
+    <string name="settings_default_home_no">Başka bir launcher · RUBY uygulama gibi açılıyor</string>
 
     <!-- Yedekleme alt sayfası -->
     <string name="settings_backup_note">Ayarlarını, ana ekrandaki uygulamaları, klasörleri, widget\'ları ve gizli uygulamaları cihazında bir JSON dosyasına kaydeder.</string>

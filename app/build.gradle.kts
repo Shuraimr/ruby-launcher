@@ -11,8 +11,8 @@ android {
 
     defaultConfig {
         applicationId = "com.shurai.ruby"
-        versionCode = 6
-        versionName = "0.3.0"
+        versionCode = 7
+        versionName = "0.3.1"
     }
 
     // Robolectric needs merged resources to draw real screens in screenshot tests.

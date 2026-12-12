@@ -164,9 +164,9 @@
     <string name="settings_update_row_up_to_date">Up to date · %1$s</string>
     <string name="settings_backup">Backup &amp; restore</string>
     <string name="settings_backup_summary">Settings and home layout</string>
-    <string name="settings_default_home">Default home screen</string>
-    <string name="settings_default_home_yes">Yes</string>
-    <string name="settings_default_home_no">No · using like an app</string>
+    <string name="settings_default_home">Home app</string>
+    <string name="settings_default_home_yes">RUBY · tap to switch back to another launcher</string>
+    <string name="settings_default_home_no">Another launcher · RUBY opens like an app</string>
 
     <!-- Backup sub-page / Yedekleme alt sayfası -->
     <string name="settings_backup_note">Saves your settings, home screen apps, folders, widgets and hidden apps to a JSON file on your device.</string>

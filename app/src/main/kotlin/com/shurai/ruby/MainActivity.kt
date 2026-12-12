@@ -60,11 +60,16 @@ class MainActivity : ComponentActivity() {
         refreshSystemSignal++
     }
 
+    // Always open the system "Home app" picker: the role request returns silently when RUBY already holds the
+    // role, which left the user stuck with no way back to their own launcher from inside RUBY.
+    // Her zaman sistemin "Ana ekran uygulaması" seçicisini aç: RUBY zaten varsayılansa rol isteği sessizce
+    // dönüyordu ve kullanıcı RUBY'nin içinden kendi launcher'ına geri dönemiyordu.
     private fun requestDefaultHome() {
-        val roleIntent = systemActions.defaultHomeRequestIntent()
-        val launched = roleIntent != null && runCatching { defaultHomeLauncher.launch(roleIntent) }.isSuccess
-        if (!launched) {
-            runCatching { defaultHomeLauncher.launch(systemActions.homeSettingsIntent()) }
+        val opened = runCatching { defaultHomeLauncher.launch(systemActions.homeSettingsIntent()) }.isSuccess
+        if (!opened) {
+            systemActions.defaultHomeRequestIntent()?.let { intent ->
+                runCatching { defaultHomeLauncher.launch(intent) }
+            }
         }
     }
 
