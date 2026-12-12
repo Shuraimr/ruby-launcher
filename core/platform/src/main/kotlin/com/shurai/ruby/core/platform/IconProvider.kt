@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -28,9 +31,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** Rendered icon bitmaps. monochrome is null below API 33 or when the app has none. / API 33 altı ya da uygulamada yoksa monochrome null. */
-class IconBitmaps(val full: Bitmap, val monochrome: Bitmap?) {
-    val byteCount: Int get() = full.allocationByteCount + (monochrome?.allocationByteCount ?: 0)
+/**
+ * Rendered icon bitmaps. monochrome is null below API 33 or when the app has none;
+ * when monochrome is null, themeMask holds a 66%-scaled foreground (or full-icon fallback)
+ * that Compose duotone-tints with a ColorMatrix.
+ *
+ * Çizilmiş simge bitmap'leri. API 33 altı ya da uygulamada yoksa monochrome null olur;
+ * monochrome null iken themeMask, Compose'un ColorMatrix ile çift ton boyayacağı %66 ölçekli
+ * ön planı (ya da tam simge yedeğini) tutar.
+ */
+class IconBitmaps(
+    val full: Bitmap,
+    val monochrome: Bitmap?,
+    val themeMask: Bitmap? = null,
+) {
+    val byteCount: Int
+        get() = full.allocationByteCount +
+            (monochrome?.allocationByteCount ?: 0) +
+            (themeMask?.allocationByteCount ?: 0)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -110,7 +128,62 @@ class IconProvider(private val context: Context) {
         } else {
             null
         }
-        return IconBitmaps(full, mono)
+        val themeMask = if (mono == null) drawThemeMask(drawable, full) else null
+        return IconBitmaps(full, mono, themeMask)
+    }
+
+    /**
+     * Produces the centered 66%-scaled bitmap used for duotone theming when an app ships no monochrome layer.
+     * Adaptive icons use only the foreground layer so the app's background color does not swallow the tint;
+     * if the foreground is nearly empty (average alpha < 8%), we fall back to the full icon.
+     *
+     * Tek renk katmanı olmayan uygulamalar için çift ton boyamada kullanılacak %66 ölçekli ortalanmış bitmap.
+     * Uyarlanabilir simgede yalnız ön plan alınır; ön plan neredeyse boşsa (ortalama alfa < %8) tam simgeye düşülür.
+     */
+    private fun drawThemeMask(drawable: Drawable, full: Bitmap): Bitmap {
+        if (drawable is AdaptiveIconDrawable) {
+            val foreground = drawable.foreground
+            if (foreground != null) {
+                val candidate = bitmapOf { canvas ->
+                    canvas.save()
+                    val half = iconSizePx / 2f
+                    canvas.scale(THEME_MASK_SCALE, THEME_MASK_SCALE, half, half)
+                    drawLayer(foreground, canvas)
+                    canvas.restore()
+                }
+                if (averageAlphaInCenter(candidate) >= MIN_FOREGROUND_ALPHA) {
+                    return candidate
+                }
+                candidate.recycle()
+            }
+            // Adaptive foreground missing or nearly empty: fall back to full icon clipped to a circle.
+            // Uyarlanabilir ön plan yok ya da neredeyse boş: daireye kırpılmış tam simgeye düş.
+            return drawScaledFull(full, clipCircle = true)
+        }
+        return drawScaledFull(full, clipCircle = false)
+    }
+
+    private fun drawScaledFull(full: Bitmap, clipCircle: Boolean): Bitmap = bitmapOf { canvas ->
+        val scaled = (iconSizePx * THEME_MASK_SCALE).roundToInt().coerceAtLeast(1)
+        val pad = (iconSizePx - scaled) / 2f
+        val dst = RectF(pad, pad, pad + scaled, pad + scaled)
+        if (clipCircle) {
+            val circle = Path().apply { addOval(dst, Path.Direction.CW) }
+            canvas.clipPath(circle)
+        }
+        canvas.drawBitmap(full, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+    }
+
+    private fun averageAlphaInCenter(bitmap: Bitmap): Float {
+        val scaled = (iconSizePx * THEME_MASK_SCALE).roundToInt().coerceIn(1, iconSizePx)
+        val pad = ((iconSizePx - scaled) / 2).coerceAtLeast(0)
+        val pixels = IntArray(scaled * scaled)
+        bitmap.getPixels(pixels, 0, scaled, pad, pad, scaled, scaled)
+        var alphaSum = 0L
+        for (pixel in pixels) {
+            alphaSum += (pixel ushr 24) and 0xFF
+        }
+        return alphaSum.toFloat() / (pixels.size.toFloat() * 255f)
     }
 
     /**
@@ -149,6 +222,8 @@ class IconProvider(private val context: Context) {
 
     private companion object {
         const val ICON_SIZE_DP = 56f
+        const val THEME_MASK_SCALE = 0.66f
+        const val MIN_FOREGROUND_ALPHA = 0.08f
 
         fun cacheSizeKb(): Int = (Runtime.getRuntime().maxMemory() / 1024L / 16L).toInt()
     }

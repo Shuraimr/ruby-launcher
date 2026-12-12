@@ -116,6 +116,71 @@ object RubyIcons {
     val ArrowBack: ImageVector by lazy {
         icon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z")
     }
+
+    val ChevronRight: ImageVector by lazy {
+        icon("ChevronRight", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z")
+    }
+
+    val Check: ImageVector by lazy {
+        icon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z")
+    }
+
+    val Home: ImageVector by lazy {
+        icon(
+            "Home",
+            "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z",
+        )
+    }
+
+    val GridView: ImageVector by lazy {
+        icon(
+            "GridView",
+            "M3,3v8h8V3H3zM9,9H5V5h4v4zM3,13v8h8v-8H3zM9,19H5v-4h4v4zM13,3v8h8V3h-8zM19,9h-4V5h4v4z" +
+                "M13,13v8h8v-8h-8zM19,19h-4v-4h4v4z",
+        )
+    }
+
+    val CalendarToday: ImageVector by lazy {
+        icon(
+            "CalendarToday",
+            "M20,3h-1V1h-2v2H7V1H5v2H4c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V5" +
+                "c0,-1.1 -0.9,-2 -2,-2zM20,21H4V8h16v13z",
+        )
+    }
+
+    val Public: ImageVector by lazy {
+        icon(
+            "Public",
+            "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM11,19.93" +
+                "c-3.95,-0.49 -7,-3.85 -7,-7.93 0,-0.62 0.08,-1.21 0.21,-1.79L9,15v1c0,1.1 0.9,2 2,2v1.93z" +
+                "M17.9,17.39c-0.26,-0.81 -1,-1.39 -1.9,-1.39h-1v-3c0,-0.55 -0.45,-1 -1,-1H8v-2h2" +
+                "c0.55,0 1,-0.45 1,-1V7h2c1.1,0 2,-0.9 2,-2v-0.41c2.93,1.19 5,4.06 5,7.41 0,2.08 -0.8,3.97 -2.1,5.39z",
+        )
+    }
+
+    val SystemUpdate: ImageVector by lazy {
+        icon(
+            "SystemUpdate",
+            "M17,1.01L7,1c-1.1,0 -2,0.9 -2,2v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-1.99 -2,-1.99z" +
+                "M17,19H7V5h10v14zM16,13h-3V8h-2v5H8l4,4 4,-4z",
+        )
+    }
+
+    val PhotoLibrary: ImageVector by lazy {
+        icon(
+            "PhotoLibrary",
+            "M22,16V4c0,-1.1 -0.9,-2 -2,-2H8c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2z" +
+                "M11,12l2.03,2.71L16,11l4,5H8l3,-4zM2,6v14c0,1.1 0.9,2 2,2h14v-2H4V6H2z",
+        )
+    }
+
+    val OpenInNew: ImageVector by lazy {
+        icon(
+            "OpenInNew",
+            "M19,19H5V5h7V3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2v-7h-2v7z" +
+                "M14,3v2h3.59l-9.83,9.83 1.41,1.41L19,6.41V10h2V3h-7z",
+        )
+    }
 }
 
 private fun icon(name: String, pathData: String): ImageVector =

@@ -24,15 +24,28 @@ import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.Settings
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
+import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.feature.drawer.ui.DrawerOverlay
+import com.shurai.ruby.feature.drawer.ui.rememberDrawerController
 import com.shurai.ruby.feature.home.ui.HomeScreen
 import com.shurai.ruby.feature.search.ui.SearchOverlay
+import com.shurai.ruby.feature.settings.ui.HiddenAppsScreen
+import com.shurai.ruby.feature.settings.ui.SearchSourcesScreen
 import com.shurai.ruby.feature.settings.ui.SettingsScreen
+import com.shurai.ruby.feature.settings.ui.WallpaperStyleScreen
+import com.shurai.ruby.feature.settings.ui.WebSearchEngineScreen
 import org.koin.compose.koinInject
 
 sealed interface RubyRoute {
     data object Home : RubyRoute
     data object Settings : RubyRoute
+    data object WallpaperStyle : RubyRoute
+    data object HiddenApps : RubyRoute
+    data object SearchSources : RubyRoute
+    data object WebSearchEngine : RubyRoute
 }
 
 @Composable
@@ -58,6 +71,8 @@ fun RubyRoot(
         CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
             val backStack = remember { mutableStateListOf<RubyRoute>(RubyRoute.Home) }
             var drawerOpen by remember { mutableStateOf(false) }
+            val drawerController = rememberDrawerController()
+            val gestureScope = rememberCoroutineScope()
             var searchOpen by remember { mutableStateOf(false) }
 
             // Pressing the Home button resets Settings, Search, Drawer and any home menus/folders.
@@ -83,21 +98,34 @@ fun RubyRoot(
                     when (route) {
                         RubyRoute.Home -> NavEntry(route) {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                // When rubyWallpaper is off, the transparent window reveals the system wallpaper.
-                                // rubyWallpaper kapalıyken şeffaf pencere sistem duvar kâğıdını gösterir.
-                                if (settings.rubyWallpaper) {
-                                    RubyWallpaper(
-                                        dark = isDark,
+                                // SYSTEM draws nothing, so the transparent window shows the system wallpaper.
+                                // SYSTEM hiçbir şey çizmez; şeffaf pencere sistem duvar kâğıdını gösterir.
+                                when (settings.wallpaperKind) {
+                                    WallpaperKind.RUBY -> RubyWallpaper(dark = isDark, modifier = Modifier.fillMaxSize())
+                                    WallpaperKind.PHOTO -> PhotoWallpaper(
+                                        version = settings.wallpaperPhotoVersion,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    WallpaperKind.SYSTEM -> Unit
                                 }
 
                                 HomeScreen(
-                                    onOpenDrawer = { drawerOpen = true },
+                                    onDrawerDragStart = drawerController::startDrag,
+                                    onDrawerDrag = drawerController::drag,
+                                    onDrawerRelease = { velocityY ->
+                                        gestureScope.launch {
+                                            if (drawerController.release(velocityY)) drawerOpen = true
+                                        }
+                                    },
                                     onOpenSearch = { searchOpen = true },
                                     onOpenSettings = {
                                         if (backStack.lastOrNull() != RubyRoute.Settings) {
                                             backStack.add(RubyRoute.Settings)
+                                        }
+                                    },
+                                    onOpenWallpaperStyle = {
+                                        if (backStack.lastOrNull() != RubyRoute.WallpaperStyle) {
+                                            backStack.add(RubyRoute.WallpaperStyle)
                                         }
                                     },
                                     onRequestDefaultHome = onRequestDefaultHome,
@@ -108,6 +136,7 @@ fun RubyRoot(
 
                                 DrawerOverlay(
                                     isOpen = drawerOpen,
+                                    controller = drawerController,
                                     onDismiss = { drawerOpen = false },
                                     onOpenSearch = { searchOpen = true },
                                     onOpenSettings = {
@@ -132,8 +161,69 @@ fun RubyRoot(
                                         backStack.removeAt(backStack.lastIndex)
                                     }
                                 },
+                                onOpenWallpaperStyle = {
+                                    if (backStack.lastOrNull() != RubyRoute.WallpaperStyle) {
+                                        backStack.add(RubyRoute.WallpaperStyle)
+                                    }
+                                },
+                                onOpenHiddenApps = {
+                                    if (backStack.lastOrNull() != RubyRoute.HiddenApps) {
+                                        backStack.add(RubyRoute.HiddenApps)
+                                    }
+                                },
+                                onOpenSearchSources = {
+                                    if (backStack.lastOrNull() != RubyRoute.SearchSources) {
+                                        backStack.add(RubyRoute.SearchSources)
+                                    }
+                                },
+                                onOpenWebSearchEngine = {
+                                    if (backStack.lastOrNull() != RubyRoute.WebSearchEngine) {
+                                        backStack.add(RubyRoute.WebSearchEngine)
+                                    }
+                                },
                                 onRequestDefaultHome = onRequestDefaultHome,
                                 refreshDefaultHomeSignal = refreshSystemSignal,
+                            )
+                        }
+
+                        RubyRoute.WallpaperStyle -> NavEntry(route) {
+                            WallpaperStyleScreen(
+                                onBack = {
+                                    if (backStack.size > 1) {
+                                        backStack.removeAt(backStack.lastIndex)
+                                    }
+                                },
+                                refreshSignal = refreshSystemSignal,
+                            )
+                        }
+
+                        RubyRoute.HiddenApps -> NavEntry(route) {
+                            HiddenAppsScreen(
+                                onBack = {
+                                    if (backStack.size > 1) {
+                                        backStack.removeAt(backStack.lastIndex)
+                                    }
+                                },
+                            )
+                        }
+
+                        RubyRoute.SearchSources -> NavEntry(route) {
+                            SearchSourcesScreen(
+                                onBack = {
+                                    if (backStack.size > 1) {
+                                        backStack.removeAt(backStack.lastIndex)
+                                    }
+                                },
+                            )
+                        }
+
+                        RubyRoute.WebSearchEngine -> NavEntry(route) {
+                            WebSearchEngineScreen(
+                                onBack = {
+                                    if (backStack.size > 1) {
+                                        backStack.removeAt(backStack.lastIndex)
+                                    }
+                                },
                             )
                         }
                     }

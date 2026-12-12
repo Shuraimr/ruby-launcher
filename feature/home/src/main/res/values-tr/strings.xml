@@ -8,7 +8,6 @@
     <string name="home_action_disable">Devre dışı</string>
     <string name="home_menu_wallpaper">Duvar kâğıdı ve renk</string>
     <string name="home_menu_settings">Başlatıcı ayarları</string>
-    <string name="home_wallpaper_chooser">Duvar kâğıdı seç</string>
     <string name="home_default_prompt_title">RUBY\u2019yi varsayılan ana ekran yap</string>
     <string name="home_default_prompt_action">Varsayılan yap</string>
     <string name="home_folder_untitled">Klasör</string>

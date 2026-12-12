@@ -2,22 +2,71 @@
 <!-- Settings strings (Turkish). / Ayarlar metinleri (Türkçe). -->
 <resources>
     <string name="settings_title">Ayarlar</string>
-    <string name="settings_section_appearance">Görünüm</string>
+
+    <!-- Duvar kâğıdı ve stil -->
+    <string name="settings_wallpaper_style">Duvar kâğıdı ve stil</string>
+    <string name="settings_wallpaper_summary_ruby">RUBY kristal</string>
+    <string name="settings_wallpaper_summary_photo">Kendi fotoğrafın</string>
+    <string name="settings_wallpaper_summary_system">Sistem</string>
+    <string name="settings_hero_summary">%1$s · %2$s · %3$s</string>
+
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_system">Sistem</string>
     <string name="settings_theme_dark">Koyu</string>
     <string name="settings_theme_light">Açık</string>
-    <string name="settings_color_scheme">Renk şeması</string>
-    <string name="settings_scheme_tela">Tela</string>
-    <string name="settings_themed_icons">Temalı simgeler</string>
-    <string name="settings_themed_icons_summary">Tek renkli uygulama simgelerini tema rengiyle boya</string>
-    <string name="settings_ruby_wallpaper">RUBY duvar kâğıdı</string>
-    <string name="settings_ruby_wallpaper_summary">Sistem duvar kâğıdı yerine yerleşik kristal duvar kâğıdını kullan</string>
-    <string name="settings_grid_columns">Izgara sütunu</string>
-    <string name="settings_section_home">Ana ekran</string>
-    <string name="settings_default_home">Varsayılan launcher yap</string>
-    <string name="settings_default_home_summary">Ana ekran tuşuna basınca RUBY açılsın</string>
 
+    <string name="settings_color">Renk</string>
+    <string name="settings_scheme_tela">Tela</string>
+    <string name="settings_scheme_yakut">Yakut</string>
+    <string name="settings_scheme_gece">Gece</string>
+    <string name="settings_scheme_lavanta">Lavanta</string>
+    <string name="settings_scheme_kehribar">Kehribar</string>
+    <string name="settings_scheme_dinamik">Duvar kâğıdından</string>
+    <string name="settings_scheme_dinamik_caption">Duvar kâğıdından · renkler duvar kâğıdından gelir</string>
+
+    <string name="settings_wallpaper_section">Duvar kâğıdı</string>
+    <string name="settings_wallpaper_ruby">RUBY kristal</string>
+    <string name="settings_wallpaper_current_system">Şu anki sistem</string>
+    <string name="settings_wallpaper_my_photos">Fotoğraflarım</string>
+    <string name="settings_wallpaper_scope_note">Yalnızca RUBY\'de görünür; telefonun duvar kâğıdı değişmez.</string>
+    <string name="settings_wallpaper_photo_failed">Bu fotoğraf açılamadı. Başka bir fotoğraf dene.</string>
+
+    <string name="settings_icons_section">Simgeler</string>
+    <string name="settings_themed_icons">Tüm simgeleri temaya uydur</string>
+    <string name="settings_themed_icons_summary">Tek renk katmanı olmayan simgeler de renk şemasına boyanır</string>
+
+    <!-- Ana ekran grubu -->
+    <string name="settings_section_home">Ana ekran</string>
+    <string name="settings_default_home">Varsayılan ana ekran</string>
+    <string name="settings_default_home_summary">Ana ekran tuşuna basınca RUBY açılsın</string>
+    <string name="settings_grid">Izgara</string>
+    <string name="settings_grid_summary">Satırdaki uygulama sayısı</string>
+    <string name="settings_glance">Bir bakışta</string>
+    <string name="settings_glance_summary">Ana ekranda tarih ve sıradaki alarmı göster</string>
+    <string name="settings_hidden_apps">Gizli uygulamalar</string>
+    <string name="settings_hidden_apps_none">Yok</string>
+    <plurals name="settings_hidden_apps_count">
+        <item quantity="one">%1$d uygulama</item>
+        <item quantity="other">%1$d uygulama</item>
+    </plurals>
+
+    <!-- Arama grubu -->
+    <string name="settings_section_search">Arama</string>
+    <string name="settings_search_sources">Arama kaynakları</string>
+    <string name="settings_search_source_apps">Uygulamalar</string>
+    <string name="settings_search_source_apps_always_on">Her zaman açık</string>
+    <string name="settings_search_source_shortcuts">Kısayollar</string>
+    <string name="settings_search_source_contacts">Kişiler</string>
+    <string name="settings_search_source_settings">Ayarlar</string>
+    <string name="settings_search_source_calculator">Hesap makinesi</string>
+    <string name="settings_search_source_web">Web</string>
+    <string name="settings_web_search">Web araması</string>
+    <string name="settings_engine_google">Google</string>
+    <string name="settings_engine_duckduckgo">DuckDuckGo</string>
+    <string name="settings_engine_startpage">Startpage</string>
+    <string name="settings_engine_bing">Bing</string>
+
+    <!-- Güncellemeler grubu -->
     <string name="settings_section_updates">Güncellemeler</string>
     <string name="settings_version">Sürüm</string>
     <string name="settings_version_value">Sürüm %1$s</string>

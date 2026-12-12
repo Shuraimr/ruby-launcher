@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.ThemeMode
@@ -47,9 +48,15 @@ fun RubyTheme(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    val pair = RubyColorSchemes[scheme] ?: RubyColorSchemes.getValue(ColorSchemeId.TELA)
-    val colors = if (dark) pair.first else pair.second
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val colors = when (scheme) {
+        ColorSchemeId.DINAMIK -> remember(context, dark, configuration) { dynamicRubyColors(context, dark) }
+        else -> {
+            val pair = RubyColorSchemes[scheme] ?: RubyColorSchemes.getValue(ColorSchemeId.TELA)
+            if (dark) pair.first else pair.second
+        }
+    }
     val motion = remember(context) { RubyMotion(animationsEnabled = animatorScale(context) != 0f) }
     val materialScheme = remember(colors, dark) { colors.toMaterialScheme(dark) }
 

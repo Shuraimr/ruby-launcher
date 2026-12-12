@@ -3,7 +3,25 @@
 <resources>
     <string name="search_placeholder">Uygulama, kişi, ayar ara</string>
     <string name="search_clear">Aramayı temizle</string>
+
+    <string name="search_section_calculator">HESAP MAKİNESİ</string>
     <string name="search_section_apps">UYGULAMALAR</string>
+    <string name="search_section_shortcuts">KISAYOLLAR</string>
+    <string name="search_section_contacts">KİŞİLER</string>
+    <string name="search_section_settings">AYARLAR</string>
     <string name="search_section_web">WEB</string>
+
+    <string name="search_calculator_copy">Sonucu kopyala</string>
+    <string name="search_calculator_copied">Kopyalandı</string>
+
+    <string name="search_contacts_prompt">Kişilerde de ara</string>
+    <string name="search_contacts_grant">İzin ver</string>
+    <string name="search_contacts_open_settings">Ayarlardan izin ver</string>
+    <string name="search_contact_sms">Mesaj gönder</string>
+    <string name="search_contact_call">Ara</string>
+
+    <string name="search_setting_subtitle">Ayarlar</string>
+
     <string name="search_web_action">\u201c%1$s\u201d için web\u2019de ara</string>
+    <string name="search_play_store_action">Play Store\u2019da ara</string>
 </resources>

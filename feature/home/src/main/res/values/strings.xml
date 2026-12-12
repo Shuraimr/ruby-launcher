@@ -8,7 +8,6 @@
     <string name="home_action_disable">Disable</string>
     <string name="home_menu_wallpaper">Wallpaper &amp; color</string>
     <string name="home_menu_settings">Launcher settings</string>
-    <string name="home_wallpaper_chooser">Choose wallpaper</string>
     <string name="home_default_prompt_title">Make RUBY your default home screen</string>
     <string name="home_default_prompt_action">Set as default</string>
     <string name="home_folder_untitled">Folder</string>

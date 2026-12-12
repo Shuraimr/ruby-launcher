@@ -14,9 +14,16 @@ import com.shurai.ruby.core.model.AppKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
-/** Full icon plus the optional monochrome layer (API 33+). / Tam simge ve isteğe bağlı tek renk katman (API 33+). */
+/**
+ * Full icon plus optional monochrome layer (API 33+) or centered theme mask for duotone fallback.
+ * Tam simge ve isteğe bağlı tek renk katman (API 33+) ya da çift ton yedek tema maskesi.
+ */
 @Immutable
-class AppIconImage(val full: ImageBitmap, val monochrome: ImageBitmap?)
+class AppIconImage(
+    val full: ImageBitmap,
+    val monochrome: ImageBitmap?,
+    val themeMask: ImageBitmap? = null,
+)
 
 interface AppIconLoader {
     /** Package names whose icons changed (app updated). / Simgesi değişen paket adları (uygulama güncellendi). */

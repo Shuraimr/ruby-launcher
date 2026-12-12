@@ -86,6 +86,7 @@ data class OpenFolderState(
 @Immutable
 data class HomeUiState(
     val atAGlance: AtAGlanceInfo = AtAGlanceInfo(),
+    val glanceEnabled: Boolean = true,
     val gridColumns: Int = 4,
     val themedIcons: Boolean = true,
     val dockItems: List<HomeGridSlot.App> = emptyList(),
@@ -117,7 +118,6 @@ sealed interface HomeEvent {
     data class UninstallOrDisable(val key: AppKey, val isSystemApp: Boolean) : HomeEvent
     data class OpenEmptyMenu(val point: MenuPoint) : HomeEvent
     data object DismissEmptyMenu : HomeEvent
-    data class OpenWallpaperPicker(val chooserTitle: String) : HomeEvent
     data object OpenCalendar : HomeEvent
     data object OpenAlarms : HomeEvent
     data object LaunchVoiceSearch : HomeEvent
@@ -237,11 +237,6 @@ class HomeViewModel(
                 overlays.value = overlays.value.copy(emptyMenuPoint = null)
             }
 
-            is HomeEvent.OpenWallpaperPicker -> {
-                overlays.value = HomeOverlayState()
-                viewModelScope.launch { systemActions.openWallpaperPicker(event.chooserTitle) }
-            }
-
             HomeEvent.OpenCalendar -> viewModelScope.launch { extras.openCalendar() }
             HomeEvent.OpenAlarms -> viewModelScope.launch { extras.openAlarms() }
             HomeEvent.LaunchVoiceSearch -> {
@@ -351,6 +346,7 @@ class HomeViewModel(
 
         return HomeUiState(
             atAGlance = atAGlance,
+            glanceEnabled = settings.glanceEnabled,
             gridColumns = settings.gridColumns,
             themedIcons = settings.themedIcons,
             dockItems = dockItems,

@@ -1,5 +1,5 @@
-// System actions: notification panel, web search, wallpaper picker, default-launcher role, app version.
-// Sistem eylemleri: bildirim paneli, web araması, duvar kâğıdı seçici, varsayılan launcher rolü, sürüm.
+// System actions: notification panel, web search, default-launcher role, app version.
+// Sistem eylemleri: bildirim paneli, web araması, varsayılan launcher rolü, sürüm.
 package com.shurai.ruby.core.platform
 
 import android.app.SearchManager
@@ -44,15 +44,6 @@ class SystemActions(private val context: Context) {
                 val uri = Uri.parse(WEB_SEARCH_FALLBACK + Uri.encode(query))
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-        }
-        Unit
-    }
-
-    suspend fun openWallpaperPicker(chooserTitle: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            val chooser = Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), chooserTitle)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
         }
         Unit
     }

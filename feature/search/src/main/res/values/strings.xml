@@ -3,7 +3,25 @@
 <resources>
     <string name="search_placeholder">Search apps, contacts, settings</string>
     <string name="search_clear">Clear search</string>
+
+    <string name="search_section_calculator">CALCULATOR</string>
     <string name="search_section_apps">APPS</string>
+    <string name="search_section_shortcuts">SHORTCUTS</string>
+    <string name="search_section_contacts">CONTACTS</string>
+    <string name="search_section_settings">SETTINGS</string>
     <string name="search_section_web">WEB</string>
+
+    <string name="search_calculator_copy">Copy result</string>
+    <string name="search_calculator_copied">Copied</string>
+
+    <string name="search_contacts_prompt">Search contacts too</string>
+    <string name="search_contacts_grant">Allow</string>
+    <string name="search_contacts_open_settings">Allow in settings</string>
+    <string name="search_contact_sms">Message</string>
+    <string name="search_contact_call">Call</string>
+
+    <string name="search_setting_subtitle">Settings</string>
+
     <string name="search_web_action">Search the web for \u201c%1$s\u201d</string>
+    <string name="search_play_store_action">Search in Play Store</string>
 </resources>

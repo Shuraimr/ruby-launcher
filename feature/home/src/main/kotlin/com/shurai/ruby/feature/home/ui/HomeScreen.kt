@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -82,9 +83,12 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun HomeScreen(
-    onOpenDrawer: () -> Unit,
+    onDrawerDragStart: () -> Unit,
+    onDrawerDrag: (deltaY: Float) -> Unit,
+    onDrawerRelease: (velocityY: Float) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWallpaperStyle: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     homeResetSignal: Int,
     refreshSystemSignal: Int,
@@ -95,7 +99,6 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
-    val wallpaperChooserTitle = stringResource(R.string.home_wallpaper_chooser)
 
     LaunchedEffect(homeResetSignal) {
         if (homeResetSignal > 0) viewModel.onEvent(HomeEvent.ResetOverlays)
@@ -126,38 +129,58 @@ fun HomeScreen(
             }
             .pointerInput(state.hasOverlay, swipeThresholdPx) {
                 if (state.hasOverlay) return@pointerInput
+                // The first movement locks the direction: up drives the drawer with the finger
+                // (released past a threshold or flung, it opens), down pulls notifications once.
+                // İlk hareket yönü kilitler: yukarı çekmeceyi parmakla sürer (eşiği geçip ya da
+                // fırlatılıp bırakılınca açılır), aşağı bir kez bildirimleri indirir.
+                var mode = 0 // 0 = undecided, 1 = drawer, 2 = notifications / 0 karar yok, 1 çekmece, 2 bildirim
                 var totalDragY = 0f
-                var triggered = false
+                val tracker = VelocityTracker()
                 detectVerticalDragGestures(
                     onDragStart = {
+                        mode = 0
                         totalDragY = 0f
-                        triggered = false
+                        tracker.resetTracking()
                     },
-                    onVerticalDrag = { _, dragAmount ->
-                        if (triggered) return@detectVerticalDragGestures
-                        totalDragY += dragAmount
-                        when {
-                            totalDragY <= -swipeThresholdPx -> {
-                                triggered = true
-                                onOpenDrawer()
-                            }
-
-                            totalDragY >= swipeThresholdPx -> {
-                                triggered = true
-                                viewModel.onEvent(HomeEvent.ExpandNotifications)
+                    onVerticalDrag = { change, dragAmount ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (mode == 0) {
+                            mode = if (dragAmount < 0f) 1 else 2
+                            if (mode == 1) onDrawerDragStart()
+                        }
+                        when (mode) {
+                            1 -> onDrawerDrag(dragAmount)
+                            2 -> {
+                                totalDragY += dragAmount
+                                if (totalDragY >= swipeThresholdPx) {
+                                    mode = 3 // fired; ignore the rest / tetiklendi, gerisini yok say
+                                    viewModel.onEvent(HomeEvent.ExpandNotifications)
+                                }
                             }
                         }
+                    },
+                    onDragEnd = {
+                        if (mode == 1) onDrawerRelease(tracker.calculateVelocity().y)
+                        mode = 0
+                    },
+                    onDragCancel = {
+                        if (mode == 1) onDrawerRelease(0f)
+                        mode = 0
                     },
                 )
             },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            AtAGlanceHeader(
-                info = state.atAGlance,
-                onWallpaper = onWallpaper,
-                onDateClick = { viewModel.onEvent(HomeEvent.OpenCalendar) },
-                onAlarmClick = { viewModel.onEvent(HomeEvent.OpenAlarms) },
-            )
+            if (state.glanceEnabled) {
+                AtAGlanceHeader(
+                    info = state.atAGlance,
+                    onWallpaper = onWallpaper,
+                    onDateClick = { viewModel.onEvent(HomeEvent.OpenCalendar) },
+                    onAlarmClick = { viewModel.onEvent(HomeEvent.OpenAlarms) },
+                )
+            } else {
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            }
 
             if (state.showDefaultHomePrompt) {
                 Spacer(Modifier.height(16.dp))
@@ -231,7 +254,10 @@ fun HomeScreen(
             HomeEmptySpaceMenuOverlay(
                 point = point,
                 onDismiss = { viewModel.onEvent(HomeEvent.DismissEmptyMenu) },
-                onWallpaper = { viewModel.onEvent(HomeEvent.OpenWallpaperPicker(wallpaperChooserTitle)) },
+                onWallpaper = {
+                    viewModel.onEvent(HomeEvent.DismissEmptyMenu)
+                    onOpenWallpaperStyle()
+                },
                 onSettings = {
                     viewModel.onEvent(HomeEvent.DismissEmptyMenu)
                     onOpenSettings()

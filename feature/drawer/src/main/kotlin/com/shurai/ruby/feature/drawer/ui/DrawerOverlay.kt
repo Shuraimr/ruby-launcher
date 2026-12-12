@@ -61,6 +61,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -94,8 +95,6 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import kotlin.math.roundToInt
 
-private enum class DrawerAnchor { Open, Closed }
-
 /**
  * Full-screen drawer layer rendered above HomeScreen. Stays unmounted when fully closed so it
  * adds zero idle draw or touch overhead to the home screen.
@@ -107,14 +106,17 @@ private enum class DrawerAnchor { Open, Closed }
 @Composable
 fun DrawerOverlay(
     isOpen: Boolean,
+    controller: DrawerController,
     onDismiss: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DrawerViewModel = koinViewModel(),
 ) {
+    // A home-screen drag also mounts the layer so it can follow the finger before "open".
+    // Ana ekrandan sürükleme de katmanı ağaca ekler; böylece "açık" olmadan parmağı izleyebilir.
     var mounted by remember { mutableStateOf(isOpen) }
-    if (isOpen && !mounted) mounted = true
+    if ((isOpen || controller.isActive) && !mounted) mounted = true
     if (!mounted) return
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,7 +124,8 @@ fun DrawerOverlay(
     val motion = RubyTheme.motion
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
-    val anchorState = remember { AnchoredDraggableState(initialValue = DrawerAnchor.Closed) }
+    val anchorState = controller.anchorState
+    controller.animationsEnabled = motion.animationsEnabled
     var activeScrubLetter by remember { mutableStateOf<String?>(null) }
     var hasReachedOpen by remember { mutableStateOf(false) }
     val currentIsOpen by rememberUpdatedState(isOpen)
@@ -149,6 +152,13 @@ fun DrawerOverlay(
                 },
                 newTarget = anchorState.currentValue,
             )
+            // Apply finger movement that arrived before anchors existed, then let the drag own it.
+            // Çapalar yokken gelen parmak hareketini uygula; gerisini sürükleme yönetir.
+            if (controller.pendingDelta != 0f) {
+                anchorState.dispatchRawDelta(controller.pendingDelta)
+                controller.pendingDelta = 0f
+            }
+            if (controller.isActive && !isOpen) return@LaunchedEffect
             if (isOpen) {
                 if (motion.animationsEnabled) {
                     anchorState.animateTo(DrawerAnchor.Open)
@@ -165,6 +175,14 @@ fun DrawerOverlay(
                 }
                 mounted = false
             }
+        }
+
+        // A drag that was released below the threshold slides back; unmount once it rests closed.
+        // Eşiğin altında bırakılan sürükleme geri kayar; kapalı yerleşince katmanı ağaçtan kaldır.
+        LaunchedEffect(controller) {
+            snapshotFlow { !currentIsOpen && !controller.isActive && anchorState.settledValue == DrawerAnchor.Closed }
+                .distinctUntilChanged()
+                .collect { idleClosed -> if (idleClosed && !hasReachedOpen) mounted = false }
         }
 
         // Only dismiss on Closed after the drawer actually opened, avoiding a frame-1 false dismiss.
@@ -238,7 +256,6 @@ fun DrawerOverlay(
             }
         }
 
-        val currentOffset = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
         val visibleLetter by remember(state.itemLetters, activeScrubLetter) {
             derivedStateOf {
                 activeScrubLetter ?: state.itemLetters.getOrNull(gridState.firstVisibleItemIndex)
@@ -248,7 +265,18 @@ fun DrawerOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, currentOffset.roundToInt().coerceAtLeast(0)) }
+                // Read the offset in the layout phase only: dragging doesn't recompose the grid.
+                // Kaydırma yalnız yerleşim aşamasında okunur: sürükleme ızgarayı yeniden oluşturmaz.
+                .offset {
+                    val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
+                    IntOffset(0, o.roundToInt().coerceAtLeast(0))
+                }
+                // Fade in over the first part of the pull so the drawer doesn't appear as a hard slab.
+                // Çekişin ilk kısmında belirerek gelir; çekmece sert bir levha gibi çıkmaz.
+                .graphicsLayer {
+                    val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
+                    alpha = ((1f - o / heightPx) * 2.5f).coerceIn(0f, 1f)
+                }
                 .background(colors.yuzey1)
                 .anchoredDraggable(
                     state = anchorState,

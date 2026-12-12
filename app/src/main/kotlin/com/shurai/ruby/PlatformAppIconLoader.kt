@@ -52,6 +52,7 @@ class PlatformAppIconLoader(
         AppIconImage(
             full = full.asImageBitmap(),
             monochrome = monochrome?.asImageBitmap(),
+            themeMask = themeMask?.asImageBitmap(),
         )
 
     private companion object {

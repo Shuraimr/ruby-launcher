@@ -6,6 +6,13 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## v0.1.1 (2026-12-12, telefonda doğrulanmadı)
+- [ ] Çekmece parmağı izliyor (eşik %30, fiske 1200 px/sn), telefonda dene
+- [ ] Duvar kâğıdı yalnız RUBY içinde (RUBY / Sistem / Fotoğraf), telefonda dene: asıl launcher'ın duvar kâğıdı değişmemeli
+- [ ] Temalı simgeler (zorunlu, iki tonlu), yeni Ayarlar ve Duvar kâğıdı ve stil ekranı, telefonda dene
+- [ ] Arama: hesap makinesi, kısayollar, kişiler, ayarlar, web motoru + Play Store, telefonda dene
+- [ ] Widget v2 tasarımı Figma'da (sayfa 29, pano 183:1360); kullanıcı geliştirecek, koda girmedi
+
 ## v0.1 sürümü
 - [x] Uygulama içi güncelleyici kodlandı ve derlendi; telefonda denenmedi (GitHub sürümleri, SHA-256 doğrulama; `docs/gorevler/02-guncelleyici.md`)
 - [x] Release APK hep aynı anahtarla imzalı: `araclar/surum-apk.sh <sürüm>` (sürüm kodu `app/build.gradle.kts`'te her sürümde +1)

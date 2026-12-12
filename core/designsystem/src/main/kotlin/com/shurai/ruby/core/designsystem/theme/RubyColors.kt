@@ -2,8 +2,12 @@
 // Renk token'ları. Adlar Figma "Renk" değişken koleksiyonuyla aynı (Kotlin'de camelCase).
 package com.shurai.ruby.core.designsystem.theme
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -52,13 +56,99 @@ internal val TelaLight = RubyColors(
     vurguUstu = Color(0xFFFFFFFF),
 )
 
+// Static schemes share Tela's neutral surfaces so switching accent keeps contrast identical.
+// Sabit şemalar Tela'nın nötr yüzeylerini paylaşır; vurgu değişince kontrast aynı kalır.
+internal val YakutDark = TelaDark.copy(
+    vurgu = Color(0xFFFF8A9A),
+    vurguUstu = Color(0xFF3A0010),
+    ton = Color(0xFF4A1824),
+    tonUstu = Color(0xFFFFD9DF),
+)
+
+internal val YakutLight = TelaLight.copy(
+    vurgu = Color(0xFFB4233F),
+    vurguUstu = Color(0xFFFFFFFF),
+    ton = Color(0xFFFFDDE2),
+    tonUstu = Color(0xFF5C0A1F),
+)
+
+internal val GeceDark = TelaDark.copy(
+    vurgu = Color(0xFF9DB4FF),
+    vurguUstu = Color(0xFF0A1433),
+    ton = Color(0xFF1F2A4D),
+    tonUstu = Color(0xFFD6DFFF),
+)
+
+internal val GeceLight = TelaLight.copy(
+    vurgu = Color(0xFF2F55D4),
+    vurguUstu = Color(0xFFFFFFFF),
+    ton = Color(0xFFDCE5FF),
+    tonUstu = Color(0xFF14306E),
+)
+
+internal val LavantaDark = TelaDark.copy(
+    vurgu = Color(0xFFD2BEFF),
+    vurguUstu = Color(0xFF24104F),
+    ton = Color(0xFF352659),
+    tonUstu = Color(0xFFEBDDFF),
+)
+
+internal val LavantaLight = TelaLight.copy(
+    vurgu = Color(0xFF6A45C8),
+    vurguUstu = Color(0xFFFFFFFF),
+    ton = Color(0xFFEBE0FF),
+    tonUstu = Color(0xFF2E1468),
+)
+
+internal val KehribarDark = TelaDark.copy(
+    vurgu = Color(0xFFFFD77A),
+    vurguUstu = Color(0xFF3B2800),
+    ton = Color(0xFF3F300D),
+    tonUstu = Color(0xFFFFE3A6),
+)
+
+internal val KehribarLight = TelaLight.copy(
+    vurgu = Color(0xFF8A5A00),
+    vurguUstu = Color(0xFFFFFFFF),
+    ton = Color(0xFFFFEBC2),
+    tonUstu = Color(0xFF4A3000),
+)
+
 /**
- * Every colour scheme: first = dark, second = light. Adding a scheme is one line here plus one enum value.
- * Tüm renk şemaları: first = koyu, second = açık. Yeni şema burada tek satır artı bir enum değeri.
+ * Every static colour scheme: first = dark, second = light. DINAMIK is resolved from Android 12+ Material You.
+ * Tüm sabit renk şemaları: first = koyu, second = açık. DINAMIK Android 12+ Material You'dan çözülür.
  */
 val RubyColorSchemes: Map<ColorSchemeId, Pair<RubyColors, RubyColors>> = mapOf(
     ColorSchemeId.TELA to (TelaDark to TelaLight),
+    ColorSchemeId.YAKUT to (YakutDark to YakutLight),
+    ColorSchemeId.GECE to (GeceDark to GeceLight),
+    ColorSchemeId.LAVANTA to (LavantaDark to LavantaLight),
+    ColorSchemeId.KEHRIBAR to (KehribarDark to KehribarLight),
 )
+
+/**
+ * Maps Android 12+ Material You dynamic colors onto RUBY tokens. Falls back to Tela below API 31.
+ * Android 12+ Material You dinamik renklerini RUBY token'larına eşler. API 31 altında Tela'ya düşer.
+ */
+internal fun dynamicRubyColors(context: Context, dark: Boolean): RubyColors {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return if (dark) TelaDark else TelaLight
+    }
+    val cs = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    return RubyColors(
+        zemin = cs.surface,
+        yuzey1 = cs.surfaceContainerLow,
+        yuzey2 = cs.surfaceContainer,
+        yuzey3 = cs.surfaceContainerHighest,
+        kenar = cs.outlineVariant,
+        yazi = cs.onSurface,
+        yazi2 = cs.onSurfaceVariant,
+        ton = cs.primaryContainer,
+        tonUstu = cs.onPrimaryContainer,
+        vurgu = cs.primary,
+        vurguUstu = cs.onPrimary,
+    )
+}
 
 /**
  * Maps RUBY tokens onto Material 3 roles so stock M3 components (menus, switches, sheets) match the theme.

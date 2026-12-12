@@ -10,12 +10,16 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import com.shurai.ruby.core.model.WallpaperKind
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.WebSearchEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,15 +44,41 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemedIcons(enabled: Boolean) = update { it[THEMED_ICONS] = enabled }
 
-    suspend fun setRubyWallpaper(enabled: Boolean) = update { it[RUBY_WALLPAPER] = enabled }
+    suspend fun setWallpaperKind(kind: WallpaperKind) = update { it[WALLPAPER_KIND] = kind.name }
+
+    /** Marks a freshly copied photo as the wallpaper. / Yeni kopyalanan fotoğrafı duvar kâğıdı yapar. */
+    suspend fun setPhotoWallpaper(version: Long) = update {
+        it[WALLPAPER_KIND] = WallpaperKind.PHOTO.name
+        it[WALLPAPER_PHOTO_VERSION] = version
+    }
 
     suspend fun setGridColumns(columns: Int) = update {
         it[GRID_COLUMNS] = columns.coerceIn(Settings.GRID_COLUMN_OPTIONS.min(), Settings.GRID_COLUMN_OPTIONS.max())
     }
 
+    suspend fun setGlanceEnabled(enabled: Boolean) = update { it[GLANCE_ENABLED] = enabled }
+
     suspend fun setAppHidden(appId: String, hidden: Boolean) = update {
         val current = it[HIDDEN_APPS].orEmpty()
         it[HIDDEN_APPS] = if (hidden) current + appId else current - appId
+    }
+
+    /**
+     * Toggles a search provider. "apps" is always kept enabled so search can never become empty.
+     * Bir arama sağlayıcısını açar/kapatır. "apps" hep açık kalır ki arama hiç boşalmasın.
+     */
+    suspend fun setSearchProviderEnabled(providerId: String, enabled: Boolean) = update {
+        if (providerId == SearchProviderIds.APPS && !enabled) return@update
+        val current = it[DISABLED_SEARCH_PROVIDERS].orEmpty()
+        it[DISABLED_SEARCH_PROVIDERS] = if (enabled) current - providerId else current + providerId
+    }
+
+    suspend fun setDisabledSearchProviders(disabled: Set<String>) = update {
+        it[DISABLED_SEARCH_PROVIDERS] = disabled - SearchProviderIds.APPS
+    }
+
+    suspend fun setWebSearchEngine(engine: WebSearchEngine) = update {
+        it[WEB_SEARCH_ENGINE] = engine.name
     }
 
     suspend fun setDefaultHomePromptDismissed(dismissed: Boolean) = update { it[DEFAULT_HOME_PROMPT_DISMISSED] = dismissed }
@@ -68,9 +98,18 @@ class SettingsRepository(private val context: Context) {
             themeMode = enumOrNull<ThemeMode>(this[THEME_MODE]) ?: defaults.themeMode,
             colorScheme = enumOrNull<ColorSchemeId>(this[COLOR_SCHEME]) ?: defaults.colorScheme,
             themedIcons = this[THEMED_ICONS] ?: defaults.themedIcons,
-            rubyWallpaper = this[RUBY_WALLPAPER] ?: defaults.rubyWallpaper,
+            // v0.1.0 stored a boolean; read it as a fallback so the choice survives the update.
+            // v0.1.0 bir boolean saklıyordu; seçim güncellemede kaybolmasın diye yedek olarak okunur.
+            wallpaperKind = enumOrNull<WallpaperKind>(this[WALLPAPER_KIND])
+                ?: this[RUBY_WALLPAPER]?.let { if (it) WallpaperKind.RUBY else WallpaperKind.SYSTEM }
+                ?: defaults.wallpaperKind,
+            wallpaperPhotoVersion = this[WALLPAPER_PHOTO_VERSION] ?: defaults.wallpaperPhotoVersion,
             gridColumns = this[GRID_COLUMNS] ?: defaults.gridColumns,
+            glanceEnabled = this[GLANCE_ENABLED] ?: defaults.glanceEnabled,
             hiddenApps = this[HIDDEN_APPS] ?: defaults.hiddenApps,
+            disabledSearchProviders = (this[DISABLED_SEARCH_PROVIDERS] ?: defaults.disabledSearchProviders) -
+                SearchProviderIds.APPS,
+            webSearchEngine = enumOrNull<WebSearchEngine>(this[WEB_SEARCH_ENGINE]) ?: defaults.webSearchEngine,
             defaultHomePromptDismissed = this[DEFAULT_HOME_PROMPT_DISMISSED] ?: defaults.defaultHomePromptDismissed,
         )
     }
@@ -83,8 +122,13 @@ class SettingsRepository(private val context: Context) {
         val COLOR_SCHEME = stringPreferencesKey("color_scheme")
         val THEMED_ICONS = booleanPreferencesKey("themed_icons")
         val RUBY_WALLPAPER = booleanPreferencesKey("ruby_wallpaper")
+        val WALLPAPER_KIND = stringPreferencesKey("wallpaper_kind")
+        val WALLPAPER_PHOTO_VERSION = longPreferencesKey("wallpaper_photo_version")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
+        val GLANCE_ENABLED = booleanPreferencesKey("glance_enabled")
         val HIDDEN_APPS = stringSetPreferencesKey("hidden_apps")
+        val DISABLED_SEARCH_PROVIDERS = stringSetPreferencesKey("disabled_search_providers")
+        val WEB_SEARCH_ENGINE = stringPreferencesKey("web_search_engine")
         val DEFAULT_HOME_PROMPT_DISMISSED = booleanPreferencesKey("default_home_prompt_dismissed")
         val HOME_SEEDED = booleanPreferencesKey("home_seeded")
     }

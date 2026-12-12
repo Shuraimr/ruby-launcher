@@ -1,0 +1,228 @@
+// Wallpaper helper: observes system wallpaper colors (read-only) and copies picked photos into RUBY.
+// Duvar kâğıdı yardımcısı: sistem duvar kâğıdı renklerini (yalnız okuyarak) izler, seçilen fotoğrafı RUBY'ye kopyalar.
+package com.shurai.ruby.core.platform
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.shurai.ruby.core.model.WallpaperKind
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * ARGB colors extracted from WallpaperManager.getWallpaperColors(FLAG_SYSTEM).
+ * No storage permission is required and the wallpaper bitmap itself is never read.
+ *
+ * WallpaperManager.getWallpaperColors(FLAG_SYSTEM)'dan okunan ARGB renkleri.
+ * Depolama izni gerekmez ve duvar kâğıdı görüntüsünün kendisi asla okunmaz.
+ */
+data class SystemWallpaperColors(
+    val primary: Int? = null,
+    val secondary: Int? = null,
+    val tertiary: Int? = null,
+)
+
+class WallpaperSource(private val context: Context) {
+    private val wallpaperManager = WallpaperManager.getInstance(context)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _colors = MutableStateFlow(SystemWallpaperColors())
+
+    val colors: StateFlow<SystemWallpaperColors> = _colors.asStateFlow()
+
+    init {
+        // Read initial colors and register the listener off the main thread.
+        // İlk renkleri okuma ve dinleyici kaydı ana iş parçacığı dışında yapılır.
+        scope.launch {
+            _colors.value = readColorsLocked()
+            runCatching {
+                wallpaperManager.addOnColorsChangedListener(
+                    { wallpaperColors, which ->
+                        if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                            _colors.value = wallpaperColors.toSystemColors()
+                        }
+                    },
+                    Handler(Looper.getMainLooper()),
+                )
+            }
+        }
+    }
+
+    suspend fun refreshColors() = withContext(Dispatchers.IO) {
+        _colors.value = readColorsLocked()
+    }
+
+    /**
+     * Copies a picked photo into RUBY's own files (center-cropped to the screen, EXIF-rotated,
+     * re-encoded so no location/camera metadata is kept). The system wallpaper is never touched:
+     * the user tries RUBY like an app and their real launcher must stay as it was.
+     *
+     * Seçilen fotoğrafı RUBY'nin kendi dosyalarına kopyalar (ekrana göre ortadan kırpılır, EXIF'e göre
+     * döndürülür, yeniden kodlandığı için konum/kamera üstverisi kalmaz). Sistem duvar kâğıdına asla
+     * dokunulmaz: kullanıcı RUBY'yi uygulama gibi deniyor, asıl launcher'ı olduğu gibi kalmalı.
+     */
+    suspend fun importPhoto(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val (screenW, screenH) = screenDimensions()
+            val orientation = readExifOrientation(uri)
+            val decoded = decodeSampledBitmap(uri, screenW, screenH) ?: return@runCatching false
+            var oriented: Bitmap? = null
+            var cropped: Bitmap? = null
+            var finalBitmap: Bitmap? = null
+            try {
+                oriented = applyExifOrientation(decoded, orientation)
+                cropped = centerCropToAspect(oriented, screenW, screenH)
+                finalBitmap = scaleDownIfNeeded(cropped, screenW, screenH)
+
+                // Write to a temp file and rename, so a crash never leaves a half-written wallpaper.
+                // Önce geçici dosyaya yazıp yeniden adlandır; çökme yarım yazılmış duvar kâğıdı bırakmaz.
+                val target = File(context.filesDir, WallpaperKind.PHOTO_PATH)
+                target.parentFile?.mkdirs()
+                val temp = File(target.parentFile, target.name + ".tmp")
+                val ok = FileOutputStream(temp).use { out ->
+                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                }
+                ok && temp.renameTo(target)
+            } finally {
+                if (finalBitmap != null && finalBitmap !== cropped && finalBitmap !== oriented && finalBitmap !== decoded) {
+                    finalBitmap.recycle()
+                }
+                if (cropped != null && cropped !== oriented && cropped !== decoded) {
+                    cropped.recycle()
+                }
+                if (oriented != null && oriented !== decoded) {
+                    oriented.recycle()
+                }
+                decoded.recycle()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun readColorsLocked(): SystemWallpaperColors =
+        runCatching { wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }
+            .getOrNull()
+            .toSystemColors()
+
+    private fun WallpaperColors?.toSystemColors(): SystemWallpaperColors {
+        if (this == null) return SystemWallpaperColors()
+        return SystemWallpaperColors(
+            primary = primaryColor.toArgb(),
+            secondary = secondaryColor?.toArgb(),
+            tertiary = tertiaryColor?.toArgb(),
+        )
+    }
+
+    private fun screenDimensions(): Pair<Int, Int> {
+        val bounds = runCatching {
+            context.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.bounds
+        }.getOrNull()
+        val width = (bounds?.width() ?: context.resources.displayMetrics.widthPixels).coerceAtLeast(1)
+        val height = (bounds?.height() ?: context.resources.displayMetrics.heightPixels).coerceAtLeast(1)
+        return width to height
+    }
+
+    private fun readExifOrientation(uri: Uri): Int = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        } ?: ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+    private fun decodeSampledBitmap(uri: Uri, targetW: Int, targetH: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+
+        val minTarget = min(targetW, targetH).coerceAtLeast(1)
+        val maxTarget = max(targetW, targetH).coerceAtLeast(1)
+        var sample = 1
+        while ((min(rawW, rawH) / (sample * 2)) >= minTarget &&
+            (max(rawW, rawH) / (sample * 2)) >= maxTarget
+        ) {
+            sample *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        }
+    }
+
+    private fun applyExifOrientation(source: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return source
+        }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
+    private fun centerCropToAspect(source: Bitmap, targetW: Int, targetH: Int): Bitmap {
+        val srcW = source.width
+        val srcH = source.height
+        val targetAspect = targetW.toFloat() / targetH.toFloat()
+        val srcAspect = srcW.toFloat() / srcH.toFloat()
+
+        val cropW: Int
+        val cropH: Int
+        if (srcAspect > targetAspect) {
+            cropH = srcH
+            cropW = (srcH * targetAspect).roundToInt().coerceIn(1, srcW)
+        } else {
+            cropW = srcW
+            cropH = (srcW / targetAspect).roundToInt().coerceIn(1, srcH)
+        }
+        if (cropW == srcW && cropH == srcH) return source
+        val left = ((srcW - cropW) / 2).coerceAtLeast(0)
+        val top = ((srcH - cropH) / 2).coerceAtLeast(0)
+        return Bitmap.createBitmap(source, left, top, cropW, cropH)
+    }
+
+    private fun scaleDownIfNeeded(source: Bitmap, maxW: Int, maxH: Int): Bitmap {
+        if (source.width <= maxW && source.height <= maxH) return source
+        return Bitmap.createScaledBitmap(source, maxW, maxH, true)
+    }
+
+    private companion object {
+        const val JPEG_QUALITY = 92
+    }
+}

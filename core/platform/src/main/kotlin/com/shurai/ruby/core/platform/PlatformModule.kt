@@ -11,5 +11,6 @@ val platformModule = module {
     single { ShortcutsSource(androidContext()) }
     single { AppLauncher(androidContext()) }
     single { SystemActions(androidContext()) }
+    single { WallpaperSource(androidContext()) }
     single { DefaultAppsResolver(androidContext()) }
 }

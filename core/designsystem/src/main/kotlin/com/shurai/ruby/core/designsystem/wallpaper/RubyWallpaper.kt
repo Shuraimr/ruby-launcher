@@ -1,10 +1,11 @@
-// Default RUBY wallpaper: procedural faceted crystals on a dark/light base with a soft tela glow.
-// Varsayılan RUBY duvar kâğıdı: koyu/açık zemin üstünde hafif tela ışımalı, prosedürel fasetli kristaller.
+// Default RUBY wallpaper: procedural faceted crystals derived from the active colour scheme's accent.
+// Varsayılan RUBY duvar kâğıdı: etkin renk şemasının vurgusundan türetilen prosedürel fasetli kristaller.
 package com.shurai.ruby.core.designsystem.wallpaper
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import com.shurai.ruby.core.designsystem.theme.RubyColors
+import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -25,15 +28,16 @@ private const val DESIGN_W = 412f
 private const val DESIGN_H = 915f
 
 /**
- * Wallpaper artwork palette. These are fixed on purpose: the wallpaper is an illustration from
- * Figma (component set 9:691), not UI chrome, so it does not follow colour tokens.
+ * Facet palette derived from the active theme tokens so the crystal wallpaper follows every colour
+ * scheme (Tela, Yakut, Gece, Lavanta, Kehribar, Dinamik).
  *
- * Duvar kâğıdı çizim paleti. Bilerek sabit: duvar kâğıdı Figma'dan (bileşen seti 9:691) bir çizim,
- * arayüz parçası değil; bu yüzden renk token'larını izlemez.
+ * Etkin tema token'larından türetilen faset paleti; kristal duvar kâğıdı her renk şemasını izler
+ * (Tela, Yakut, Gece, Lavanta, Kehribar, Dinamik).
  */
-private class WallpaperPalette(
+private data class WallpaperPalette(
     val base: Color,
     val glow: Color,
+    val glowAlpha: Float,
     val edge: Color,
     val stops: List<Pair<Float, Color>>,
 ) {
@@ -51,42 +55,51 @@ private class WallpaperPalette(
     }
 }
 
-private val DarkPalette = WallpaperPalette(
-    base = Color(0xFF0A1212),
-    glow = Color(0xFF1E8C7E),
-    edge = Color(0xFF9BEADC).copy(alpha = 0.12f),
-    stops = listOf(
-        0f to Color(0xFF051615),
-        0.5f to Color(0xFF0A3934),
-        0.8f to Color(0xFF146A60),
-        1f to Color(0xFF3EBFAB),
-    ),
-)
-
-private val LightPalette = WallpaperPalette(
-    base = Color(0xFFEAF4F2),
-    glow = Color(0xFF5ED8C6),
-    edge = Color(0xFF0F5A52).copy(alpha = 0.10f),
-    stops = listOf(
-        0f to Color(0xFF7DC4B8),
-        0.5f to Color(0xFFA9DED5),
-        0.8f to Color(0xFFCFEEE8),
-        1f to Color(0xFFF7FCFB),
-    ),
-)
+private fun paletteFor(dark: Boolean, colors: RubyColors): WallpaperPalette =
+    if (dark) {
+        WallpaperPalette(
+            base = colors.zemin,
+            glow = colors.vurgu,
+            glowAlpha = 0.28f,
+            edge = lerp(colors.vurgu, Color.White, 0.45f).copy(alpha = 0.14f),
+            stops = listOf(
+                0f to lerp(colors.zemin, colors.vurgu, 0.08f),
+                0.5f to lerp(colors.zemin, colors.vurgu, 0.28f),
+                0.8f to lerp(colors.zemin, colors.vurgu, 0.56f),
+                1f to lerp(colors.zemin, colors.vurgu, 0.85f),
+            ),
+        )
+    } else {
+        WallpaperPalette(
+            base = colors.zemin,
+            glow = colors.vurgu,
+            glowAlpha = 0.22f,
+            edge = colors.vurgu.copy(alpha = 0.12f),
+            stops = listOf(
+                0f to lerp(colors.vurgu, Color.White, 0.42f),
+                0.5f to lerp(colors.vurgu, Color.White, 0.64f),
+                0.8f to lerp(colors.vurgu, Color.White, 0.82f),
+                1f to lerp(colors.vurgu, Color.White, 0.96f),
+            ),
+        )
+    }
 
 private class Face(val path: Path, val color: Color)
 
 /**
- * Draws the wallpaper. Paths are built in drawWithCache, i.e. only when the size changes, never per frame;
- * there is no animation, so an idle home screen does no drawing work.
+ * Draws the wallpaper. Paths are built in drawWithCache, i.e. only when the size or palette changes,
+ * never per frame; there is no animation, so an idle home screen does no drawing work.
  *
- * Duvar kâğıdını çizer. Path'ler drawWithCache içinde, yani yalnızca boyut değişince kurulur, her karede değil;
- * animasyon yok, bu yüzden boştaki ana ekran çizim işi yapmaz.
+ * Duvar kâğıdını çizer. Path'ler drawWithCache içinde, yani yalnızca boyut ya da palet değişince kurulur,
+ * her karede değil; animasyon yok, bu yüzden boştaki ana ekran çizim işi yapmaz.
  */
 @Composable
-fun RubyWallpaper(dark: Boolean, modifier: Modifier = Modifier) {
-    val palette = if (dark) DarkPalette else LightPalette
+fun RubyWallpaper(
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    colors: RubyColors = RubyTheme.colors,
+) {
+    val palette = remember(dark, colors) { paletteFor(dark, colors) }
     Spacer(
         modifier = modifier
             .fillMaxSize()
@@ -100,7 +113,10 @@ fun RubyWallpaper(dark: Boolean, modifier: Modifier = Modifier) {
                 val sy = h / DESIGN_H
                 val sr = min(sx, sy)
                 val glow = Brush.radialGradient(
-                    colors = listOf(palette.glow.copy(alpha = 0.35f), palette.glow.copy(alpha = 0f)),
+                    colors = listOf(
+                        palette.glow.copy(alpha = palette.glowAlpha),
+                        palette.glow.copy(alpha = 0f),
+                    ),
                     center = Offset(0.8f * w, 0.82f * h),
                     radius = 0.7f * max(w, h),
                 )
