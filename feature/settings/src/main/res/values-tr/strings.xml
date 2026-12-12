@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings strings (Turkish). / Ayarlar metinleri (Türkçe). -->
+<resources>
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_section_appearance">Görünüm</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_dark">Koyu</string>
+    <string name="settings_theme_light">Açık</string>
+    <string name="settings_color_scheme">Renk şeması</string>
+    <string name="settings_scheme_tela">Tela</string>
+    <string name="settings_themed_icons">Temalı simgeler</string>
+    <string name="settings_themed_icons_summary">Tek renkli uygulama simgelerini tema rengiyle boya</string>
+    <string name="settings_ruby_wallpaper">RUBY duvar kâğıdı</string>
+    <string name="settings_ruby_wallpaper_summary">Sistem duvar kâğıdı yerine yerleşik kristal duvar kâğıdını kullan</string>
+    <string name="settings_grid_columns">Izgara sütunu</string>
+    <string name="settings_section_home">Ana ekran</string>
+    <string name="settings_default_home">Varsayılan launcher yap</string>
+    <string name="settings_default_home_summary">Ana ekran tuşuna basınca RUBY açılsın</string>
+
+    <string name="settings_section_updates">Güncellemeler</string>
+    <string name="settings_version">Sürüm</string>
+    <string name="settings_version_value">Sürüm %1$s</string>
+    <string name="settings_update_checking">Denetleniyor…</string>
+    <string name="settings_update_up_to_date">Güncel</string>
+    <string name="settings_update_available">Yeni sürüm %1$s</string>
+    <string name="settings_update_downloading">İndiriliyor…</string>
+    <string name="settings_update_downloading_percent">İndiriliyor… %%%1$d</string>
+    <string name="settings_update_verifying">Doğrulanıyor…</string>
+    <string name="settings_update_ready">Kuruluma hazır (%1$s)</string>
+    <string name="settings_update_needs_permission">Bu kaynaktan kuruluma izin verip tekrar Kur\'a dokunun</string>
+    <string name="settings_update_error">Hata: %1$s</string>
+    <string name="settings_update_error_network">Ağ hatası</string>
+    <string name="settings_update_error_rate_limited">GitHub istek sınırına ulaşıldı</string>
+    <string name="settings_update_error_http">Sunucu hatası (%1$d)</string>
+    <string name="settings_update_error_invalid_response">Geçersiz sunucu yanıtı</string>
+    <string name="settings_update_error_missing_checksum">Doğrulama özeti eksik</string>
+    <string name="settings_update_error_checksum_mismatch">Dosya doğrulaması başarısız</string>
+    <string name="settings_update_error_untrusted_url">Güvenilmeyen indirme adresi</string>
+    <string name="settings_update_error_storage">Depolama hatası</string>
+    <string name="settings_update_error_version_unknown">Uygulama sürümü okunamadı</string>
+    <string name="settings_update_error_installer_unavailable">Paket kurucu açılamadı</string>
+
+    <string name="settings_update_action_check">Denetle</string>
+    <string name="settings_update_action_download">İndir</string>
+    <string name="settings_update_action_download_size">İndir (%1$s)</string>
+    <string name="settings_update_action_cancel">İptal</string>
+    <string name="settings_update_action_install">Kur</string>
+    <string name="settings_update_percent">%%%1$d</string>
+    <string name="settings_update_size_mb">%1$s MB</string>
+    <string name="settings_update_size_kb">%1$d KB</string>
+
+    <string name="settings_include_prerelease">Deneme sürümlerini de al</string>
+    <string name="settings_include_prerelease_summary">0.x beta ve deneme sürümlerini de denetle</string>
+    <string name="settings_update_whats_new">Yenilikler</string>
+    <string name="settings_update_show">Göster</string>
+    <string name="settings_update_hide">Gizle</string>
+</resources>

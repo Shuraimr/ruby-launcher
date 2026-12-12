@@ -22,7 +22,7 @@
         config = { allowUnfree = true; android_sdk.accept_license = true; };
       };
       android = pkgs.androidenv.composeAndroidPackages {
-        platformVersions = [ "36" "37" ];
+        platformVersions = [ "36" "37" "37.1" ];
         buildToolsVersions = [ "36.0.0" "35.0.0" ];
       };
       sdk = "${android.androidsdk}/libexec/android-sdk";

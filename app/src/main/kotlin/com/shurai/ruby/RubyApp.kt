@@ -1,0 +1,43 @@
+// Application entry point: starts Koin with all core and feature DI modules.
+// Uygulama giriş noktası: tüm core ve özellik Koin bağımlılık modüllerini başlatır.
+package com.shurai.ruby
+
+import android.app.Application
+import com.shurai.ruby.core.data.dataModule
+import com.shurai.ruby.core.designsystem.icon.AppIconLoader
+import com.shurai.ruby.core.platform.platformModule
+import com.shurai.ruby.core.update.UpdateRepository
+import com.shurai.ruby.core.update.updateModule
+import com.shurai.ruby.feature.drawer.di.drawerModule
+import com.shurai.ruby.feature.home.di.homeModule
+import com.shurai.ruby.feature.search.di.searchModule
+import com.shurai.ruby.feature.settings.di.settingsModule
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import org.koin.dsl.module
+
+private val appModule = module {
+    single<AppIconLoader> { PlatformAppIconLoader(get()) }
+}
+
+class RubyApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val koinApp = startKoin {
+            androidContext(this@RubyApp)
+            modules(
+                platformModule,
+                dataModule,
+                updateModule,
+                homeModule,
+                drawerModule,
+                searchModule,
+                settingsModule,
+                appModule,
+            )
+        }
+        // Background check, throttled to once every 6 hours inside the repository; the result shows in Settings.
+        // Arka planda denetim; depo içinde 6 saatte bire sınırlı, sonuç Ayarlar'da görünür.
+        koinApp.koin.get<UpdateRepository>().check(force = false)
+    }
+}

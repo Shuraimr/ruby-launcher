@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search overlay strings (Turkish). / Arama katmanı metinleri (Türkçe). -->
+<resources>
+    <string name="search_placeholder">Uygulama, kişi, ayar ara</string>
+    <string name="search_clear">Aramayı temizle</string>
+    <string name="search_section_apps">UYGULAMALAR</string>
+    <string name="search_section_web">WEB</string>
+    <string name="search_web_action">\u201c%1$s\u201d için web\u2019de ara</string>
+</resources>

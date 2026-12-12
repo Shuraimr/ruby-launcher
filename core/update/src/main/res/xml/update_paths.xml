@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exposes cached update APKs to the system package installer via FileProvider. -->
+<!-- Önbellekteki güncelleme APK'larını FileProvider üzerinden sistem kurucusuna sunar. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

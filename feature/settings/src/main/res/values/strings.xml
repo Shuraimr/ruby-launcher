@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings strings (default English). / Ayarlar metinleri (varsayılan İngilizce). -->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_color_scheme">Color scheme</string>
+    <string name="settings_scheme_tela">Tela</string>
+    <string name="settings_themed_icons">Themed icons</string>
+    <string name="settings_themed_icons_summary">Tint monochrome app icons with the theme color</string>
+    <string name="settings_ruby_wallpaper">RUBY wallpaper</string>
+    <string name="settings_ruby_wallpaper_summary">Use the built-in crystal wallpaper instead of the system wallpaper</string>
+    <string name="settings_grid_columns">Grid columns</string>
+    <string name="settings_section_home">Home screen</string>
+    <string name="settings_default_home">Set as default launcher</string>
+    <string name="settings_default_home_summary">Open RUBY when you press the Home button</string>
+
+    <string name="settings_section_updates">Updates</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_version_value">Version %1$s</string>
+    <string name="settings_update_checking">Checking…</string>
+    <string name="settings_update_up_to_date">Up to date</string>
+    <string name="settings_update_available">New version %1$s</string>
+    <string name="settings_update_downloading">Downloading…</string>
+    <string name="settings_update_downloading_percent">Downloading… %1$d%%</string>
+    <string name="settings_update_verifying">Verifying…</string>
+    <string name="settings_update_ready">Ready to install (%1$s)</string>
+    <string name="settings_update_needs_permission">Allow installs from this source, then tap Install again</string>
+    <string name="settings_update_error">Error: %1$s</string>
+    <string name="settings_update_error_network">Network error</string>
+    <string name="settings_update_error_rate_limited">GitHub rate limit reached</string>
+    <string name="settings_update_error_http">Server error (%1$d)</string>
+    <string name="settings_update_error_invalid_response">Invalid server response</string>
+    <string name="settings_update_error_missing_checksum">Missing verification checksum</string>
+    <string name="settings_update_error_checksum_mismatch">Verification failed</string>
+    <string name="settings_update_error_untrusted_url">Untrusted download address</string>
+    <string name="settings_update_error_storage">Storage error</string>
+    <string name="settings_update_error_version_unknown">Could not read app version</string>
+    <string name="settings_update_error_installer_unavailable">Installer unavailable</string>
+
+    <string name="settings_update_action_check">Check</string>
+    <string name="settings_update_action_download">Download</string>
+    <string name="settings_update_action_download_size">Download (%1$s)</string>
+    <string name="settings_update_action_cancel">Cancel</string>
+    <string name="settings_update_action_install">Install</string>
+    <string name="settings_update_percent">%1$d%%</string>
+    <string name="settings_update_size_mb">%1$s MB</string>
+    <string name="settings_update_size_kb">%1$d KB</string>
+
+    <string name="settings_include_prerelease">Include pre-releases</string>
+    <string name="settings_include_prerelease_summary">Also check for 0.x beta and test builds</string>
+    <string name="settings_update_whats_new">What\'s new</string>
+    <string name="settings_update_show">Show</string>
+    <string name="settings_update_hide">Hide</string>
+</resources>

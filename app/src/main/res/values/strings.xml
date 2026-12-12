@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App strings (default English). / Uygulama metinleri (varsayılan İngilizce). -->
+<resources>
+    <string name="app_name">RUBY</string>
+</resources>

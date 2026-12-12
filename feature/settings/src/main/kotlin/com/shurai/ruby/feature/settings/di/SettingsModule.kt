@@ -1,0 +1,17 @@
+// Koin DI module for feature:settings.
+// feature:settings için Koin bağımlılık modülü.
+package com.shurai.ruby.feature.settings.di
+
+import com.shurai.ruby.feature.settings.vm.SettingsViewModel
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+val settingsModule = module {
+    viewModel {
+        SettingsViewModel(
+            settingsRepository = get(),
+            systemActions = get(),
+            updateRepository = get(),
+        )
+    }
+}

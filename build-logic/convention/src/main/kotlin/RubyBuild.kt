@@ -11,6 +11,7 @@ import org.gradle.kotlin.dsl.getByType
 
 object RubyBuild {
     const val COMPILE_SDK = 37
+    const val COMPILE_SDK_MINOR = 1
     const val TARGET_SDK = 36
     const val MIN_SDK = 31
     const val JDK = 21

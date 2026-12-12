@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light launcher window theme: transparent over system wallpaper, no action bar. -->
+<!-- Why framework Material parent: XML Material Components library is intentionally not a dependency. -->
+<!-- Açık tema pencere stili: sistem duvar kâğıdı üstünde şeffaf, başlık çubuğu yok. -->
+<!-- Neden çerçeve Material üst teması: XML Material Components kütüphanesi bilerek bağımlılık değil. -->
+<resources>
+    <style name="Theme.Ruby" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

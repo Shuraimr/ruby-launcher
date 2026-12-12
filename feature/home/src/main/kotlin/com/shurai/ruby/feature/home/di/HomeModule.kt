@@ -1,0 +1,27 @@
+// Koin DI module for feature:home.
+// feature:home için Koin bağımlılık modülü.
+package com.shurai.ruby.feature.home.di
+
+import com.shurai.ruby.feature.home.platform.HomeAtAGlanceSource
+import com.shurai.ruby.feature.home.platform.HomeSystemExtras
+import com.shurai.ruby.feature.home.vm.HomeViewModel
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+val homeModule = module {
+    single { HomeAtAGlanceSource(androidContext()) }
+    single { HomeSystemExtras(androidContext()) }
+    viewModel {
+        HomeViewModel(
+            homeRepository = get(),
+            appsRepository = get(),
+            settingsRepository = get(),
+            appLauncher = get(),
+            shortcutsSource = get(),
+            systemActions = get(),
+            atAGlanceSource = get(),
+            extras = get(),
+        )
+    }
+}

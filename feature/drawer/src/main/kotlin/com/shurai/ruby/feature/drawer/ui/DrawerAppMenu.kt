@@ -1,0 +1,258 @@
+// Long-press menu for drawer app icons: matches the home menu style, with "Add to home" (hidden when full).
+// Çekmece uygulama simgeleri için uzun basma menüsü: ana ekran menüsüyle aynı stil, doluysa gizlenen "Ana ekrana ekle".
+package com.shurai.ruby.feature.drawer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.shurai.ruby.core.designsystem.R as DesignR
+import com.shurai.ruby.core.designsystem.component.AppIcon
+import com.shurai.ruby.core.designsystem.icon.RubyIcons
+import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.AppShortcut
+import com.shurai.ruby.feature.drawer.R
+import com.shurai.ruby.feature.drawer.vm.DrawerAppMenuState
+import com.shurai.ruby.feature.drawer.vm.DrawerShortcutRow
+import kotlin.math.roundToInt
+
+@Composable
+internal fun DrawerAppMenuOverlay(
+    state: DrawerAppMenuState,
+    themedIcons: Boolean,
+    canAddToHome: Boolean,
+    onDismiss: () -> Unit,
+    onShortcutClick: (AppShortcut) -> Unit,
+    onAppInfo: (AppKey) -> Unit,
+    onAddToHome: (AppKey) -> Unit,
+    onUninstallOrDisable: (AppKey, Boolean) -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val density = LocalDensity.current
+    val statusTopPx = WindowInsets.statusBars.getTop(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val gapPx = with(density) { 12.dp.roundToPx() }
+    val marginPx = with(density) { 12.dp.roundToPx() }
+    val menuWidthPx = with(density) { 264.dp.roundToPx() }
+    var menuSize by remember { mutableStateOf(IntSize.Zero) }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.zemin.copy(alpha = 0.72f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+    ) {
+        val screenW = constraints.maxWidth
+        val screenH = constraints.maxHeight
+
+        Box(
+            modifier = Modifier.offset {
+                IntOffset(state.anchor.left.roundToInt(), state.anchor.top.roundToInt())
+            },
+        ) {
+            AppIcon(
+                key = state.entry.key,
+                label = state.entry.label,
+                themed = themedIcons,
+                onClick = onDismiss,
+                showLabel = true,
+                onWallpaper = false,
+            )
+        }
+
+        val anchorCenterX = ((state.anchor.left + state.anchor.right) * 0.5f).roundToInt()
+        val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
+        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 120.dp.roundToPx() }
+        val minY = statusTopPx + marginPx
+        val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
+        val aboveY = state.anchor.top.roundToInt() - gapPx - effectiveH
+        val belowY = state.anchor.bottom.roundToInt() + gapPx
+        val menuY = when {
+            aboveY >= minY -> aboveY
+            belowY <= maxY -> belowY
+            else -> aboveY.coerceIn(minY, maxY)
+        }
+        val menuX = (anchorCenterX - effectiveW / 2)
+            .coerceIn(marginPx, (screenW - marginPx - effectiveW).coerceAtLeast(marginPx))
+
+        Surface(
+            modifier = Modifier
+                .offset { IntOffset(menuX, menuY) }
+                .width(264.dp)
+                .onSizeChanged { menuSize = it }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(20.dp),
+            color = colors.yuzey2,
+            border = BorderStroke(1.dp, colors.kenar),
+            shadowElevation = 6.dp,
+        ) {
+            Column {
+                if (state.shortcuts.isNotEmpty()) {
+                    state.shortcuts.forEach { row ->
+                        DrawerShortcutItem(
+                            row = row,
+                            onClick = { onShortcutClick(row.shortcut) },
+                        )
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = colors.kenar)
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    DrawerMenuButton(
+                        icon = RubyIcons.Info,
+                        label = stringResource(DesignR.string.action_app_info),
+                        onClick = { onAppInfo(state.entry.key) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (canAddToHome) {
+                        DrawerMenuButton(
+                            icon = RubyIcons.Add,
+                            label = stringResource(R.string.drawer_action_add_home),
+                            onClick = { onAddToHome(state.entry.key) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    DrawerMenuButton(
+                        icon = if (state.isSystemApp) DrawerIcons.Disable else RubyIcons.Delete,
+                        label = stringResource(
+                            if (state.isSystemApp) R.string.drawer_action_disable else DesignR.string.action_uninstall,
+                        ),
+                        onClick = { onUninstallOrDisable(state.entry.key, state.isSystemApp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerShortcutItem(
+    row: DrawerShortcutRow,
+    onClick: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (row.icon != null) {
+            Image(
+                bitmap = row.icon,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.yuzey3),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = RubyIcons.Apps,
+                    contentDescription = null,
+                    tint = colors.yazi2,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = row.shortcut.label,
+            color = colors.yazi,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DrawerMenuButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    Column(
+        modifier = modifier
+            .height(60.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.yazi,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            color = colors.yazi2,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

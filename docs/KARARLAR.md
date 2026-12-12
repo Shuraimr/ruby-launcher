@@ -61,6 +61,8 @@
 
 ## Figma
 
+- **Güncel tasarım (2026-12-12, onaylı):** rubychat dilinde baştan çizildi. Dosya `Bf4YZWhL8XfzEUx6H5ErfY`, sayfa "29 · RUBY başlatıcı (rubychat dili)" (`174:2`): bilgi mimarisi `178:894`, ana ekran `176:36`, çekmece `177:132`, arama `177:396`, simgeye uzun basma `177:596`, boş alana uzun basma `177:703`. Ana ekran tek sayfa; dock + arama tek yüzen panelde; dock etiketsiz. Aşağıdaki eski taslaklar geçersiz.
+
 - Dosya: `0uLL0I6jKKZy6IdRjMD0bH`
 - 01 · Bilgi mimarisi: düğüm `1:2` (2026-12-12, onay bekliyor)
 - 02 · Telefon (sayfa `3:2`, kaba taslak, onay bekliyor): Ana ekran `5:5`, Çekmece `5:106`, Arama `5:252`, Klasör `7:167`, Kısayol menüsü `7:239`, Düzenleme kipi `7:310`, Açık tema kopyaları y=1000 (`8:393`, `8:426`, `8:474`), Bileşenler `3:3` (simge `3:88`, arama çubuğu `3:102`)

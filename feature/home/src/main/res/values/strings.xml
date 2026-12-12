@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen strings (default English). / Ana ekran metinleri (varsayılan İngilizce). -->
+<resources>
+    <string name="home_search_placeholder">Search apps, contacts, settings</string>
+    <string name="home_voice_search">Voice search</string>
+    <string name="home_next_alarm">Alarm %1$s</string>
+    <string name="home_action_remove">Remove</string>
+    <string name="home_action_disable">Disable</string>
+    <string name="home_menu_wallpaper">Wallpaper &amp; color</string>
+    <string name="home_menu_settings">Launcher settings</string>
+    <string name="home_wallpaper_chooser">Choose wallpaper</string>
+    <string name="home_default_prompt_title">Make RUBY your default home screen</string>
+    <string name="home_default_prompt_action">Set as default</string>
+    <string name="home_folder_untitled">Folder</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen strings (Turkish). / Ana ekran metinleri (Türkçe). -->
+<resources>
+    <string name="home_search_placeholder">Uygulama, kişi, ayar ara</string>
+    <string name="home_voice_search">Sesli arama</string>
+    <string name="home_next_alarm">Alarm %1$s</string>
+    <string name="home_action_remove">Ekrandan al</string>
+    <string name="home_action_disable">Devre dışı</string>
+    <string name="home_menu_wallpaper">Duvar kâğıdı ve renk</string>
+    <string name="home_menu_settings">Başlatıcı ayarları</string>
+    <string name="home_wallpaper_chooser">Duvar kâğıdı seç</string>
+    <string name="home_default_prompt_title">RUBY\u2019yi varsayılan ana ekran yap</string>
+    <string name="home_default_prompt_action">Varsayılan yap</string>
+    <string name="home_folder_untitled">Klasör</string>
+</resources>

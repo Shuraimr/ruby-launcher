@@ -3,18 +3,38 @@
 Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 
 ## İskelet (v0.1)
-- [ ] İskelet kodu (agy, `docs/gorevler/01-iskelet.md`)
+- [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## v0.1 sürümü
+- [x] Uygulama içi güncelleyici kodlandı ve derlendi; telefonda denenmedi (GitHub sürümleri, SHA-256 doğrulama; `docs/gorevler/02-guncelleyici.md`)
+- [x] Release APK hep aynı anahtarla imzalı: `araclar/surum-apk.sh <sürüm>` (sürüm kodu `app/build.gradle.kts`'te her sürümde +1)
+- [ ] Telefonda deneme (kullanıcı, spor salonunda): varsayılan launcher yapma, çekmece, arama, uzun basma, ayarlar, güncelleyici
+
+## Temizlik (01b raporundan)
+- [ ] 48 dp arama hapı, uzun basma menüsü ve eksik simgeler (Mic, Disable, RemoveFromHome, ArrowOutward) üç feature'da yerel → core:designsystem'e taşı
+- [ ] Kısayol simgesi, sistem uygulaması sorgusu, takvim/alarm/sesli arama → core:platform'a taşı
+- [ ] HomeRepository.addToFirstFreeCell tek sayfa (page 0) kuralına uymalı; DOCK_SIZE 5
+- [ ] `runCatching` dönüş değeri uyarıları (başarısızlık sessizce yutuluyor)
+
+## Sonraki aşama: v0.2 (plan, 2026-12-12)
+Sıra: önce v0.1 deneme hataları, sonra aşağıdakiler. Her madde ayrı brif (`docs/gorevler/03-…`), Neon yazar, Claude derler.
+1. v0.1 deneme hataları (kullanıcının listesi).
+2. Sürükle bırak: ana ekranda simge taşıma, çekmeceden ana ekrana/dock'a sürükleme, üst üste bırakınca klasör. Figma'da önce çizilecek.
+3. Arama sağlayıcıları: kişiler (izinle; izin yoksa tek satır "izin ver"), ayarlar (Settings intent listesi), uygulama kısayolları.
+4. Bildirim rozetleri (NotificationListenerService, izinle).
+5. Widget'lar (`feature:widgets`, AppWidgetHost): boş alana uzun basma menüsüne "Widget ekle" satırı ancak o zaman girer.
+6. Baseline Profile + açılış ölçümü.
+
+## Temizlik (01b raporundan)
+- [ ] 48 dp arama hapı, uzun basma menüsü ve eksik simgeler (Mic, Disable, RemoveFromHome, ArrowOutward) üç feature'da yerel → core:designsystem'e taşı
+- [ ] Kısayol simgesi, sistem uygulaması sorgusu, takvim/alarm/sesli arama → core:platform'a taşı
+- [ ] HomeRepository.addToFirstFreeCell tek sayfa (page 0) kuralına uymalı; DOCK_SIZE 5
+- [ ] `runCatching` dönüş değeri uyarıları (başarısızlık sessizce yutuluyor)
+
 ## Sonra
-- [ ] Sürükle bırak (ana ekranda simge taşıma, klasör oluşturma)
-- [ ] Widget'lar (`feature:widgets`, AppWidgetHost)
 - [ ] Hareketler modülü (`feature:gestures`: çift dokun kilitle)
 - [ ] Özel alan (Private Space, Android 15+)
 - [ ] Simge paketleri (ADW/Nova)
-- [ ] Bildirim rozetleri (NotificationListenerService)
-- [ ] Arama sağlayıcıları: kişiler, kısayollar, ayarlar, hesap makinesi
-- [ ] Baseline Profiles + Macrobenchmark modülü
 - [ ] Başka renk şemaları
-- [ ] Uygulama içi güncelleme (GitHub sürümleri)
 - [x] LICENSE dosyası (GPL-3.0 metni)

@@ -14,6 +14,9 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
             extensions.configure<LibraryExtension> {
                 compileSdk = RubyBuild.COMPILE_SDK
+                // Compose 1.13 needs the 37.1 minor SDK (new APIs, no behaviour change).
+                // Compose 1.13, 37.1 ara SDK sürümünü ister (yeni API, davranış değişikliği yok).
+                compileSdkMinor = RubyBuild.COMPILE_SDK_MINOR
                 defaultConfig {
                     minSdk = RubyBuild.MIN_SDK
                 }

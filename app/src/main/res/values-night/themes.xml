@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark launcher window theme: transparent over system wallpaper, no action bar. -->
+<!-- Koyu tema pencere stili: sistem duvar kâğıdı üstünde şeffaf, başlık çubuğu yok. -->
+<resources>
+    <style name="Theme.Ruby" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

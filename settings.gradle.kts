@@ -24,5 +24,5 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "ruby-launcher"
 
 include(":app")
-include(":core:model", ":core:designsystem", ":core:data", ":core:platform")
+include(":core:model", ":core:designsystem", ":core:data", ":core:platform", ":core:update")
 include(":feature:home", ":feature:drawer", ":feature:search", ":feature:settings")

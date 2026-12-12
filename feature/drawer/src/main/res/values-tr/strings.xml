@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App drawer strings (Turkish). / Uygulama çekmecesi metinleri (Türkçe). -->
+<resources>
+    <string name="drawer_title">Uygulamalar</string>
+    <string name="drawer_settings">Başlatıcı ayarları</string>
+    <string name="drawer_tab_personal">Kişisel</string>
+    <string name="drawer_tab_work">İş</string>
+    <string name="drawer_search_placeholder">Uygulama, kişi, ayar ara</string>
+    <string name="drawer_voice_search">Sesli arama</string>
+    <string name="drawer_action_add_home">Ana ekrana ekle</string>
+    <string name="drawer_action_disable">Devre dışı</string>
+</resources>

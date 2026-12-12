@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faceted Tela crystal foreground for the adaptive launcher icon. -->
+<!-- Uyarlanabilir başlatıcı simgesi için fasetli Tela kristal ön planı. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#146A60"
+        android:pathData="M54,26 L73.8,34.2 L82,54 L73.8,73.8 L54,82 L34.2,73.8 L26,54 L34.2,34.2 Z" />
+    <path
+        android:fillColor="#5ED8C6"
+        android:pathData="M54,40 L63.9,44.1 L68,54 L63.9,63.9 L54,68 L44.1,63.9 L40,54 L44.1,44.1 Z" />
+</vector>

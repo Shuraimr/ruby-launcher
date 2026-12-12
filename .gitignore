@@ -17,3 +17,6 @@ result
 *.keystore
 keystore.properties
 .env
+
+# Local release output / Yerel sürüm çıktısı
+dist/
