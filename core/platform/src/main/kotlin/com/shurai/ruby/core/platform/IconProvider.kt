@@ -128,7 +128,11 @@ class IconProvider(private val context: Context) {
         } else {
             null
         }
-        val themeMask = if (mono == null) drawThemeMask(drawable, full) else null
+        val themeMask = if (mono == null) {
+            drawThemeMask(drawable, full).let { source -> extractGlyph(source).also { source.recycle() } }
+        } else {
+            null
+        }
         return IconBitmaps(full, mono, themeMask)
     }
 
@@ -161,6 +165,76 @@ class IconProvider(private val context: Context) {
             return drawScaledFull(full, clipCircle = true)
         }
         return drawScaledFull(full, clipCircle = false)
+    }
+
+    /**
+     * Turns any colourful icon into a one-colour glyph (white with alpha) so it can be tinted exactly
+     * like a real monochrome layer. Plain luminance duotone made busy icons muddy; instead we find the
+     * icon's dominant colour and keep what stands out from it:
+     * - Full plate (the art covers most of the circle, e.g. a white rounded square): the plate becomes
+     *   the background and everything that differs from it becomes the glyph.
+     * - Shape on transparency: the shape itself is the glyph, and parts in a clearly different colour
+     *   are cut out so inner details (a lens, a sun) stay readable.
+     *
+     * Her renkli simgeyi tek renk bir glife (beyaz + alfa) çevirir; böylece gerçek tek renk katman gibi
+     * boyanır. Düz parlaklık çift tonu kalabalık simgeleri çamurlaştırıyordu; bunun yerine simgenin baskın
+     * rengini bulup ondan ayrışanı tutarız:
+     * - Tam plaka (çizim dairenin çoğunu kaplıyor, ör. beyaz yuvarlak kare): plaka zemin olur, ondan farklı
+     *   olan her şey glif olur.
+     * - Saydam üstünde şekil: şeklin kendisi gliftir; belirgin farklı renkteki kısımlar oyulur, böylece iç
+     *   ayrıntılar (mercek, güneş) okunur kalır.
+     */
+    private fun extractGlyph(source: Bitmap): Bitmap {
+        val size = source.width
+        val pixels = IntArray(size * source.height)
+        source.getPixels(pixels, 0, size, 0, 0, size, source.height)
+
+        // Dominant colour from a 4-bit-per-channel histogram of mostly opaque pixels.
+        // Baskın renk: çoğunlukla opak piksellerin kanal başına 4 bitlik histogramından.
+        val histogram = IntArray(4096)
+        var opaque = 0
+        for (p in pixels) {
+            if ((p ushr 24) and 0xFF < 160) continue
+            opaque++
+            histogram[(((p shr 20) and 0xF) shl 8) or (((p shr 12) and 0xF) shl 4) or ((p shr 4) and 0xF)]++
+        }
+        if (opaque == 0) return source.copy(Bitmap.Config.ARGB_8888, false)
+        var best = 0
+        for (i in histogram.indices) if (histogram[i] > histogram[best]) best = i
+        val dr = ((best shr 8) and 0xF) * 17 + 8
+        val dg = ((best shr 4) and 0xF) * 17 + 8
+        val db = (best and 0xF) * 17 + 8
+
+        // The art area is a THEME_MASK_SCALE circle; >80% coverage means the icon has its own plate.
+        // Çizim alanı THEME_MASK_SCALE çaplı bir daire; %80'den fazla kaplama simgenin kendi plakası var demek.
+        val artRadius = size * THEME_MASK_SCALE / 2f
+        val artArea = (Math.PI * artRadius * artRadius).toFloat()
+        val hasPlate = opaque > artArea * PLATE_COVERAGE
+
+        val out = IntArray(pixels.size)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val a = (p ushr 24) and 0xFF
+            if (a == 0) continue
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            // Perceptual-ish distance from the dominant colour, 0..1.
+            // Baskın renkten algıya yakın uzaklık, 0..1.
+            val distance = kotlin.math.sqrt(
+                (0.30f * (r - dr) * (r - dr) + 0.59f * (g - dg) * (g - dg) + 0.11f * (b - db) * (b - db)),
+            ) / 255f
+            val differs = smoothstep(GLYPH_EDGE_LOW, GLYPH_EDGE_HIGH, distance)
+            val glyph = if (hasPlate) differs else 1f - differs * DETAIL_CUT
+            val alpha = (a * glyph).roundToInt().coerceIn(0, 255)
+            out[i] = (alpha shl 24) or 0xFFFFFF
+        }
+        return Bitmap.createBitmap(out, size, source.height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     private fun drawScaledFull(full: Bitmap, clipCircle: Boolean): Bitmap = bitmapOf { canvas ->
@@ -224,6 +298,12 @@ class IconProvider(private val context: Context) {
         const val ICON_SIZE_DP = 56f
         const val THEME_MASK_SCALE = 0.66f
         const val MIN_FOREGROUND_ALPHA = 0.08f
+
+        // Glyph extraction tuning (see extractGlyph). / Glif çıkarma ayarları (bkz. extractGlyph).
+        const val PLATE_COVERAGE = 0.8f
+        const val GLYPH_EDGE_LOW = 0.10f
+        const val GLYPH_EDGE_HIGH = 0.30f
+        const val DETAIL_CUT = 0.85f
 
         fun cacheSizeKb(): Int = (Runtime.getRuntime().maxMemory() / 1024L / 16L).toInt()
     }

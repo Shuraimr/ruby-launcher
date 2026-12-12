@@ -83,26 +83,45 @@ class HomeRepository(
     }
 
     /**
-     * First run only (flag + empty table): put the default phone, messaging, browser and camera apps
-     * in the dock. Page 0 stays empty on purpose.
+     * Fills the home once: the dock gets phone, messaging, browser and camera in its free slots, and an
+     * empty first page gets eight everyday apps in its bottom two rows (thumb zone, like the design).
+     * Runs again once for v0.1.1 users whose home was left empty; never touches a page the user arranged.
      *
-     * Yalnızca ilk kurulumda (bayrak + boş tablo): dock'a varsayılan telefon, mesaj, tarayıcı ve kamera.
-     * Sayfa 0 bilerek boş kalır.
+     * Ana ekranı bir kez doldurur: dock'un boş yuvalarına telefon, mesaj, tarayıcı, kamera; boş ilk
+     * sayfanın alttaki iki satırına sekiz gündelik uygulama (başparmak bölgesi, tasarımdaki gibi).
+     * Ana ekranı boş kalmış v0.1.1 kullanıcıları için bir kez daha çalışır; kullanıcının düzenlediği
+     * sayfaya asla dokunmaz.
      */
     private suspend fun seedIfNeeded(snapshot: AppsSnapshot) {
         if (snapshot.apps.isEmpty()) return
-        if (settingsRepository.isHomeSeeded()) return
-        if (dao.count() > 0) {
-            settingsRepository.markHomeSeeded()
-            return
-        }
+        if (settingsRepository.isHomeFilledV2()) return
         val mainApps = snapshot.apps.filter { it.key.userSerial == snapshot.mainUserSerial }
-        val keys = defaultApps.dockPackages()
+        fun keysFor(packages: List<String>) = packages
             .mapNotNull { pkg -> mainApps.firstOrNull { it.key.packageName == pkg }?.key }
             .distinct()
-            .take(HomeGrid.DOCK_SIZE)
-        dao.insertAll(keys.mapIndexed { index, key -> appRow(key, HomeCell(HomeCell.DOCK_PAGE, index, 0)) })
+
+        val rows = dao.items()
+        val dockRows = rows.filter { it.page == HomeCell.DOCK_PAGE }
+        val usedDockX = dockRows.mapTo(HashSet()) { it.x }
+        val inDock = dockRows.mapNotNull { it.toKey() }.toSet()
+        val freeDockX = (0 until HomeGrid.DOCK_SIZE).filter { it !in usedDockX }
+        val dockAdds = keysFor(defaultApps.dockPackages()).filter { it !in inDock }.take(freeDockX.size)
+        val newRows = dockAdds.mapIndexed { i, key -> appRow(key, HomeCell(HomeCell.DOCK_PAGE, freeDockX[i], 0)) }.toMutableList()
+
+        val pageZeroEmpty = rows.none { it.page == 0 }
+        if (pageZeroEmpty) {
+            val taken = inDock + dockAdds
+            val columns = HomeGrid.COLUMNS_DEFAULT
+            keysFor(defaultApps.homePackages())
+                .filter { it !in taken }
+                .take(columns * 2)
+                .forEachIndexed { i, key ->
+                    newRows += appRow(key, HomeCell(0, i % columns, HomeGrid.ROWS - 2 + i / columns))
+                }
+        }
+        if (newRows.isNotEmpty()) dao.insertAll(newRows)
         settingsRepository.markHomeSeeded()
+        settingsRepository.markHomeFilledV2()
     }
 
     /**

@@ -352,7 +352,11 @@ class HomeViewModel(
             dockItems = dockItems,
             gridSlots = gridSlots,
             voiceSearchAvailable = flags.voiceIntent != null,
-            showDefaultHomePrompt = !flags.isDefaultHome && !settings.defaultHomePromptDismissed,
+            // No card on the home screen: RUBY is tried like an app, and Settings already has
+            // a "Default home" row for when the user wants it.
+            // Ana ekranda kart yok: RUBY uygulama gibi deneniyor; isteyen için Ayarlar'da zaten
+            // "Varsayılan ana ekran" satırı var.
+            showDefaultHomePrompt = false,
             appMenu = overlay.appMenu,
             emptyMenuPoint = overlay.emptyMenuPoint,
             openFolder = openFolder,

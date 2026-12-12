@@ -88,6 +88,11 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun markHomeSeeded() = update { it[HOME_SEEDED] = true }
 
+    /** v0.1.2 one-time fill of an empty home page and half-empty dock. / v0.1.2 boş ana sayfa ve yarım dock için tek seferlik doldurma. */
+    suspend fun isHomeFilledV2(): Boolean = context.settingsStore.data.first()[HOME_FILLED_V2] ?: false
+
+    suspend fun markHomeFilledV2() = update { it[HOME_FILLED_V2] = true }
+
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.settingsStore.edit { prefs -> block(prefs) }
     }
@@ -131,5 +136,6 @@ class SettingsRepository(private val context: Context) {
         val WEB_SEARCH_ENGINE = stringPreferencesKey("web_search_engine")
         val DEFAULT_HOME_PROMPT_DISMISSED = booleanPreferencesKey("default_home_prompt_dismissed")
         val HOME_SEEDED = booleanPreferencesKey("home_seeded")
+        val HOME_FILLED_V2 = booleanPreferencesKey("home_filled_v2")
     }
 }

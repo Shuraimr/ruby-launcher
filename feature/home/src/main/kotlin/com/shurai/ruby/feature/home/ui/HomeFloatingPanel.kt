@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
@@ -94,7 +95,14 @@ internal fun HomeFloatingPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    // A full dock spreads edge to edge; a partial one stays centred instead of
+                    // pushing two icons to opposite corners.
+                    // Dolu dock kenardan kenara yayılır; eksik dock iki simgeyi iki uca itmek yerine ortada toplanır.
+                    horizontalArrangement = if (dockItems.size >= HomeGrid.DOCK_SIZE) {
+                        Arrangement.SpaceBetween
+                    } else {
+                        Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)
+                    },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     dockItems.forEach { slot ->

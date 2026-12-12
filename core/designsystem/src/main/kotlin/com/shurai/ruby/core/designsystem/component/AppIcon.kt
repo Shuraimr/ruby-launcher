@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,14 +48,14 @@ object AppIconDefaults {
 /**
  * Only the circle. Themed mode applies to every icon:
  * - Monochrome layer present: `ton` circle with the monochrome layer tinted `tonUstu`.
- * - No monochrome layer: `ton` circle with the cached 66% foreground/full mask duotone-tinted
- *   from `ton` (luminance 0) to `tonUstu` (luminance 1) via a ColorMatrix (bitmap is never rebuilt).
+ * - No monochrome layer: `ton` circle with a one-colour glyph extracted from the icon (IconProvider),
+ *   tinted `tonUstu` exactly like a monochrome layer.
  * - Themed off: the app's own full icon clipped to the circle.
  *
  * Yalnızca daire. Temalı kip tüm simgelere uygulanır:
  * - Tek renk katman varsa: `ton` daire üstünde `tonUstu` ile boyanmış tek renk katman.
- * - Tek renk katman yoksa: `ton` daire üstünde önbellekteki %66 ön plan/tam maske, ColorMatrix ile
- *   `ton` → `tonUstu` çift ton boyanır (tema değişince bitmap yeniden üretilmez).
+ * - Tek renk katman yoksa: `ton` daire üstünde simgeden çıkarılan tek renk glif (IconProvider),
+ *   tek renk katman gibi `tonUstu` ile boyanır.
  * - Temalı kapalıysa: uygulamanın kendi simgesi daireye kırpılır.
  */
 @Composable
@@ -70,9 +69,6 @@ fun AppIconBadge(
     val colors = RubyTheme.colors
     val mono = image?.monochrome
     val themeMask = image?.themeMask
-    val duotoneFilter = remember(colors.ton, colors.tonUstu) {
-        duotoneColorFilter(colors.ton, colors.tonUstu)
-    }
     Box(
         modifier = modifier
             .size(size)
@@ -95,10 +91,12 @@ fun AppIconBadge(
                     .background(colors.ton),
             )
 
+            // The theme mask is already a one-colour glyph, tinted exactly like a monochrome layer.
+            // Tema maskesi zaten tek renk bir glif; tek renk katmanla birebir aynı boyanır.
             themed && themeMask != null -> Image(
                 bitmap = themeMask,
                 contentDescription = null,
-                colorFilter = duotoneFilter,
+                colorFilter = ColorFilter.tint(colors.tonUstu),
                 modifier = Modifier
                     .fillMaxSize()
                     .background(colors.ton),
@@ -111,29 +109,6 @@ fun AppIconBadge(
             )
         }
     }
-}
-
-/**
- * Duotone ColorMatrix mapping input luminance L = 0.299R + 0.587G + 0.114B linearly onto
- * `ton + L * (tonUstu - ton)` while preserving alpha. The 5th column uses 0..255 offsets as
- * expected by Android/Compose ColorMatrix.
- *
- * Girdi parlaklığı L = 0.299R + 0.587G + 0.114B'yi alfayı koruyarak `ton + L·(tonUstu − ton)`
- * aralığına eşleyen çift ton ColorMatrix. 5. sütun Android/Compose ColorMatrix'in beklediği 0..255 aralığındadır.
- */
-private fun duotoneColorFilter(ton: Color, tonUstu: Color): ColorFilter {
-    val dr = tonUstu.red - ton.red
-    val dg = tonUstu.green - ton.green
-    val db = tonUstu.blue - ton.blue
-    val matrix = ColorMatrix(
-        floatArrayOf(
-            0.299f * dr, 0.587f * dr, 0.114f * dr, 0f, ton.red * 255f,
-            0.299f * dg, 0.587f * dg, 0.114f * dg, 0f, ton.green * 255f,
-            0.299f * db, 0.587f * db, 0.114f * db, 0f, ton.blue * 255f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-    return ColorFilter.colorMatrix(matrix)
 }
 
 /**

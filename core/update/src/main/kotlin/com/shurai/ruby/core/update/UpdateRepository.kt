@@ -1,5 +1,5 @@
-// Coordinates release checks (6-hour throttle), verified APK downloads, cancellation and installer handoff.
-// Sürüm denetimini (6 saat aralıklı), doğrulanmış APK indirmeyi, iptali ve kurucu teslimini birleştirir.
+// Coordinates release checks (30-minute throttle), verified APK downloads, cancellation and installer handoff.
+// Sürüm denetimini (30 dakika aralıklı), doğrulanmış APK indirmeyi, iptali ve kurucu teslimini birleştirir.
 package com.shurai.ruby.core.update
 
 import kotlinx.coroutines.CancellationException
@@ -69,10 +69,10 @@ class UpdateRepository(
 
     /**
      * Checks GitHub Releases for a newer build.
-     * When [force] is false, skips the network call if less than 6 hours have passed since the last check.
+     * When [force] is false, skips the network call if less than 30 minutes have passed since the last check.
      *
      * Yeni sürüm için GitHub Releases'ı denetler.
-     * [force] false iken son denetimden 6 saat geçmediyse ağa çıkmaz.
+     * [force] false iken son denetimden 30 dakika geçmediyse ağa çıkmaz.
      */
     fun check(force: Boolean = false) {
         val current = _state.value
@@ -231,6 +231,6 @@ class UpdateRepository(
     }
 
     private companion object {
-        const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+        const val CHECK_INTERVAL_MS = 30L * 60L * 1000L
     }
 }

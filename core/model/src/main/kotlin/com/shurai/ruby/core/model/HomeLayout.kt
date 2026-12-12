@@ -6,6 +6,7 @@ package com.shurai.ruby.core.model
 object HomeGrid {
     const val ROWS = 4
     const val DOCK_SIZE = 4
+    const val COLUMNS_DEFAULT = 4
 }
 
 /** page = DOCK_PAGE means the dock row. / page = DOCK_PAGE dock satırı demektir. */

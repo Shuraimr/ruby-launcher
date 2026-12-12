@@ -6,6 +6,11 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## v0.1.2 (2026-12-12, telefonda doğrulanmadı)
+- [ ] Glif çıkarma ile bütün simgeler temalı (ekran görüntüsündeki simgelerle bilgisayarda denendi), telefonda dene
+- [ ] Ana ekran ilk sayfa + dock doldurma (Xiaomi iki mesaj uygulaması), telefonda dene
+- [ ] Yazı tipi: telefonun sistem yazı tipi (eğik/mono) kullanılıyor; tasarım Inter, kullanıcıya soruldu
+
 ## v0.1.1 (2026-12-12, telefonda doğrulanmadı)
 - [ ] Çekmece parmağı izliyor (eşik %30, fiske 1200 px/sn), telefonda dene
 - [ ] Duvar kâğıdı yalnız RUBY içinde (RUBY / Sistem / Fotoğraf), telefonda dene: asıl launcher'ın duvar kâğıdı değişmemeli
