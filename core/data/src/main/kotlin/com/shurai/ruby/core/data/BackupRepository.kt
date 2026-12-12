@@ -55,11 +55,15 @@ data class BackupHomeFolder(
     val name: String,
     val cell: HomeCell,
     val apps: List<BackupAppRef>,
+    val spanX: Int = 1,
+    val spanY: Int = 1,
 )
 
 data class BackupHomeWidget(
     val kind: WidgetKind,
     val cell: HomeCell,
+    val spanX: Int = kind.spanX,
+    val spanY: Int = kind.spanY,
 )
 
 data class ParsedBackup(
@@ -225,6 +229,8 @@ class BackupRepository(
                             put("x", cell.x)
                             put("y", cell.y)
                             put("name", item.name)
+                            put("spanX", item.spanX)
+                            put("spanY", item.spanY)
                             put("apps", memberArray)
                         },
                     )
@@ -332,6 +338,8 @@ class BackupRepository(
 
                 "FOLDER" -> {
                     val name = item.optString("name").orEmpty()
+                    val spanX = item.optInt("spanX", 1).coerceAtLeast(1)
+                    val spanY = item.optInt("spanY", 1).coerceAtLeast(1)
                     val memberArr = item.optJSONArray("apps") ?: JSONArray()
                     val members = ArrayList<BackupAppRef>()
                     for (j in 0 until memberArr.length()) {
@@ -342,13 +350,15 @@ class BackupRepository(
                         members += BackupAppRef(pkg, cls, m.optLong("userSerial", 0L))
                     }
                     if (members.isNotEmpty()) {
-                        folders += BackupHomeFolder(name, cell, members)
+                        folders += BackupHomeFolder(name, cell, members, spanX, spanY)
                     }
                 }
 
                 "WIDGET" -> {
                     val kind = enumOrNull<WidgetKind>(item.optString("widgetKind")) ?: continue
-                    widgets += BackupHomeWidget(kind, cell)
+                    val spanX = item.optInt("spanX", kind.spanX).coerceAtLeast(1)
+                    val spanY = item.optInt("spanY", kind.spanY).coerceAtLeast(1)
+                    widgets += BackupHomeWidget(kind, cell, spanX, spanY)
                 }
             }
         }
@@ -366,7 +376,7 @@ class BackupRepository(
         val preview = resolveAgainstInstalled(draft, installed)
         return BackupInspectResult.Valid(
             draft.copy(
-                installedMatchCount = preview.apps.size + preview.folders.sumOf { it.third.size },
+                installedMatchCount = preview.apps.size + preview.folders.sumOf { it.apps.size },
                 skippedAppsCount = preview.skippedCount,
             ),
         )
@@ -374,8 +384,8 @@ class BackupRepository(
 
     private data class ResolvedLayout(
         val apps: List<Pair<AppKey, HomeCell>>,
-        val widgets: List<Pair<WidgetKind, HomeCell>>,
-        val folders: List<Triple<String, HomeCell, List<AppKey>>>,
+        val widgets: List<DefaultWidgetPlan>,
+        val folders: List<DefaultFolderPlan>,
         val skippedCount: Int,
     )
 
@@ -403,7 +413,7 @@ class BackupRepository(
             }
         }
 
-        val resolvedFolders = ArrayList<Triple<String, HomeCell, List<AppKey>>>()
+        val resolvedFolders = ArrayList<DefaultFolderPlan>()
         for (folder in backup.folders) {
             val members = ArrayList<AppKey>()
             for (ref in folder.apps) {
@@ -415,11 +425,17 @@ class BackupRepository(
                 }
             }
             if (members.isNotEmpty()) {
-                resolvedFolders += Triple(folder.name, folder.cell, members)
+                resolvedFolders += DefaultFolderPlan(
+                    name = folder.name,
+                    cell = folder.cell,
+                    spanX = folder.spanX,
+                    spanY = folder.spanY,
+                    apps = members,
+                )
             }
         }
 
-        val resolvedWidgets = backup.widgets.map { it.kind to it.cell }
+        val resolvedWidgets = backup.widgets.map { DefaultWidgetPlan(it.kind, it.cell, it.spanX, it.spanY) }
         return ResolvedLayout(resolvedApps, resolvedWidgets, resolvedFolders, skipped)
     }
 

@@ -53,6 +53,13 @@
 - İskeleti agy + Claude Opus yazar, sonrasını ve ara mimari danışmayı Gemini Neon yapar. Tasarım, brif ve son doğrulama Claude'da.
 - Kod yorumları önce İngilizce, sonra Türkçe yazılır ve "neden"i anlatır. Arayüz metinleri Türkçe ve İngilizce (i18n).
 
+## v0.3.0 kararları (2026-12-12, kullanıcı)
+
+- Kapsam: rubychat hareket dili (menüler dokunulan noktadan büyür, alt sayfalar parmağa bağlı sürüklenir) + sürükle-bırak (uygulama ve widget) + klasörler. Başka uygulamaların widget'ları ve kısıtlı izin rehberi bu sürümden sonra, kullanıcıya yeniden sorulacak.
+- Ana ekran artık çok sayfalı (eski "tek sayfa" kararının yerine). Varsayılan ilk açılış: sayfa 1 widget'lar + başparmak satırları, sayfa 2–3 Android uygulama kategorisine göre 2×2 kategori klasörleri (iOS Uygulama Arşivi gibi). Hepsi normal klasör; kullanıcı düzenler.
+- Mevcut kurulumlar düzeni kendiliğinden değiştirmez: Ayarlar › Ana ekran › "Varsayılan düzene dön" (onaylı).
+- Figma: pano `190:2028` (A sürükleme, B yer değiştirme, C klasör oluşturma, D klasör açık, E widget taşıma, F kategori sayfası, G hareket tablosu).
+
 ## Açık sorular
 
 - ~~Paket adı~~ → `com.shurai.ruby` (2026-12-12)

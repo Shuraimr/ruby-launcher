@@ -113,7 +113,7 @@ fun AgendaWidget(
                         .weight(1f)
                         .padding(top = 6.dp),
                 ) {
-                  val fitting = ((maxHeight + EVENT_GAP) / (EVENT_ROW_HEIGHT + EVENT_GAP)).toInt().coerceIn(1, 2)
+                  val fitting = ((maxHeight + EVENT_GAP) / (EVENT_ROW_HEIGHT + EVENT_GAP)).toInt().coerceIn(1, 4)
                   Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(EVENT_GAP),

@@ -25,6 +25,17 @@ enum class WidgetKind(val spanX: Int, val spanY: Int) {
     BATTERY(2, 2),
     QUICK(4, 1),
     CONTACTS(4, 1),
+    ;
+
+    /**
+     * Supported (spanX, spanY) sizes for widgets that can be resized; empty means fixed size.
+     * Boyutlandırılabilen widget'ların desteklediği (spanX, spanY) boyutları; boşsa sabit boyutludur.
+     */
+    fun supportedSpans(): List<Pair<Int, Int>> = when (this) {
+        MUSIC, MUSIC_COMPACT -> listOf(4 to 1, 4 to 2)
+        AGENDA -> listOf(4 to 2, 4 to 3)
+        else -> emptyList()
+    }
 }
 
 /** page = DOCK_PAGE means the dock row. / page = DOCK_PAGE dock satırı demektir. */
@@ -43,7 +54,13 @@ sealed interface HomeItem {
 
     data class App(override val id: Long, val key: AppKey) : HomeItem
 
-    data class Folder(override val id: Long, val name: String, val apps: List<AppKey>) : HomeItem
+    data class Folder(
+        override val id: Long,
+        val name: String,
+        val apps: List<AppKey>,
+        override val spanX: Int = 1,
+        override val spanY: Int = 1,
+    ) : HomeItem
 
     data class Widget(
         override val id: Long,

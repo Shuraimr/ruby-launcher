@@ -1,8 +1,10 @@
 // HomeScreen (ViewModel wrapper) + HomeContent (stateless screen for screenshot testing):
-// single-page launcher home with at-a-glance header, multi-cell widget+app grid, floating panel and menus.
+// multi-page HorizontalPager home with widgets, 1×1 & 2×2 folders, drag-and-drop, reflow,
+// floating dock+search panel, page indicator dots and animated menus.
 //
 // HomeScreen (ViewModel sarmalayıcı) + HomeContent (ekran görüntüsü testleri için durumsuz içerik):
-// bir bakışta başlık, çok hücreli widget+uygulama ızgarası, yüzen panel ve menülerle tek sayfa ana ekran.
+// widget'lar, 1×1 ve 2×2 klasörler, sürükle-bırak, yer değiştirme, yüzen dock+arama paneli,
+// sayfa noktaları ve animasyonlu menülerle çok sayfalı ana ekran.
 package com.shurai.ruby.feature.home.ui
 
 import android.Manifest
@@ -11,9 +13,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,6 +40,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -44,15 +50,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -67,18 +77,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.AppIcon
-import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
-import com.shurai.ruby.core.designsystem.component.toComposeShape
+import com.shurai.ruby.core.designsystem.component.rememberRetained
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
@@ -103,15 +114,17 @@ import com.shurai.ruby.feature.home.widget.MusicWidget
 import com.shurai.ruby.feature.home.widget.QuickWidget
 import com.shurai.ruby.feature.home.widget.WidgetDimensions
 import com.shurai.ruby.feature.home.widget.WidgetPickerOverlay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import kotlin.math.roundToInt
 
 /**
  * ViewModel-connected entry point for the home screen. Coordinates gestures, runtime permissions,
- * overlays and delegates rendering to stateless [HomeContent].
+ * drag-and-drop commits, overlays and delegates rendering to stateless [HomeContent].
  *
- * Ana ekranın ViewModel'e bağlı giriş noktası. Hareketleri, çalışma anı izinlerini ve katmanları
- * yönetir; çizimi durumsuz [HomeContent]'e devreder.
+ * Ana ekranın ViewModel'e bağlı giriş noktası. Hareketleri, çalışma anı izinlerini, sürükle-bırak
+ * kayıtlarını ve katmanları yönetir; çizimi durumsuz [HomeContent]'e devreder.
  */
 @Composable
 fun HomeScreen(
@@ -127,6 +140,8 @@ fun HomeScreen(
     onWallpaper: Boolean,
     modifier: Modifier = Modifier,
     openWidgetPickerSignal: Int = 0,
+    dragController: HomeDragController = rememberHomeDragController(),
+    onPagerScrollProgress: (Float) -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -144,7 +159,10 @@ fun HomeScreen(
     }
 
     LaunchedEffect(homeResetSignal) {
-        if (homeResetSignal > 0) viewModel.onEvent(HomeEvent.ResetOverlays)
+        if (homeResetSignal > 0) {
+            dragController.cancelDrag()
+            viewModel.onEvent(HomeEvent.ResetOverlays)
+        }
     }
     LaunchedEffect(refreshSystemSignal) {
         if (refreshSystemSignal > 0) viewModel.onEvent(HomeEvent.RefreshSystemState)
@@ -153,11 +171,12 @@ fun HomeScreen(
         if (openWidgetPickerSignal > 0) viewModel.onEvent(HomeEvent.OpenWidgetPicker)
     }
 
-    // Back closes an open home overlay; on a clean home screen back intentionally does nothing.
-    // Geri tuşu açık ana ekran katmanını kapatır; temiz ana ekranda bilerek hiçbir şey yapmaz.
+    // Back closes an active drag or open home overlay; on a clean home screen back intentionally does nothing.
+    // Geri tuşu etkin sürüklemeyi ya da açık katmanı kapatır; temiz ana ekranda bilerek hiçbir şey yapmaz.
     BackHandler(enabled = true) {
-        if (state.hasOverlay) {
-            viewModel.onEvent(HomeEvent.ResetOverlays)
+        when {
+            dragController.uiState != null -> dragController.cancelDrag()
+            state.hasOverlay -> viewModel.onEvent(HomeEvent.ResetOverlays)
         }
     }
 
@@ -175,6 +194,10 @@ fun HomeScreen(
         }
     }
 
+    SideEffect {
+        dragController.onResolveSystemApp = viewModel::resolveSystemApp
+    }
+
     HomeContent(
         state = state,
         widgetStates = widgetStates,
@@ -188,15 +211,24 @@ fun HomeScreen(
         onOpenWallpaperStyle = onOpenWallpaperStyle,
         onRequestDefaultHome = onRequestDefaultHome,
         modifier = modifier,
+        dragController = dragController,
+        onPagerScrollProgress = onPagerScrollProgress,
+        homeResetSignal = homeResetSignal,
     )
+}
+
+// Plain mutable holder avoids SnapshotState writes on every pointer move while remembering last touch point.
+// Düz tutucu her parmak hareketinde SnapshotState yazımından kaçınır; son dokunma noktasını saklar.
+private class PointerRef {
+    var lastRootPosition: Offset = Offset.Zero
 }
 
 /**
  * Pure stateless home screen content. Separated from [HomeScreen] so screenshot tests can render
- * every layout state directly without Koin or platform services.
+ * every layout, page, folder and drag state directly without Koin or platform services.
  *
  * Saf durumsuz ana ekran içeriği. Ekran görüntüsü testlerinin Koin ya da sistem servisi olmadan
- * tüm yerleşim durumlarını doğrudan çizebilmesi için [HomeScreen]'den ayrılmıştır.
+ * tüm yerleşim, sayfa, klasör ve sürükleme durumlarını doğrudan çizebilmesi için [HomeScreen]'den ayrılmıştır.
  */
 @Composable
 fun HomeContent(
@@ -212,17 +244,202 @@ fun HomeContent(
     onOpenWallpaperStyle: () -> Unit = {},
     onRequestDefaultHome: () -> Unit = {},
     modifier: Modifier = Modifier,
+    dragState: HomeDragUiState? = null,
+    dragController: HomeDragController? = null,
+    onPagerScrollProgress: (Float) -> Unit = {},
+    homeResetSignal: Int = 0,
 ) {
     val haptics = rememberRubyHaptics()
     val motion = RubyTheme.motion
-    val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
     val colors = RubyTheme.colors
+    val density = LocalDensity.current
+    val pagerScope = rememberCoroutineScope()
+
+    val swipeThresholdPx = with(density) { 56.dp.toPx() }
+    val dragStartSlopPx = with(density) { 8.dp.toPx() }
+    val edgeZonePx = with(density) { 24.dp.toPx() }
+
+    val activeDragState = dragState ?: dragController?.uiState
+    val isActivelyDragging = activeDragState != null && activeDragState.widgetResize == null
+    val isResizingWidget = activeDragState?.widgetResize != null
+    val gesturesBlocked = state.hasOverlay || activeDragState != null
+
+    val basePageCount = state.pages.size.coerceAtLeast(1)
+    // Add one temporary empty trailing page while dragging so items can be dropped onto a brand-new page.
+    // Sürükleme sırasında yeni sayfaya bırakılabilsin diye sona geçici bir boş sayfa ekle.
+    val displayPageCount = if (isActivelyDragging) basePageCount + 1 else basePageCount
+    val pagerState = rememberPagerState(
+        initialPage = state.initialPage.coerceIn(0, displayPageCount - 1),
+        pageCount = { displayPageCount },
+    )
+
+    // Keep currentPage valid if trailing pages were compacted after drop.
+    // Bırakma sonrası boş sayfalar silindiyse geçerli sayfa dizinini sınırla.
+    LaunchedEffect(displayPageCount) {
+        if (pagerState.currentPage >= displayPageCount) {
+            pagerState.scrollToPage((displayPageCount - 1).coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(homeResetSignal) {
+        if (homeResetSignal > 0 && pagerState.currentPage != 0) {
+            if (motion.animationsEnabled) {
+                pagerState.animateScrollToPage(0)
+            } else {
+                pagerState.scrollToPage(0)
+            }
+        }
+    }
+
+    // Report normalized horizontal pager scroll (0..1) for RUBY wallpaper parallax.
+    // RUBY duvar kâğıdı paralaksı için normalize yatay kaydırma ilerlemesini (0..1) bildir.
+    LaunchedEffect(pagerState, basePageCount) {
+        snapshotFlow {
+            if (basePageCount <= 1) {
+                0.5f
+            } else {
+                val raw = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                (raw / (basePageCount - 1).toFloat()).coerceIn(0f, 1f)
+            }
+        }.distinctUntilChanged().collect { progress ->
+            onPagerScrollProgress(progress)
+        }
+    }
+
+    val pointerRef = remember { PointerRef() }
+    var measuredCellWidth by remember { mutableStateOf(80.dp) }
+    var measuredCellHeight by remember { mutableStateOf(WidgetDimensions.CellHeight) }
+
+    // Bind live state & callbacks to HomeDragController when running interactively.
+    // Etkileşimli çalışırken canlı durum ve geri çağrıları HomeDragController'a bağla.
+    SideEffect {
+        if (dragController != null) {
+            dragController.homeState = state
+            dragController.currentPage = pagerState.currentPage
+            dragController.edgeZonePx = edgeZonePx
+            dragController.onHapticTick = { haptics.tick() }
+            dragController.onHapticConfirm = { haptics.confirm() }
+            dragController.onDismissMenusForDrag = { onEvent(HomeEvent.ResetOverlays) }
+            dragController.onRequestPageChange = { targetPage ->
+                pagerScope.launch {
+                    val clamped = targetPage.coerceIn(0, (displayPageCount - 1).coerceAtLeast(0))
+                    if (motion.animationsEnabled) {
+                        pagerState.animateScrollToPage(clamped)
+                    } else {
+                        pagerState.scrollToPage(clamped)
+                    }
+                }
+            }
+            dragController.onCommit = { action ->
+                when (action) {
+                    is DragCommitAction.MoveWithReflow -> onEvent(
+                        HomeEvent.MoveItemWithReflow(action.placedItemId, action.targetCell, action.reflowMoves),
+                    )
+
+                    is DragCommitAction.AddExternalApp -> onEvent(
+                        HomeEvent.AddExternalAppAt(action.key, action.targetCell, action.reflowMoves),
+                    )
+
+                    is DragCommitAction.CreateFolder -> onEvent(
+                        HomeEvent.CreateFolder(
+                            targetItemId = action.targetItemId,
+                            draggedItemId = action.draggedItemId,
+                            draggedApp = action.draggedApp,
+                            fromFolderId = action.fromFolderId,
+                        ),
+                    )
+
+                    is DragCommitAction.AddToFolder -> onEvent(
+                        HomeEvent.AddAppToFolder(
+                            folderTileId = action.folderTileId,
+                            draggedItemId = action.draggedItemId,
+                            draggedApp = action.draggedApp,
+                            fromFolderId = action.fromFolderId,
+                        ),
+                    )
+
+                    is DragCommitAction.RemoveAppFromFolder -> onEvent(
+                        HomeEvent.RemoveAppFromFolder(
+                            folderTileId = action.folderTileId,
+                            appKey = action.appKey,
+                            targetCell = action.targetCell,
+                            reflowMoves = action.reflowMoves,
+                        ),
+                    )
+
+                    is DragCommitAction.RemoveItem -> onEvent(HomeEvent.RemoveFromHome(action.placedItemId))
+
+                    is DragCommitAction.UninstallOrDisable -> onEvent(
+                        HomeEvent.UninstallOrDisable(action.key, action.isSystemApp),
+                    )
+
+                    is DragCommitAction.ResizeWidget -> onEvent(
+                        HomeEvent.ResizeWidgetSpan(action.placedItemId, action.targetKind, action.spanX, action.spanY),
+                    )
+                }
+            }
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(state.hasOverlay, state.doubleTap, haptics) {
-                if (state.hasOverlay) return@pointerInput
+            .onGloballyPositioned { coords ->
+                dragController?.screenWidthPx = coords.size.width.toFloat()
+            }
+            // Root-level Initial pass owns pointer tracking once a long-pressed item moves 8 dp,
+            // so closing a folder or flipping pages never interrupts an active drag.
+            // Kök düzeyindeki Initial geçişi uzun basılan öğe 8 dp kayınca dokunmayı devralır;
+            // klasör kapanması ya da sayfa çevrilmesi etkin sürüklemeyi asla kesmez.
+            .pointerInput(dragController, dragStartSlopPx) {
+                if (dragController == null) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    pointerRef.lastRootPosition = down.position
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) {
+                            when {
+                                dragController.isDragging -> {
+                                    change?.consume()
+                                    dragController.endDrag()
+                                }
+
+                                dragController.isResizing -> {
+                                    change?.consume()
+                                    dragController.endWidgetResize()
+                                }
+
+                                dragController.hasArmedCandidate -> {
+                                    dragController.clearArmedCandidate()
+                                }
+                            }
+                            break
+                        }
+                        pointerRef.lastRootPosition = change.position
+                        when {
+                            dragController.hasArmedCandidate -> {
+                                if (dragController.promoteIfMovedPast(change.position, dragStartSlopPx)) {
+                                    change.consume()
+                                }
+                            }
+
+                            dragController.isDragging -> {
+                                change.consume()
+                                dragController.updatePointer(change.position)
+                            }
+
+                            dragController.isResizing -> {
+                                change.consume()
+                                dragController.updateWidgetResize(change.position)
+                            }
+                        }
+                    }
+                }
+            }
+            .pointerInput(gesturesBlocked, state.doubleTap, haptics) {
+                if (gesturesBlocked) return@pointerInput
                 detectTapGestures(
                     onDoubleTap = if (state.doubleTap == DoubleTapAction.LOCK_SCREEN) {
                         {
@@ -238,10 +455,10 @@ fun HomeContent(
                     },
                 )
             }
-            .pointerInput(state.hasOverlay, swipeThresholdPx, state.swipeUp, state.swipeDown) {
-                if (state.hasOverlay) return@pointerInput
-                // First movement locks direction and honours the user's configured swipe gestures.
-                // İlk hareket yönü kilitler ve kullanıcının seçtiği kaydırma hareketlerini çalıştırır.
+            .pointerInput(gesturesBlocked, swipeThresholdPx, state.swipeUp, state.swipeDown) {
+                if (gesturesBlocked) return@pointerInput
+                // First movement locks vertical direction without colliding with HorizontalPager.
+                // İlk hareket dikey yönü kilitler ve HorizontalPager ile çakışmaz.
                 var mode = 0 // 0 = undecided, 1 = up-drawer, 2 = down-action, 3 = fired, 4 = up-search
                 var totalDragY = 0f
                 val tracker = VelocityTracker()
@@ -298,7 +515,16 @@ fun HomeContent(
             },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (state.glanceEnabled) {
+            // Top area: during active drag show the top action pills; otherwise at-a-glance or spacer.
+            // Üst alan: sürükleme boyunca üst hedef haplarını, normalde bir bakışta başlığını göster.
+            if (isActivelyDragging && activeDragState != null) {
+                DragTopTargetsBar(
+                    item = activeDragState.item,
+                    activeTarget = activeDragState.activeTopTarget,
+                    onRemoveBounds = { dragController?.removePillBounds = it },
+                    onUninstallBounds = { dragController?.uninstallPillBounds = it },
+                )
+            } else if (state.glanceEnabled) {
                 AtAGlanceHeader(
                     info = state.atAGlance,
                     onWallpaper = onWallpaper,
@@ -313,7 +539,7 @@ fun HomeContent(
                 )
             }
 
-            if (state.showDefaultHomePrompt) {
+            if (state.showDefaultHomePrompt && !isActivelyDragging) {
                 Spacer(Modifier.height(16.dp))
                 DefaultHomePromptCard(
                     onSetDefault = onRequestDefaultHome,
@@ -321,51 +547,115 @@ fun HomeContent(
                 )
             }
 
-            // Grid area claims all available middle space and bottom-aligns the 5-row grid above the dock.
-            // Izgara alanı orta bölümü kaplar ve 5 satırlık ızgarayı dock'un üstüne yaslar.
+            // Multi-page grid area: dock and search stay fixed while pages swipe horizontally.
+            // Çok sayfalı ızgara alanı: dock ve arama sabit kalır, sayfalar yatay kayar.
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                HomeGridArea(
-                    columns = state.gridColumns,
-                    rows = state.gridRows,
-                    items = state.gridItems,
-                    widgetStates = widgetStates,
-                    themedIcons = state.themedIcons,
-                    iconShape = state.iconShape,
-                    iconSize = state.iconSize.dp.dp,
-                    showLabels = state.showLabels,
-                    badgedPackages = state.badgedPackages,
-                    layoutLocked = state.layoutLocked,
-                    onWallpaper = onWallpaper,
-                    newlyAddedWidgetId = state.newlyAddedWidgetId,
-                    removingWidgetIds = state.removingWidgetIds,
-                    overlaysOpen = state.hasOverlay,
-                    onAppClick = { slot, bounds ->
-                        onEvent(HomeEvent.LaunchApp(slot.entry.key, bounds))
-                    },
-                    onAppLongClick = { slot, anchor ->
-                        onEvent(
-                            HomeEvent.OpenAppMenu(
-                                placedItemId = slot.placedItemId,
-                                entry = slot.entry,
-                                isDock = false,
-                                anchor = anchor,
-                            ),
-                        )
-                    },
-                    onFolderClick = { folder ->
-                        onEvent(HomeEvent.OpenFolder(folder))
-                    },
-                    onWidgetLongClick = { slot, anchor ->
-                        haptics.longPress()
-                        onEvent(HomeEvent.OpenWidgetMenu(slot.placedItemId, slot.kind, anchor))
-                    },
-                    onEvent = onEvent,
-                )
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !gesturesBlocked,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.Bottom,
+                ) { pageIndex ->
+                    val pageItems = state.pages.getOrNull(pageIndex).orEmpty()
+                    HomeGridArea(
+                        pageIndex = pageIndex,
+                        columns = state.gridColumns,
+                        rows = state.gridRows,
+                        items = pageItems,
+                        widgetStates = widgetStates,
+                        themedIcons = state.themedIcons,
+                        iconShape = state.iconShape,
+                        iconSize = state.iconSize.dp.dp,
+                        showLabels = state.showLabels,
+                        badgedPackages = state.badgedPackages,
+                        layoutLocked = state.layoutLocked,
+                        onWallpaper = onWallpaper,
+                        newlyAddedWidgetId = state.newlyAddedWidgetId,
+                        removingWidgetIds = state.removingWidgetIds,
+                        selectedWidgetId = state.widgetMenu?.placedItemId,
+                        overlaysOpen = state.hasOverlay,
+                        dragState = activeDragState,
+                        onGridBoundsChanged = { bounds ->
+                            if (pageIndex == pagerState.currentPage) {
+                                dragController?.gridBounds = bounds
+                            }
+                        },
+                        onCellMetricsMeasured = { w, h ->
+                            measuredCellWidth = w
+                            measuredCellHeight = h
+                        },
+                        onAppClick = { slot, bounds ->
+                            onEvent(HomeEvent.LaunchApp(slot.entry.key, bounds))
+                        },
+                        onAppLongClick = { slot, anchor ->
+                            onEvent(
+                                HomeEvent.OpenAppMenu(
+                                    placedItemId = slot.placedItemId,
+                                    entry = slot.entry,
+                                    isDock = false,
+                                    anchor = anchor,
+                                ),
+                            )
+                            dragController?.armCandidate(
+                                item = DraggedItem.App(slot.placedItemId, slot.entry),
+                                originCell = HomeCell(pageIndex, slot.x, slot.y),
+                                anchorPointer = pointerRef.lastRootPosition,
+                                onPromote = { onEvent(HomeEvent.DismissAppMenu) },
+                            )
+                        },
+                        onFolderClick = { folder, anchor ->
+                            onEvent(HomeEvent.OpenFolder(folder, anchor = anchor))
+                        },
+                        onFolderLongClick = { folder, anchor ->
+                            haptics.longPress()
+                            onEvent(HomeEvent.OpenFolderMenu(folder, anchor))
+                            dragController?.armCandidate(
+                                item = DraggedItem.Folder(
+                                    placedItemId = folder.placedItemId,
+                                    name = folder.name,
+                                    apps = folder.apps,
+                                    spanX = folder.spanX,
+                                    spanY = folder.spanY,
+                                ),
+                                originCell = HomeCell(pageIndex, folder.x, folder.y),
+                                anchorPointer = pointerRef.lastRootPosition,
+                                onPromote = { onEvent(HomeEvent.DismissFolderMenu) },
+                            )
+                        },
+                        onWidgetLongClick = { slot, anchor ->
+                            haptics.longPress()
+                            onEvent(
+                                HomeEvent.OpenWidgetMenu(
+                                    placedItemId = slot.placedItemId,
+                                    kind = slot.kind,
+                                    anchor = anchor,
+                                    spanX = slot.spanX,
+                                    spanY = slot.spanY,
+                                ),
+                            )
+                            dragController?.armCandidate(
+                                item = DraggedItem.Widget(
+                                    placedItemId = slot.placedItemId,
+                                    kind = slot.kind,
+                                    spanX = slot.spanX,
+                                    spanY = slot.spanY,
+                                ),
+                                originCell = HomeCell(pageIndex, slot.x, slot.y),
+                                anchorPointer = pointerRef.lastRootPosition,
+                                onPromote = { onEvent(HomeEvent.DismissWidgetMenu) },
+                            )
+                        },
+                        onStartWidgetResize = { slot, startPos ->
+                            dragController?.startWidgetResize(slot, pageIndex, startPos)
+                        },
+                        onEvent = onEvent,
+                    )
+                }
 
                 if (state.noSpaceBannerVisible && !state.widgetPickerOpen) {
                     Surface(
@@ -390,7 +680,19 @@ fun HomeContent(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            // Page indicator dots above dock: active 8 dp yazi, inactive 6 dp yazi2 60%; hidden on single page.
+            // Dock'un üstünde sayfa noktaları: etkin 8 dp yazi, diğerleri 6 dp yazi2 %60; tek sayfada gizli.
+            if (displayPageCount > 1) {
+                HomePageIndicator(
+                    pageCount = displayPageCount,
+                    currentPage = pagerState.currentPage.coerceIn(0, displayPageCount - 1),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 8.dp),
+                )
+            } else {
+                Spacer(Modifier.height(16.dp))
+            }
 
             HomeFloatingPanel(
                 dockItems = state.dockItems,
@@ -398,6 +700,8 @@ fun HomeContent(
                 iconShape = state.iconShape,
                 badgedPackages = state.badgedPackages,
                 voiceSearchAvailable = state.voiceSearchAvailable,
+                dragState = activeDragState,
+                onDockBoundsChanged = { dragController?.dockBounds = it },
                 onDockClick = { slot, bounds ->
                     onEvent(HomeEvent.LaunchApp(slot.entry.key, bounds))
                 },
@@ -410,30 +714,76 @@ fun HomeContent(
                             anchor = anchor,
                         ),
                     )
+                    dragController?.armCandidate(
+                        item = DraggedItem.App(slot.placedItemId, slot.entry),
+                        originCell = HomeCell(HomeCell.DOCK_PAGE, slot.x, 0),
+                        anchorPointer = pointerRef.lastRootPosition,
+                        onPromote = { onEvent(HomeEvent.DismissAppMenu) },
+                    )
                 },
                 onSearchClick = onOpenSearch,
                 onVoiceSearchClick = { onEvent(HomeEvent.LaunchVoiceSearch) },
             )
         }
 
-        state.openFolder?.let { folder ->
+        // Open folder overlay (RubyScrim + RubyAnimatedPopup + inline rename + drag-out support).
+        // Açık klasör katmanı (RubyScrim + RubyAnimatedPopup + satır içi adlandırma + dışarı sürükleme).
+        val retainedFolder = rememberRetained(state.openFolder)
+        var folderMounted by remember { mutableStateOf(false) }
+        if (state.openFolder != null) folderMounted = true
+        if (folderMounted && retainedFolder != null) {
             HomeFolderOverlay(
-                folder = folder,
+                visible = state.openFolder != null,
+                folder = retainedFolder,
                 themedIcons = state.themedIcons,
                 iconShape = state.iconShape,
                 iconSize = state.iconSize.dp.dp,
                 showLabels = state.showLabels,
                 badgedPackages = state.badgedPackages,
+                layoutLocked = state.layoutLocked,
                 onDismiss = { onEvent(HomeEvent.DismissFolder) },
+                onExitFinished = { if (state.openFolder == null) folderMounted = false },
+                onRename = { newName -> onEvent(HomeEvent.RenameFolder(retainedFolder.placedItemId, newName)) },
                 onAppClick = { key -> onEvent(HomeEvent.LaunchApp(key)) },
+                onAppLongClick = { entry, anchor ->
+                    onEvent(
+                        HomeEvent.OpenAppMenu(
+                            placedItemId = -1L,
+                            entry = entry,
+                            isDock = false,
+                            anchor = anchor,
+                            fromFolderId = retainedFolder.placedItemId,
+                        ),
+                    )
+                    dragController?.armCandidate(
+                        item = DraggedItem.App(
+                            placedItemId = null,
+                            entry = entry,
+                            fromFolderId = retainedFolder.placedItemId,
+                        ),
+                        originCell = null,
+                        anchorPointer = pointerRef.lastRootPosition,
+                        onPromote = {
+                            onEvent(HomeEvent.DismissAppMenu)
+                            onEvent(HomeEvent.DismissFolder)
+                        },
+                    )
+                },
             )
         }
 
-        state.emptyMenuPoint?.let { point ->
+        // Empty-space menu overlay (RubyScrim + RubyAnimatedPopup from touched point).
+        // Boş alan menüsü (dokunulan noktadan açılan RubyScrim + RubyAnimatedPopup).
+        val retainedEmptyMenu = rememberRetained(state.emptyMenuPoint)
+        var emptyMenuMounted by remember { mutableStateOf(false) }
+        if (state.emptyMenuPoint != null) emptyMenuMounted = true
+        if (emptyMenuMounted && retainedEmptyMenu != null) {
             HomeEmptySpaceMenuOverlay(
-                point = point,
+                visible = state.emptyMenuPoint != null,
+                point = retainedEmptyMenu,
                 layoutLocked = state.layoutLocked,
                 onDismiss = { onEvent(HomeEvent.DismissEmptyMenu) },
+                onExitFinished = { if (state.emptyMenuPoint == null) emptyMenuMounted = false },
                 onAddWidget = { onEvent(HomeEvent.OpenWidgetPicker) },
                 onWallpaper = {
                     onEvent(HomeEvent.DismissEmptyMenu)
@@ -446,9 +796,15 @@ fun HomeContent(
             )
         }
 
-        state.appMenu?.let { menu ->
+        // App long-press menu overlay (icon lifted ×1.1 + shadow above scrim, popup from icon).
+        // Uygulama uzun basma menüsü (simge ×1.1 kalkar + gölge, menü simgeden açılır).
+        val retainedAppMenu = rememberRetained(state.appMenu)
+        var appMenuMounted by remember { mutableStateOf(false) }
+        if (state.appMenu != null) appMenuMounted = true
+        if (appMenuMounted && retainedAppMenu != null) {
             HomeAppMenuOverlay(
-                state = menu,
+                visible = state.appMenu != null,
+                state = retainedAppMenu,
                 themedIcons = state.themedIcons,
                 iconShape = state.iconShape,
                 iconSize = state.iconSize.dp.dp,
@@ -456,30 +812,126 @@ fun HomeContent(
                 layoutLocked = state.layoutLocked,
                 onWallpaper = onWallpaper,
                 onDismiss = { onEvent(HomeEvent.DismissAppMenu) },
+                onExitFinished = { if (state.appMenu == null) appMenuMounted = false },
                 onShortcutClick = { shortcut -> onEvent(HomeEvent.LaunchShortcut(shortcut)) },
                 onAppInfo = { key -> onEvent(HomeEvent.OpenAppInfo(key)) },
-                onRemove = { id -> onEvent(HomeEvent.RemoveFromHome(id)) },
+                onRemove = { id ->
+                    val folderId = retainedAppMenu.fromFolderId
+                    if (folderId != null) {
+                        onEvent(HomeEvent.RemoveAppFromFolder(folderId, retainedAppMenu.entry.key, targetCell = null))
+                    } else {
+                        onEvent(HomeEvent.RemoveFromHome(id))
+                    }
+                },
                 onUninstallOrDisable = { key, isSystem ->
                     onEvent(HomeEvent.UninstallOrDisable(key, isSystem))
                 },
             )
         }
 
-        state.widgetMenu?.let { menu ->
+        // Folder long-press menu overlay (rename, 1×1 ↔ 2×2 size toggle, remove).
+        // Klasör uzun basma menüsü (yeniden adlandır, 1×1 ↔ 2×2 boyut değişimi, ekrandan al).
+        val retainedFolderMenu = rememberRetained(state.folderMenu)
+        var folderMenuMounted by remember { mutableStateOf(false) }
+        if (state.folderMenu != null) folderMenuMounted = true
+        if (folderMenuMounted && retainedFolderMenu != null) {
+            HomeFolderMenuOverlay(
+                visible = state.folderMenu != null,
+                state = retainedFolderMenu,
+                layoutLocked = state.layoutLocked,
+                onDismiss = { onEvent(HomeEvent.DismissFolderMenu) },
+                onExitFinished = { if (state.folderMenu == null) folderMenuMounted = false },
+                onRename = {
+                    val slot = state.pages.asSequence()
+                        .flatten()
+                        .filterIsInstance<HomeGridSlot.Folder>()
+                        .firstOrNull { it.placedItemId == retainedFolderMenu.placedItemId }
+                    if (slot != null) {
+                        onEvent(HomeEvent.OpenFolder(slot, anchor = retainedFolderMenu.anchor, startEditing = true))
+                    } else {
+                        onEvent(HomeEvent.DismissFolderMenu)
+                    }
+                },
+                onResize = { sx, sy ->
+                    onEvent(HomeEvent.ResizeFolder(retainedFolderMenu.placedItemId, sx, sy))
+                },
+                onRemove = { onEvent(HomeEvent.RemoveFromHome(retainedFolderMenu.placedItemId)) },
+            )
+        }
+
+        // Widget long-press menu overlay (with 2 dp ton highlight + bottom resize handle over the widget).
+        // Widget uzun basma menüsü (widget üstünde 2 dp ton çerçeve ve alt boyut tutamacıyla).
+        val retainedWidgetMenu = rememberRetained(state.widgetMenu)
+        var widgetMenuMounted by remember { mutableStateOf(false) }
+        if (state.widgetMenu != null) widgetMenuMounted = true
+        if (widgetMenuMounted && retainedWidgetMenu != null) {
             HomeWidgetMenuOverlay(
-                state = menu,
+                visible = state.widgetMenu != null,
+                state = retainedWidgetMenu,
                 onDismiss = { onEvent(HomeEvent.DismissWidgetMenu) },
-                onResize = { id, targetKind -> onEvent(HomeEvent.ResizeWidget(id, targetKind)) },
+                onExitFinished = { if (state.widgetMenu == null) widgetMenuMounted = false },
+                onResize = { id, targetKind, sx, sy ->
+                    onEvent(HomeEvent.ResizeWidgetSpan(id, targetKind, sx, sy))
+                },
+                onStartHandleResize = { startPos ->
+                    val slot = state.pages.getOrNull(pagerState.currentPage)
+                        ?.filterIsInstance<HomeGridSlot.Widget>()
+                        ?.firstOrNull { it.placedItemId == retainedWidgetMenu.placedItemId }
+                    if (slot != null) {
+                        dragController?.startWidgetResize(slot, pagerState.currentPage, startPos)
+                    }
+                },
                 onRemove = { id -> onEvent(HomeEvent.RemoveWidget(id, animate = motion.animationsEnabled)) },
             )
         }
 
-        if (state.widgetPickerOpen) {
-            WidgetPickerOverlay(
+        WidgetPickerOverlay(
+            widgetStates = widgetStates,
+            errorMessage = if (state.noSpaceBannerVisible) stringResource(R.string.widget_no_space) else null,
+            onSelect = { kind ->
+                onEvent(HomeEvent.AddWidget(kind, page = pagerState.currentPage.coerceIn(0, basePageCount - 1)))
+            },
+            onDismiss = { onEvent(HomeEvent.DismissWidgetPicker) },
+            visible = state.widgetPickerOpen,
+        )
+
+        // Topmost floating dragged item preview (24 dp above pointer, graphicsLayer only).
+        // En üstte parmağın 24 dp üstünde yüzen sürüklenen öğe önizlemesi (yalnız graphicsLayer).
+        if (activeDragState != null && !isResizingWidget) {
+            FloatingDraggedItemLayer(
+                dragState = activeDragState,
                 widgetStates = widgetStates,
-                errorMessage = if (state.noSpaceBannerVisible) stringResource(R.string.widget_no_space) else null,
-                onSelect = { kind -> onEvent(HomeEvent.AddWidget(kind)) },
-                onDismiss = { onEvent(HomeEvent.DismissWidgetPicker) },
+                themedIcons = state.themedIcons,
+                iconShape = state.iconShape,
+                iconSize = state.iconSize.dp.dp,
+                cellWidth = measuredCellWidth,
+                cellHeight = measuredCellHeight,
+                colGap = WidgetDimensions.ColumnGap,
+                rowGap = WidgetDimensions.RowGap,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomePageIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    Row(
+        modifier = modifier.height(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until pageCount) {
+            val active = i == currentPage
+            Box(
+                modifier = Modifier
+                    .size(if (active) 8.dp else 6.dp)
+                    .clip(CircleShape)
+                    .background(if (active) colors.yazi else colors.yazi2.copy(alpha = 0.6f)),
             )
         }
     }
@@ -596,14 +1048,17 @@ private fun DefaultHomePromptCard(
 }
 
 /**
- * Multi-cell home grid: places 1×1 apps/folders and multi-cell widgets (2×2, 4×1, 4×2) at exact
- * grid coordinates (y = 0 at top, y = ROWS - 1 at bottom so seeded apps sit in the thumb zone).
+ * Multi-cell home grid for one page: renders empty cell dots and dashed frames during drag,
+ * spring-animated reflow offsets for displaced neighbors, 1×1 icons/folders, 2×2 category folder
+ * boxes, and multi-cell widgets with optional resize handles.
  *
- * Çok hücreli ana ekran ızgarası: 1×1 uygulama/klasörleri ve çok hücreli widget'ları (2×2, 4×1, 4×2)
- * tam ızgara koordinatlarına yerleştirir (y = 0 üstte, y = ROWS - 1 altta; ilk uygulamalar başparmak bölgesinde).
+ * Tek sayfa için çok hücreli ana ekran ızgarası: sürükleme sırasında boş hücre noktaları ve kesik
+ * çerçeveler, yer değiştiren komşular için yaylı offset animasyonları, 1×1 simge/klasörler,
+ * 2×2 kategori klasör kutuları ve boyut tutamaçlı widget'lar çizer.
  */
 @Composable
 private fun HomeGridArea(
+    pageIndex: Int,
     columns: Int,
     rows: Int,
     items: List<HomeGridSlot>,
@@ -617,15 +1072,25 @@ private fun HomeGridArea(
     onWallpaper: Boolean,
     newlyAddedWidgetId: Long?,
     removingWidgetIds: Set<Long>,
+    selectedWidgetId: Long?,
     overlaysOpen: Boolean,
+    dragState: HomeDragUiState?,
+    onGridBoundsChanged: (ComposeRect) -> Unit,
+    onCellMetricsMeasured: (Dp, Dp) -> Unit,
     onAppClick: (HomeGridSlot.App, Rect?) -> Unit,
     onAppLongClick: (HomeGridSlot.App, MenuAnchor) -> Unit,
-    onFolderClick: (HomeGridSlot.Folder) -> Unit,
+    onFolderClick: (HomeGridSlot.Folder, MenuAnchor?) -> Unit,
+    onFolderLongClick: (HomeGridSlot.Folder, MenuAnchor) -> Unit,
     onWidgetLongClick: (HomeGridSlot.Widget, MenuAnchor) -> Unit,
+    onStartWidgetResize: (HomeGridSlot.Widget, Offset) -> Unit,
     onEvent: (HomeEvent) -> Unit,
 ) {
     val colGap = WidgetDimensions.ColumnGap
     val rowGap = WidgetDimensions.RowGap
+    val motion = RubyTheme.motion
+    val density = LocalDensity.current
+    val isDragging = dragState != null && dragState.widgetResize == null
+    val widgetResize = dragState?.widgetResize
 
     BoxWithConstraints(
         modifier = Modifier
@@ -642,24 +1107,125 @@ private fun HomeGridArea(
         }
         val totalHeight = cellHeight * rows + rowGap * (rows - 1)
 
+        SideEffect {
+            onCellMetricsMeasured(cellWidth, cellHeight)
+        }
+
+        val cellWidthPx = with(density) { cellWidth.toPx() }
+        val cellHeightPx = with(density) { cellHeight.toPx() }
+        val colGapPx = with(density) { colGap.toPx() }
+        val rowGapPx = with(density) { rowGap.toPx() }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(totalHeight),
+                .height(totalHeight)
+                .onGloballyPositioned { coords -> onGridBoundsChanged(coords.boundsInRoot()) },
         ) {
+            // 1. Drag background guides: empty-cell dots (4 dp yazi 28%) + dashed origin & target frames.
+            // 1. Sürükleme kılavuzları: boş hücre noktaları (4 dp yazi %28) + kesik başlangıç/hedef çerçeveleri.
+            if (isDragging && dragState != null) {
+                val draggedId = dragState.item.placedItemId
+                val occupied = HashSet<Pair<Int, Int>>()
+                for (slot in items) {
+                    if (slot.placedItemId == draggedId) continue
+                    val reflowCell = dragState.reflowOffsets[slot.placedItemId]
+                    val sx = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.x else slot.x
+                    val sy = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.y else slot.y
+                    for (dx in 0 until slot.spanX) {
+                        for (dy in 0 until slot.spanY) {
+                            occupied += (sx + dx) to (sy + dy)
+                        }
+                    }
+                }
+                for (y in 0 until rows) {
+                    for (x in 0 until columns) {
+                        if ((x to y) !in occupied) {
+                            val left = (cellWidth + colGap) * x
+                            val top = (cellHeight + rowGap) * y
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = left, y = top)
+                                    .size(width = cellWidth, height = cellHeight),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                EmptyCellDot()
+                            }
+                        }
+                    }
+                }
+
+                // Origin dashed frame on this page. / Bu sayfadaki başlangıç kesik çerçevesi.
+                val origin = dragState.originCell
+                if (origin != null && origin.page == pageIndex) {
+                    val left = (cellWidth + colGap) * origin.x
+                    val top = (cellHeight + rowGap) * origin.y
+                    val w = cellWidth * dragState.item.spanX + colGap * (dragState.item.spanX - 1)
+                    val h = cellHeight * dragState.item.spanY + rowGap * (dragState.item.spanY - 1)
+                    DashedCellFrame(
+                        valid = true,
+                        modifier = Modifier
+                            .offset(x = left, y = top)
+                            .size(width = w, height = h),
+                    )
+                }
+
+                // Target dashed frame (omitted while folder hint ring is active).
+                // Hedef kesik çerçevesi (klasör halkası etkinken gösterilmez).
+                val target = dragState.targetCell
+                if (target != null && target.page == pageIndex && dragState.folderHint == null) {
+                    val left = (cellWidth + colGap) * target.x
+                    val top = (cellHeight + rowGap) * target.y
+                    val w = cellWidth * dragState.item.spanX + colGap * (dragState.item.spanX - 1)
+                    val h = cellHeight * dragState.item.spanY + rowGap * (dragState.item.spanY - 1)
+                    DashedCellFrame(
+                        valid = dragState.isTargetValid,
+                        modifier = Modifier
+                            .offset(x = left, y = top)
+                            .size(width = w, height = h),
+                    )
+                }
+            }
+
+            // 2. Placed items (with spring-animated reflow offsets for displaced neighbors).
+            // 2. Yerleştirilmiş öğeler (yer değiştiren komşular için yaylı offset animasyonlu).
+            val folderHint = dragState?.folderHint
             items.forEach { slot ->
                 key(slot.placedItemId) {
-                    val left = (cellWidth + colGap) * slot.x
-                    val top = (cellHeight + rowGap) * slot.y
-                    val itemWidth = cellWidth * slot.spanX + colGap * (slot.spanX - 1)
-                    val itemHeight = cellHeight * slot.spanY + rowGap * (slot.spanY - 1)
+                    val reflowCell = dragState?.reflowOffsets?.get(slot.placedItemId)
+                    val effectiveX = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.x else slot.x
+                    val effectiveY = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.y else slot.y
+                    val isBeingDragged = isDragging && dragState?.item?.placedItemId == slot.placedItemId
+                    val isResizingThis = widgetResize != null && widgetResize.placedItemId == slot.placedItemId
+
+                    val displaySpanX = if (isResizingThis) widgetResize!!.spanX else slot.spanX
+                    val displaySpanY = if (isResizingThis) widgetResize!!.previewSpanY else slot.spanY
+                    val itemWidth = cellWidth * displaySpanX + colGap * (displaySpanX - 1)
+                    val itemHeight = cellHeight * displaySpanY + rowGap * (displaySpanY - 1)
+
+                    val targetPxX = ((cellWidthPx + colGapPx) * effectiveX).roundToInt()
+                    val targetPxY = ((cellHeightPx + rowGapPx) * effectiveY).roundToInt()
+                    val animatedOffset by animateIntOffsetAsState(
+                        targetValue = IntOffset(targetPxX, targetPxY),
+                        animationSpec = motion.springSpec(),
+                        label = "gridSlotReflow",
+                    )
+
+                    val isFolderTarget = folderHint != null &&
+                        folderHint.targetItemId == slot.placedItemId &&
+                        folderHint.targetCell.page == pageIndex
 
                     Box(
                         modifier = Modifier
-                            .offset(x = left, y = top)
-                            .size(width = itemWidth, height = itemHeight),
+                            .offset { animatedOffset }
+                            .size(width = itemWidth, height = itemHeight)
+                            .graphicsLayer { alpha = if (isBeingDragged) 0f else 1f },
                         contentAlignment = Alignment.Center,
                     ) {
+                        if (isFolderTarget) {
+                            FolderDropRing(size = iconSize + 16.dp)
+                        }
+
                         when (slot) {
                             is HomeGridSlot.App -> GridAppCell(
                                 slot = slot,
@@ -673,27 +1239,87 @@ private fun HomeGridArea(
                                 onLongClick = { anchor -> onAppLongClick(slot, anchor) },
                             )
 
-                            is HomeGridSlot.Folder -> GridFolderCell(
-                                slot = slot,
-                                themedIcons = themedIcons,
-                                iconShape = iconShape,
-                                iconSize = iconSize,
-                                showLabel = showLabels,
-                                onWallpaper = onWallpaper,
-                                onClick = { onFolderClick(slot) },
-                            )
+                            is HomeGridSlot.Folder -> if (slot.spanX >= 2 && slot.spanY >= 2) {
+                                GridFolderBoxCell(
+                                    slot = slot,
+                                    themedIcons = themedIcons,
+                                    iconShape = iconShape,
+                                    onWallpaper = onWallpaper,
+                                    onClick = { anchor -> onFolderClick(slot, anchor) },
+                                    onLongClick = { anchor -> onFolderLongClick(slot, anchor) },
+                                )
+                            } else {
+                                GridFolderIconCell(
+                                    slot = slot,
+                                    themedIcons = themedIcons,
+                                    iconShape = iconShape,
+                                    iconSize = iconSize,
+                                    showLabel = showLabels,
+                                    onWallpaper = onWallpaper,
+                                    onClick = { anchor -> onFolderClick(slot, anchor) },
+                                    onLongClick = { anchor -> onFolderLongClick(slot, anchor) },
+                                )
+                            }
 
                             is HomeGridSlot.Widget -> GridWidgetCell(
                                 slot = slot,
                                 widgetStates = widgetStates,
                                 isNewlyAdded = slot.placedItemId == newlyAddedWidgetId,
                                 isRemoving = slot.placedItemId in removingWidgetIds,
-                                longPressEnabled = !overlaysOpen && !layoutLocked,
+                                isHighlighted = slot.placedItemId == selectedWidgetId || isResizingThis,
+                                highlightValid = if (isResizingThis) widgetResize!!.fits else true,
+                                longPressEnabled = !overlaysOpen && !layoutLocked && dragState == null,
                                 onLongClick = { anchor -> onWidgetLongClick(slot, anchor) },
                                 onEvent = onEvent,
                             )
                         }
                     }
+
+                    // Show bottom resize handle + "4 × 2" pill while actively resizing this widget.
+                    // Bu widget aktif olarak boyutlandırılırken alt tutamaç ve "4 × 2" hapını göster.
+                    if (isResizingThis && slot is HomeGridSlot.Widget && widgetResize != null) {
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(targetPxX, targetPxY) }
+                                .size(width = itemWidth, height = itemHeight + 22.dp),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            // Handle centred on the bottom edge; the size badge sits on the top-right corner so it
+                            // never covers the widget's own controls (music buttons sit at the bottom).
+                            // Tutamaç alt kenarın tam ortasında; boyut hapı sağ üst köşede, böylece widget'ın
+                            // kendi düğmelerini (müzik düğmeleri altta) örtmez.
+                            WidgetResizeHandle(
+                                spanX = widgetResize.spanX,
+                                spanY = widgetResize.previewSpanY,
+                                showBadge = false,
+                                valid = widgetResize.fits,
+                                onStartResize = { pos -> onStartWidgetResize(slot, pos) },
+                            )
+                            WidgetSizeBadge(
+                                spanX = widgetResize.spanX,
+                                spanY = widgetResize.previewSpanY,
+                                valid = widgetResize.fits,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-12).dp, y = (-14).dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Folder creation / add pill above the target cell.
+            // 3. Hedef hücrenin üstünde "Klasör oluştur" / "Klasöre ekle" hapı.
+            if (folderHint != null && folderHint.targetCell.page == pageIndex) {
+                val pillCenterX = ((cellWidthPx + colGapPx) * folderHint.targetCell.x + cellWidthPx * 0.5f).roundToInt()
+                val pillTopY = (((cellHeightPx + rowGapPx) * folderHint.targetCell.y) - with(density) { FOLDER_PILL_LIFT.toPx() })
+                    .roundToInt()
+                    .coerceAtLeast(0)
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((pillCenterX - with(density) { 64.dp.roundToPx() }).coerceAtLeast(0), pillTopY) },
+                ) {
+                    FolderDropHintPill(kind = folderHint.kind)
                 }
             }
         }
@@ -706,11 +1332,14 @@ private fun GridWidgetCell(
     widgetStates: HomeWidgetsUiState,
     isNewlyAdded: Boolean,
     isRemoving: Boolean,
+    isHighlighted: Boolean,
+    highlightValid: Boolean,
     longPressEnabled: Boolean,
     onLongClick: (MenuAnchor) -> Unit,
     onEvent: (HomeEvent) -> Unit,
 ) {
     val motion = RubyTheme.motion
+    val colors = RubyTheme.colors
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
     var appeared by remember(slot.placedItemId) {
         mutableStateOf(!isNewlyAdded || !motion.animationsEnabled)
@@ -736,6 +1365,16 @@ private fun GridWidgetCell(
         { anchor?.let(onLongClick); Unit }
     }
 
+    val highlightModifier = if (isHighlighted) {
+        Modifier.border(
+            width = 2.dp,
+            color = if (highlightValid) colors.ton else colors.uyari,
+            shape = RoundedCornerShape(WidgetDimensions.CornerRadius),
+        )
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -748,7 +1387,8 @@ private fun GridWidgetCell(
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
             }
-            .widgetLongPress(enabled = longPressEnabled, onLongPress = triggerLongPress),
+            .widgetLongPress(enabled = longPressEnabled, onLongPress = triggerLongPress)
+            .then(highlightModifier),
     ) {
         val fill = Modifier.fillMaxSize()
         when (slot.kind) {
@@ -799,9 +1439,9 @@ private fun GridWidgetCell(
 
 /**
  * Observes long-press on [PointerEventPass.Initial] without interfering with normal taps inside
- * widgets or vertical drag gestures on the home screen.
+ * widgets or pager/vertical drag gestures on the home screen.
  *
- * Widget içi normal dokunuşları ve ana ekran dikey kaydırmalarını bozmadan [PointerEventPass.Initial]
+ * Widget içi normal dokunuşları ve ana ekran kaydırmalarını bozmadan [PointerEventPass.Initial]
  * aşamasında uzun basmayı algılar.
  */
 private fun Modifier.widgetLongPress(
@@ -833,11 +1473,6 @@ private fun Modifier.widgetLongPress(
 
             if (timedOut && !movedOrReleased) {
                 onLongPress()
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.forEach { it.consume() }
-                    if (event.changes.none { it.pressed }) break
-                }
             }
         }
     }
@@ -881,57 +1516,60 @@ private fun GridAppCell(
     )
 }
 
+/**
+ * 1×1 folder icon: `yuzey3` circle with 2×2 mini app icons and label below.
+ * 1×1 klasör simgesi: `yuzey3` daire içinde 2×2 küçük simgeler ve altta ad.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GridFolderCell(
+private fun GridFolderIconCell(
     slot: HomeGridSlot.Folder,
     themedIcons: Boolean,
     iconShape: IconShape,
     iconSize: Dp,
     showLabel: Boolean,
     onWallpaper: Boolean,
-    onClick: () -> Unit,
+    onClick: (MenuAnchor?) -> Unit,
+    onLongClick: (MenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
+    var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
     val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
     val shadow = if (onWallpaper && RubyTheme.isDark) {
         Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
     } else {
         null
     }
+
     Column(
         modifier = Modifier
             .width(AppIconDefaults.CellWidth)
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
+            }
             .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onClick)
+            .combinedClickable(
+                onClick = { onClick(anchor) },
+                onLongClick = { anchor?.let(onLongClick) },
+            )
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
             modifier = Modifier.size(iconSize),
-            shape = iconShape.toComposeShape(),
-            color = colors.yuzey2,
+            shape = CircleShape,
+            color = colors.yuzey3,
             border = BorderStroke(1.dp, colors.kenar),
         ) {
-            val preview = slot.apps.take(4)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    preview.getOrNull(0)?.let { AppIconBadge(it.key, themed = themedIcons, size = 18.dp, iconShape = iconShape) }
-                    preview.getOrNull(1)?.let { AppIconBadge(it.key, themed = themedIcons, size = 18.dp, iconShape = iconShape) }
-                }
-                if (preview.size > 2) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        preview.getOrNull(2)?.let { AppIconBadge(it.key, themed = themedIcons, size = 18.dp, iconShape = iconShape) }
-                        preview.getOrNull(3)?.let { AppIconBadge(it.key, themed = themedIcons, size = 18.dp, iconShape = iconShape) }
-                    }
-                }
-            }
+            FolderPreviewIcons(
+                apps = slot.apps.take(4),
+                themedIcons = themedIcons,
+                iconShape = iconShape,
+                miniSize = 18.dp,
+                gap = 4.dp,
+                modifier = Modifier.padding(8.dp),
+            )
         }
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
@@ -951,4 +1589,84 @@ private fun GridFolderCell(
     }
 }
 
+/**
+ * 2×2 category folder box (Figma F): corner 32 `yuzey2` at 92% alpha, 4 app icons in 2×2 grid,
+ * folder name centered underneath.
+ *
+ * 2×2 kategori klasör kutusu (Figma F): köşe 32 `yuzey2` %92 saydamlık, 2×2 ızgarada 4 simge,
+ * altında ortalanmış klasör adı.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GridFolderBoxCell(
+    slot: HomeGridSlot.Folder,
+    themedIcons: Boolean,
+    iconShape: IconShape,
+    onWallpaper: Boolean,
+    onClick: (MenuAnchor?) -> Unit,
+    onLongClick: (MenuAnchor) -> Unit,
+) {
+    val colors = RubyTheme.colors
+    var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
+    val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
+    val shadow = if (onWallpaper && RubyTheme.isDark) {
+        Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
+    } else {
+        null
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
+            }
+            .clip(RoundedCornerShape(32.dp))
+            .combinedClickable(
+                onClick = { onClick(anchor) },
+                onLongClick = { anchor?.let(onLongClick) },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            shape = RoundedCornerShape(32.dp),
+            color = colors.yuzey2.copy(alpha = 0.92f),
+            border = BorderStroke(1.dp, colors.kenarInce),
+        ) {
+            FolderPreviewIcons(
+                apps = slot.apps.take(4),
+                themedIcons = themedIcons,
+                iconShape = iconShape,
+                miniSize = 48.dp,
+                gap = 12.dp,
+                modifier = Modifier.padding(14.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.yazi,
+                shadow = shadow,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+    }
+}
+
 private const val WIDGET_TRANSITION_MS = 200
+
+// Lift of the folder hint pill above the target cell top: the dragged icon floats 24 dp above the finger,
+// so the pill must clear it instead of hiding under it.
+// Klasör ipucu hapının hedef hücre üstünden yüksekliği: sürüklenen simge parmağın 24 dp üstünde durduğu
+// için hap onun altında kalmamalı, üstünden geçmeli.
+private val FOLDER_PILL_LIFT = 60.dp

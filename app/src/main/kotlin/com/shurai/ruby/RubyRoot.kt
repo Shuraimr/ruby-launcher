@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -43,6 +45,7 @@ import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.feature.drawer.ui.DrawerOverlay
 import com.shurai.ruby.feature.drawer.ui.rememberDrawerController
 import com.shurai.ruby.feature.home.ui.HomeScreen
+import com.shurai.ruby.feature.home.ui.rememberHomeDragController
 import com.shurai.ruby.feature.search.ui.SearchOverlay
 import com.shurai.ruby.feature.settings.ui.BackupScreen
 import com.shurai.ruby.feature.settings.ui.GesturesScreen
@@ -96,6 +99,8 @@ fun RubyRoot(
             val backStack = remember { mutableStateListOf<RubyRoute>(RubyRoute.Home) }
             var drawerOpen by remember { mutableStateOf(false) }
             val drawerController = rememberDrawerController()
+            val homeDragController = rememberHomeDragController()
+            val wallpaperParallax = remember { mutableFloatStateOf(0.5f) }
             val gestureScope = rememberCoroutineScope()
             var searchOpen by remember { mutableStateOf(false) }
             var openWidgetPickerSignal by remember { mutableIntStateOf(0) }
@@ -185,9 +190,24 @@ fun RubyRoot(
                         RubyRoute.Home -> NavEntry(route) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 // SYSTEM draws nothing, so the transparent window shows the system wallpaper.
+                                // RUBY crystal gets subtle internal horizontal parallax on page scroll (draw phase only).
                                 // SYSTEM hiçbir şey çizmez; şeffaf pencere sistem duvar kâğıdını gösterir.
+                                // RUBY kristali sayfa kaydırmasıyla hafif yatay paralaks alır (yalnız çizim aşaması).
                                 when (settings.wallpaperKind) {
-                                    WallpaperKind.RUBY -> RubyWallpaper(dark = isDark, modifier = Modifier.fillMaxSize())
+                                    WallpaperKind.RUBY -> RubyWallpaper(
+                                        dark = isDark,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                val p = wallpaperParallax.floatValue
+                                                if (p != 0.5f) {
+                                                    val shiftRange = size.width * 0.04f
+                                                    scaleX = 1.08f
+                                                    scaleY = 1.04f
+                                                    translationX = (0.5f - p) * shiftRange * 2f
+                                                }
+                                            },
+                                    )
                                     WallpaperKind.PHOTO -> PhotoWallpaper(
                                         version = settings.wallpaperPhotoVersion,
                                         modifier = Modifier.fillMaxSize(),
@@ -211,6 +231,8 @@ fun RubyRoot(
                                     refreshSystemSignal = refreshSystemSignal,
                                     onWallpaper = true,
                                     openWidgetPickerSignal = openWidgetPickerSignal,
+                                    dragController = homeDragController,
+                                    onPagerScrollProgress = { wallpaperParallax.floatValue = it },
                                 )
 
                                 DrawerOverlay(
@@ -222,6 +244,12 @@ fun RubyRoot(
                                         drawerOpen = false
                                         pushRoute(RubyRoute.Settings)
                                     },
+                                    onStartExternalDrag = { entry, pointerPosition ->
+                                        drawerOpen = false
+                                        homeDragController.startExternalDrag(entry, pointerPosition)
+                                    },
+                                    onUpdateExternalDrag = homeDragController::updatePointer,
+                                    onEndExternalDrag = homeDragController::endDrag,
                                 )
 
                                 SearchOverlay(

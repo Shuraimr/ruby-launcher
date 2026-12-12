@@ -16,6 +16,6 @@ val dataModule = module {
     single { RubyDatabase.create(androidContext()) }
     single { SettingsRepository(androidContext()) }
     single { AppsRepository(get(), get(), get()) }
-    single { HomeRepository(get(), get(), get(), get(), get()) }
+    single { HomeRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { BackupRepository(androidContext(), get(), get(), get()) }
 }

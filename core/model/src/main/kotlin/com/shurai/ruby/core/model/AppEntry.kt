@@ -18,10 +18,25 @@ data class AppKey(
     val id: String get() = "$packageName/$className#$userSerial"
 }
 
+/**
+ * High-level app category used to group apps into default 2×2 category folders (in display order).
+ * Varsayılan 2×2 kategori klasörlerinde uygulamaları gruplamak için üst düzey kategori (görünüm sırasıyla).
+ */
+enum class AppCategory {
+    SOCIAL,
+    PRODUCTIVITY,
+    PHOTO_VIDEO,
+    ENTERTAINMENT,
+    MAPS_TRAVEL,
+    NEWS,
+    TOOLS,
+}
+
 data class AppEntry(
     val key: AppKey,
     val label: String,
     val isWork: Boolean,
+    val category: AppCategory = AppCategory.TOOLS,
 )
 
 /** An app shortcut (long-press menu). / Uygulama kısayolu (uzun basma menüsü). */

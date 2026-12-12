@@ -122,6 +122,10 @@ class AppsSource(private val context: Context) {
                     key = AppKey(component.packageName, component.className, serial),
                     label = info.label?.toString().orEmpty(),
                     isWork = work,
+                    category = classifyAppCategory(
+                        packageName = component.packageName,
+                        systemCategory = info.applicationInfo.category,
+                    ),
                 )
             }
         }

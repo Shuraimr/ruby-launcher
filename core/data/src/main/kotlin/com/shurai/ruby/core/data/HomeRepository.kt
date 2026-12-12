@@ -1,20 +1,28 @@
-// Home layout repository: observes the Room layout, seeds the first-run dock and keeps items in sync with installed apps.
-// Ana ekran yerleşim repository'si: Room yerleşimini izler, ilk kurulum dock'unu doldurur, öğeleri kurulu uygulamalarla eşler.
+// Home layout repository: observes the Room layout, builds/resets the v0.3.0 default layout
+// (widgets + category folders), handles atomic drag/reflow/folder operations, and syncs with installed apps.
+//
+// Ana ekran yerleşim repository'si: Room yerleşimini izler, v0.3.0 varsayılan düzenini
+// (widget'lar + kategori klasörleri) kurar/sıfırlar, atomik sürükleme/yer değiştirme/klasör
+// işlemlerini yönetir ve kurulu uygulamalarla eşler.
 package com.shurai.ruby.core.data
 
+import android.content.Context
 import com.shurai.ruby.core.data.db.FolderEntity
 import com.shurai.ruby.core.data.db.HomeItemEntity
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.IN_FOLDER
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.TYPE_APP
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.TYPE_FOLDER
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.TYPE_WIDGET
+import com.shurai.ruby.core.data.db.HomeItemMove
 import com.shurai.ruby.core.data.db.RubyDatabase
+import com.shurai.ruby.core.model.AppCategory
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.HomeLayout
 import com.shurai.ruby.core.model.PlacedItem
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.platform.AppsSnapshot
 import com.shurai.ruby.core.platform.AppsSource
@@ -31,9 +39,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Pure planned folder entry produced by [HomeRepository.buildDefaultLayout]. */
+data class DefaultFolderPlan(
+    val name: String,
+    val cell: HomeCell,
+    val spanX: Int,
+    val spanY: Int,
+    val apps: List<AppKey>,
+)
+
+/** Pure planned widget entry produced by [HomeRepository.buildDefaultLayout]. */
+data class DefaultWidgetPlan(
+    val kind: WidgetKind,
+    val cell: HomeCell,
+    val spanX: Int = kind.spanX,
+    val spanY: Int = kind.spanY,
+)
+
+/** Pure output of [HomeRepository.buildDefaultLayout], testable without Room or Android context. */
+data class DefaultLayoutPlan(
+    val apps: List<Pair<AppKey, HomeCell>>,
+    val widgets: List<DefaultWidgetPlan>,
+    val folders: List<DefaultFolderPlan>,
+)
+
 class HomeRepository(
+    private val context: Context,
     database: RubyDatabase,
-    appsSource: AppsSource,
+    private val appsSource: AppsSource,
     private val defaultApps: DefaultAppsResolver,
     private val settingsRepository: SettingsRepository,
     scope: CoroutineScope,
@@ -96,13 +129,25 @@ class HomeRepository(
     }
 
     /**
-     * Resizes an existing widget (e.g. Music 4×2 ↔ 4×1) in place if space allows, otherwise
-     * relocates it to the first free rectangle on the same page. Returns false if it does not fit.
-     *
-     * Mevcut bir widget'ı (ör. Müzik 4×2 ↔ 4×1) yer varsa yerinde, yoksa aynı sayfadaki ilk boş
-     * dikdörtgene taşıyarak boyutlandırır. Sığmazsa false döner.
+     * Resizes an existing widget (e.g. Music 4×2 ↔ 4×1) using its default kind span.
+     * Mevcut bir widget'ı (ör. Müzik 4×2 ↔ 4×1) varsayılan türüne göre boyutlandırır.
      */
-    suspend fun resizeWidget(itemId: Long, targetKind: WidgetKind): Boolean = mutex.withLock {
+    suspend fun resizeWidget(itemId: Long, targetKind: WidgetKind): Boolean =
+        resizeWidgetSpan(itemId, targetKind, targetKind.spanX, targetKind.spanY)
+
+    /**
+     * Resizes a widget to an explicit ([targetSpanX]×[targetSpanY]) span (e.g. Agenda 4×2 ↔ 4×3,
+     * Music 4×2 ↔ 4×1) in place if space allows, otherwise shifts upward or relocates on the same page.
+     *
+     * Widget'ı belirtilen ([targetSpanX]×[targetSpanY]) boyuta (ör. Takvim 4×2 ↔ 4×3, Müzik 4×2 ↔ 4×1)
+     * yer varsa yerinde, yoksa yukarı kaydırarak ya da aynı sayfada boş yere taşıyarak boyutlandırır.
+     */
+    suspend fun resizeWidgetSpan(
+        itemId: Long,
+        targetKind: WidgetKind,
+        targetSpanX: Int,
+        targetSpanY: Int,
+    ): Boolean = mutex.withLock {
         val allRows = dao.items()
         val row = allRows.firstOrNull { it.id == itemId && it.type == TYPE_WIDGET } ?: return@withLock false
         val currentSettings = settingsRepository.settings.first()
@@ -110,31 +155,36 @@ class HomeRepository(
         val gridRows = currentSettings.gridRows
         val others = allRows.filterNot { it.id == itemId }
         val occupied = occupiedCells(others)
-        val sameSpotFits = fitsAt(row.page, row.x, row.y, targetKind.spanX, targetKind.spanY, columns, gridRows, occupied)
-        val targetCell = if (sameSpotFits) {
-            HomeCell(row.page, row.x, row.y)
-        } else {
-            firstFreeCell(
+        val sameSpotFits = fitsAt(row.page, row.x, row.y, targetSpanX, targetSpanY, columns, gridRows, occupied)
+        val shiftedUpY = (gridRows - targetSpanY).coerceAtLeast(0)
+        val shiftedUpFits = !sameSpotFits &&
+            shiftedUpY < row.y &&
+            fitsAt(row.page, row.x, shiftedUpY, targetSpanX, targetSpanY, columns, gridRows, occupied)
+
+        val targetCell = when {
+            sameSpotFits -> HomeCell(row.page, row.x, row.y)
+            shiftedUpFits -> HomeCell(row.page, row.x, shiftedUpY)
+            else -> firstFreeCell(
                 rows = others,
                 columns = columns,
                 gridRows = gridRows,
-                spanX = targetKind.spanX,
-                spanY = targetKind.spanY,
+                spanX = targetSpanX,
+                spanY = targetSpanY,
                 pageOnly = row.page,
             ) ?: return@withLock false
         }
         dao.updateWidget(
             id = itemId,
             widgetKind = targetKind.name,
-            spanX = targetKind.spanX,
-            spanY = targetKind.spanY,
+            spanX = targetSpanX,
+            spanY = targetSpanY,
             x = targetCell.x,
             y = targetCell.y,
         )
         true
     }
 
-    /** Removes any home item (app, folder or widget). / Herhangi bir ana ekran öğesini (uygulama, klasör veya widget) kaldırır. */
+    /** Removes any home item (app, folder or widget). / Herhangi bir ana ekran öğesini kaldırır. */
     suspend fun removeItem(itemId: Long) = remove(itemId)
 
     suspend fun remove(itemId: Long) = mutex.withLock {
@@ -148,7 +198,140 @@ class HomeRepository(
     }
 
     suspend fun move(itemId: Long, cell: HomeCell) = mutex.withLock {
-        dao.move(itemId, cell.page, cell.x, cell.y)
+        dao.applyMoves(listOf(HomeItemMove(itemId, cell.page, cell.x, cell.y)))
+    }
+
+    /**
+     * Atomically commits a dragged item's new cell together with every reflow-displaced neighbor
+     * in a single Room @Transaction, then compacts any empty pages (> 0).
+     *
+     * Sürüklenen öğenin yeni hücresini ve yer değiştiren tüm komşuları tek Room @Transaction içinde
+     * yazar, ardından boş kalan sayfaları (> 0) temizler.
+     */
+    suspend fun moveWithReflow(
+        itemId: Long,
+        targetCell: HomeCell,
+        reflowMoves: Map<Long, HomeCell>,
+    ) = mutex.withLock {
+        val batch = ArrayList<HomeItemMove>(reflowMoves.size + 1)
+        for ((id, cell) in reflowMoves) {
+            if (id != itemId) {
+                batch += HomeItemMove(id, cell.page, cell.x, cell.y)
+            }
+        }
+        batch += HomeItemMove(itemId, targetCell.page, targetCell.x, targetCell.y)
+        dao.applyMoves(batch)
+    }
+
+    /**
+     * Atomically places an app dragged from the drawer at [targetCell] together with any reflow moves.
+     * Çekmeceden sürüklenen uygulamayı [targetCell]'e yer değiştirme hareketleriyle atomik yerleştirir.
+     */
+    suspend fun addExternalAppAt(
+        key: AppKey,
+        targetCell: HomeCell,
+        reflowMoves: Map<Long, HomeCell>,
+    ) = mutex.withLock {
+        val batch = reflowMoves.map { (id, cell) -> HomeItemMove(id, cell.page, cell.x, cell.y) }
+        dao.insertAppWithMoves(appRow(key, targetCell), batch)
+    }
+
+    /** Creates a new folder from two apps in a single @Transaction. / İki uygulamadan tek işlemde klasör oluşturur. */
+    suspend fun createFolder(
+        targetItemId: Long,
+        draggedItemId: Long?,
+        draggedApp: AppKey,
+        fromFolderTileId: Long? = null,
+    ) = mutex.withLock {
+        val defaultName = context.getString(R.string.default_folder_name)
+        dao.createFolderFromDrop(
+            folderName = defaultName,
+            targetItemId = targetItemId,
+            draggedItemId = draggedItemId,
+            draggedApp = draggedApp,
+            fromFolderTileId = fromFolderTileId,
+        )
+    }
+
+    /** Adds a dragged app into an existing folder atomically. / Sürüklenen uygulamayı mevcut klasöre atomik ekler. */
+    suspend fun addAppToFolder(
+        folderTileId: Long,
+        draggedItemId: Long?,
+        draggedApp: AppKey,
+        fromFolderTileId: Long? = null,
+    ) = mutex.withLock {
+        dao.addAppToFolder(
+            folderTileId = folderTileId,
+            draggedItemId = draggedItemId,
+            draggedApp = draggedApp,
+            fromFolderTileId = fromFolderTileId,
+        )
+    }
+
+    /** Renames an existing folder; blank input restores the localized default name. */
+    suspend fun renameFolder(folderTileId: Long, newName: String) = mutex.withLock {
+        val trimmed = newName.trim().ifBlank { context.getString(R.string.default_folder_name) }
+        dao.renameFolderByTileId(folderTileId, trimmed)
+    }
+
+    /** Toggles a folder between 1×1 icon and 2×2 category box when space allows on the same page. */
+    suspend fun resizeFolder(folderTileId: Long, targetSpanX: Int, targetSpanY: Int): Boolean = mutex.withLock {
+        val allRows = dao.items()
+        val row = allRows.firstOrNull { it.id == folderTileId && it.type == TYPE_FOLDER } ?: return@withLock false
+        val currentSettings = settingsRepository.settings.first()
+        val columns = currentSettings.gridColumns
+        val gridRows = currentSettings.gridRows
+        val others = allRows.filterNot { it.id == folderTileId }
+        val occupied = occupiedCells(others)
+        val sameSpotFits = fitsAt(row.page, row.x, row.y, targetSpanX, targetSpanY, columns, gridRows, occupied)
+        val targetCell = if (sameSpotFits) {
+            HomeCell(row.page, row.x, row.y)
+        } else {
+            firstFreeCell(
+                rows = others,
+                columns = columns,
+                gridRows = gridRows,
+                spanX = targetSpanX,
+                spanY = targetSpanY,
+                pageOnly = row.page,
+            ) ?: return@withLock false
+        }
+        dao.updateSpanAndPosition(folderTileId, targetSpanX, targetSpanY, targetCell.x, targetCell.y)
+        true
+    }
+
+    /**
+     * Removes an app from a folder — placing it onto [targetCell] (with optional reflow moves) or
+     * removing it from the home screen when [targetCell] is null — and dissolves single-app folders.
+     *
+     * Bir uygulamayı klasörden çıkarır — [targetCell] verilmişse oraya koyar, null ise ana ekrandan
+     * alır — ve tek simge kalan klasörü çözer.
+     */
+    suspend fun removeAppFromFolder(
+        folderTileId: Long,
+        appKey: AppKey,
+        targetCell: HomeCell?,
+        reflowMoves: Map<Long, HomeCell> = emptyMap(),
+    ) = mutex.withLock {
+        val batch = reflowMoves.map { (id, cell) -> HomeItemMove(id, cell.page, cell.x, cell.y) }
+        dao.removeAppFromFolder(folderTileId, appKey, targetCell, batch)
+    }
+
+    /**
+     * Atomically wipes the current home screen layout and rebuilds the v0.3.0 default layout
+     * (widgets on page 0 + 2×2 category folders on pages 1–2). Settings and hidden apps are untouched.
+     *
+     * Mevcut ana ekran düzenini atomik olarak silip v0.3.0 varsayılan düzenini (sayfa 0 widget'lar +
+     * sayfa 1–2 kategori klasörleri) yeniden kurar. Ayarlar ve gizli uygulamalar değişmez.
+     */
+    suspend fun resetToDefaultLayout() = mutex.withLock {
+        val snapshot = appsSource.snapshots.first()
+        if (snapshot.apps.isEmpty()) return@withLock
+        val currentSettings = settingsRepository.settings.first()
+        applyDefaultLayoutLocked(snapshot, currentSettings)
+        settingsRepository.markHomeSeeded()
+        settingsRepository.markHomeFilledV2()
+        settingsRepository.markHomeFilledV3()
     }
 
     /** Returns a consistent snapshot of the current home layout for backup export. / Yedek dışa aktarımı için tutarlı anlık görüntü döner. */
@@ -162,29 +345,69 @@ class HomeRepository(
      */
     suspend fun replaceLayoutFromBackup(
         standaloneApps: List<Pair<AppKey, HomeCell>>,
-        widgets: List<Pair<WidgetKind, HomeCell>>,
-        folders: List<Triple<String, HomeCell, List<AppKey>>>,
+        widgets: List<DefaultWidgetPlan>,
+        folders: List<DefaultFolderPlan>,
     ) = mutex.withLock {
-        val standaloneEntities = ArrayList<HomeItemEntity>(standaloneApps.size + widgets.size)
-        for ((key, cell) in standaloneApps) {
+        applyPlanLocked(DefaultLayoutPlan(standaloneApps, widgets, folders))
+    }
+
+    /**
+     * First-run v0.3.0 seeding: runs ONLY when [HOME_FILLED_V3] is unset AND the home screen is
+     * completely empty, so existing user installations keep their layout untouched.
+     *
+     * İlk açılış v0.3.0 doldurma: YALNIZCA [HOME_FILLED_V3] yokken VE ana ekran tamamen boşsa
+     * çalışır; mevcut kurulumların düzenine dokunmaz.
+     */
+    private suspend fun seedIfNeeded(snapshot: AppsSnapshot) {
+        if (snapshot.apps.isEmpty()) return
+        if (settingsRepository.isHomeFilledV3()) return
+        if (dao.count() == 0) {
+            val currentSettings = settingsRepository.settings.first()
+            applyDefaultLayoutLocked(snapshot, currentSettings)
+        }
+        settingsRepository.markHomeSeeded()
+        settingsRepository.markHomeFilledV2()
+        settingsRepository.markHomeFilledV3()
+    }
+
+    private suspend fun applyDefaultLayoutLocked(snapshot: AppsSnapshot, settings: Settings) {
+        val dockPkgs = defaultApps.dockPackages()
+        val homePkgs = defaultApps.homePackages()
+        val plan = buildDefaultLayout(
+            snapshot = snapshot,
+            columns = settings.gridColumns,
+            rows = settings.gridRows,
+            dockPackages = dockPkgs,
+            homePackages = homePkgs,
+            hiddenAppIds = settings.hiddenApps,
+            categoryNames = localizedCategoryNames(),
+        )
+        applyPlanLocked(plan)
+    }
+
+    private suspend fun applyPlanLocked(plan: DefaultLayoutPlan) {
+        val standaloneEntities = ArrayList<HomeItemEntity>(plan.apps.size + plan.widgets.size)
+        for ((key, cell) in plan.apps) {
             standaloneEntities += appRow(key, cell)
         }
-        for ((kind, cell) in widgets) {
-            standaloneEntities += widgetRow(kind, cell)
+        for (w in plan.widgets) {
+            standaloneEntities += widgetRow(w.kind, w.cell, w.spanX, w.spanY)
         }
-        val folderPayloads = folders.map { (name, cell, members) ->
+        val folderPayloads = plan.folders.map { folder ->
             val folderTile = HomeItemEntity(
-                page = cell.page,
-                x = cell.x,
-                y = cell.y,
+                page = folder.cell.page,
+                x = folder.cell.x,
+                y = folder.cell.y,
                 type = TYPE_FOLDER,
                 packageName = null,
                 className = null,
                 userSerial = null,
                 folderId = null,
                 position = 0,
+                spanX = folder.spanX.coerceAtLeast(1),
+                spanY = folder.spanY.coerceAtLeast(1),
             )
-            val memberEntities = members.mapIndexed { idx, key ->
+            val memberEntities = folder.apps.mapIndexed { idx, key ->
                 HomeItemEntity(
                     page = IN_FOLDER,
                     x = 0,
@@ -197,52 +420,20 @@ class HomeRepository(
                     position = idx,
                 )
             }
-            name to (folderTile to memberEntities)
+            folder.name to (folderTile to memberEntities)
         }
         dao.replaceLayout(standaloneEntities, folderPayloads)
     }
 
-    /**
-     * Fills the home once: the dock gets phone, messaging, browser and camera in its free slots, and an
-     * empty first page gets eight everyday apps in its bottom two rows (thumb zone, like the design).
-     * Runs again once for v0.1.1 users whose home was left empty; never touches a page the user arranged.
-     *
-     * Ana ekranı bir kez doldurur: dock'un boş yuvalarına telefon, mesaj, tarayıcı, kamera; boş ilk
-     * sayfanın alttaki iki satırına sekiz gündelik uygulama (başparmak bölgesi, tasarımdaki gibi).
-     * Ana ekranı boş kalmış v0.1.1 kullanıcıları için bir kez daha çalışır; kullanıcının düzenlediği
-     * sayfaya asla dokunmaz.
-     */
-    private suspend fun seedIfNeeded(snapshot: AppsSnapshot) {
-        if (snapshot.apps.isEmpty()) return
-        if (settingsRepository.isHomeFilledV2()) return
-        val mainApps = snapshot.apps.filter { it.key.userSerial == snapshot.mainUserSerial }
-        fun keysFor(packages: List<String>) = packages
-            .mapNotNull { pkg -> mainApps.firstOrNull { it.key.packageName == pkg }?.key }
-            .distinct()
-
-        val rows = dao.items()
-        val dockRows = rows.filter { it.page == HomeCell.DOCK_PAGE }
-        val usedDockX = dockRows.mapTo(HashSet()) { it.x }
-        val inDock = dockRows.mapNotNull { it.toKey() }.toSet()
-        val freeDockX = (0 until HomeGrid.DOCK_SIZE).filter { it !in usedDockX }
-        val dockAdds = keysFor(defaultApps.dockPackages()).filter { it !in inDock }.take(freeDockX.size)
-        val newRows = dockAdds.mapIndexed { i, key -> appRow(key, HomeCell(HomeCell.DOCK_PAGE, freeDockX[i], 0)) }.toMutableList()
-
-        val pageZeroEmpty = rows.none { it.page == 0 }
-        if (pageZeroEmpty) {
-            val taken = inDock + dockAdds
-            val columns = HomeGrid.COLUMNS_DEFAULT
-            keysFor(defaultApps.homePackages())
-                .filter { it !in taken }
-                .take(columns * 2)
-                .forEachIndexed { i, key ->
-                    newRows += appRow(key, HomeCell(0, i % columns, HomeGrid.ROWS - 2 + i / columns))
-                }
-        }
-        if (newRows.isNotEmpty()) dao.insertAll(newRows)
-        settingsRepository.markHomeSeeded()
-        settingsRepository.markHomeFilledV2()
-    }
+    private fun localizedCategoryNames(): Map<AppCategory, String> = mapOf(
+        AppCategory.SOCIAL to context.getString(R.string.category_social),
+        AppCategory.PRODUCTIVITY to context.getString(R.string.category_productivity),
+        AppCategory.PHOTO_VIDEO to context.getString(R.string.category_photo_video),
+        AppCategory.ENTERTAINMENT to context.getString(R.string.category_entertainment),
+        AppCategory.MAPS_TRAVEL to context.getString(R.string.category_maps_travel),
+        AppCategory.NEWS to context.getString(R.string.category_news),
+        AppCategory.TOOLS to context.getString(R.string.category_tools),
+    )
 
     /**
      * Deletes items of uninstalled apps. Only profiles that are unlocked and running are checked,
@@ -260,7 +451,7 @@ class HomeRepository(
         dao.deleteItems(dead.map { it.id })
     }
 
-    /** After shrinking columns or rows, moves items (including multi-cell widgets) from lost cells to free cells. */
+    /** After shrinking columns or rows, moves items (including multi-cell widgets & folders) from lost cells to free cells. */
     private suspend fun fitToGrid(columns: Int, gridRows: Int) {
         val rows = dao.items()
         val outside = rows.filter {
@@ -354,7 +545,16 @@ class HomeRepository(
                 row.type == TYPE_FOLDER -> {
                     val folderId = row.folderId ?: return@mapNotNull null
                     val apps = folderApps[folderId].orEmpty().sortedBy { it.position }.mapNotNull { it.toKey() }
-                    PlacedItem(HomeItem.Folder(row.id, folderNames[folderId].orEmpty(), apps), cell)
+                    PlacedItem(
+                        HomeItem.Folder(
+                            id = row.id,
+                            name = folderNames[folderId].orEmpty(),
+                            apps = apps,
+                            spanX = row.spanX.coerceAtLeast(1),
+                            spanY = row.spanY.coerceAtLeast(1),
+                        ),
+                        cell,
+                    )
                 }
 
                 row.type == TYPE_APP && row.folderId == null ->
@@ -393,7 +593,12 @@ class HomeRepository(
         position = 0,
     )
 
-    private fun widgetRow(kind: WidgetKind, cell: HomeCell) = HomeItemEntity(
+    private fun widgetRow(
+        kind: WidgetKind,
+        cell: HomeCell,
+        spanX: Int = kind.spanX,
+        spanY: Int = kind.spanY,
+    ) = HomeItemEntity(
         page = cell.page,
         x = cell.x,
         y = cell.y,
@@ -404,14 +609,180 @@ class HomeRepository(
         folderId = null,
         position = 0,
         widgetKind = kind.name,
-        spanX = kind.spanX,
-        spanY = kind.spanY,
+        spanX = spanX.coerceAtLeast(1),
+        spanY = spanY.coerceAtLeast(1),
     )
 
-    @Suppress("unused")
-    private companion object {
+    companion object {
         // Documented here for readers: in-folder rows use page = IN_FOLDER.
         // Okuyucu için: klasör içi satırlarda page = IN_FOLDER.
-        const val FOLDER_PAGE = IN_FOLDER
+        @Suppress("unused")
+        private const val FOLDER_PAGE = IN_FOLDER
+
+        val CATEGORY_ORDER: List<AppCategory> = listOf(
+            AppCategory.SOCIAL,
+            AppCategory.PRODUCTIVITY,
+            AppCategory.PHOTO_VIDEO,
+            AppCategory.ENTERTAINMENT,
+            AppCategory.MAPS_TRAVEL,
+            AppCategory.NEWS,
+            AppCategory.TOOLS,
+        )
+
+        val DEFAULT_CATEGORY_NAMES_TR: Map<AppCategory, String> = mapOf(
+            AppCategory.SOCIAL to "Sosyal",
+            AppCategory.PRODUCTIVITY to "Üretkenlik",
+            AppCategory.PHOTO_VIDEO to "Fotoğraf ve video",
+            AppCategory.ENTERTAINMENT to "Eğlence",
+            AppCategory.MAPS_TRAVEL to "Haritalar ve seyahat",
+            AppCategory.NEWS to "Haberler",
+            AppCategory.TOOLS to "Araçlar",
+        )
+
+        /**
+         * Pure default-layout builder (v0.3.0):
+         * - Dock: up to [HomeGrid.DOCK_SIZE] apps from [dockPackages].
+         * - Page 0: Music 4×2 (rows 0–1), Clock 2×2 + Battery 2×2 (rows 2–3), thumb-zone apps in
+         *   any remaining rows (in [homePackages] order). Widgets that don't fit [columns]×[rows] are omitted.
+         * - Pages 1+: remaining non-hidden apps grouped into 2×2 category folders (up to 4 boxes per page;
+         *   extra bottom rows stay empty). Categories with fewer than 2 apps merge into Tools.
+         *
+         * Saf varsayılan düzen kurucu (v0.3.0):
+         * - Dock: [dockPackages] listesinden en çok [HomeGrid.DOCK_SIZE] uygulama.
+         * - Sayfa 0: Müzik 4×2 (satır 0–1), Saat 2×2 + Pil 2×2 (satır 2–3), kalan satır(lar)a
+         *   [homePackages] sırasıyla başparmak uygulamaları. [columns]×[rows] içine sığmayan widget eklenmez.
+         * - Sayfa 1+: gizli ve dock/sayfa 0 dışı kalan uygulamalar 2×2 kategori klasörlerine ayrılır
+         *   (sayfa başına en çok 4 kutu; alttaki artık satır boş kalır). 2'den az uygulaması olan kategori
+         *   Araçlar'a katılır.
+         */
+        fun buildDefaultLayout(
+            snapshot: AppsSnapshot,
+            columns: Int,
+            rows: Int,
+            dockPackages: List<String> = emptyList(),
+            homePackages: List<String> = emptyList(),
+            hiddenAppIds: Set<String> = emptySet(),
+            categoryNames: Map<AppCategory, String> = DEFAULT_CATEGORY_NAMES_TR,
+        ): DefaultLayoutPlan {
+            val visibleApps = snapshot.apps.filterNot { it.key.id in hiddenAppIds }
+            if (visibleApps.isEmpty()) {
+                return DefaultLayoutPlan(emptyList(), emptyList(), emptyList())
+            }
+            val mainApps = visibleApps.filter { it.key.userSerial == snapshot.mainUserSerial }
+            fun keysFor(packages: List<String>): List<AppKey> = packages
+                .mapNotNull { pkg -> mainApps.firstOrNull { it.key.packageName == pkg }?.key }
+                .distinct()
+
+            val placedApps = ArrayList<Pair<AppKey, HomeCell>>()
+            val placedWidgets = ArrayList<DefaultWidgetPlan>()
+            val takenKeys = HashSet<AppKey>()
+
+            // 1. Dock / Dock
+            val dockKeys = keysFor(dockPackages).take(HomeGrid.DOCK_SIZE)
+            dockKeys.forEachIndexed { i, key ->
+                placedApps += key to HomeCell(HomeCell.DOCK_PAGE, i, 0)
+                takenKeys += key
+            }
+
+            // 2. Page 0 widgets (skip any that do not fit columns × rows).
+            // 2. Sayfa 0 widget'ları (columns × rows içine sığmayan eklenmez).
+            var nextFreeRow = 0
+            if (columns >= WidgetKind.MUSIC.spanX && rows >= WidgetKind.MUSIC.spanY) {
+                placedWidgets += DefaultWidgetPlan(WidgetKind.MUSIC, HomeCell(0, 0, 0))
+                nextFreeRow = 2
+            }
+            if (rows >= nextFreeRow + WidgetKind.CLOCK.spanY) {
+                if (columns >= WidgetKind.CLOCK.spanX) {
+                    placedWidgets += DefaultWidgetPlan(WidgetKind.CLOCK, HomeCell(0, 0, nextFreeRow))
+                }
+                if (columns >= WidgetKind.CLOCK.spanX + WidgetKind.BATTERY.spanX) {
+                    placedWidgets += DefaultWidgetPlan(WidgetKind.BATTERY, HomeCell(0, 2, nextFreeRow))
+                }
+                nextFreeRow += WidgetKind.CLOCK.spanY
+            }
+
+            // 3. Page 0 remaining rows: thumb-zone apps.
+            // 3. Sayfa 0 kalan satırlar: başparmak uygulamaları.
+            val remainingRows = (rows - nextFreeRow).coerceAtLeast(0)
+            val thumbCapacity = remainingRows * columns
+            if (thumbCapacity > 0) {
+                val thumbKeys = keysFor(homePackages)
+                    .filter { it !in takenKeys }
+                    .take(thumbCapacity)
+                thumbKeys.forEachIndexed { idx, key ->
+                    val x = idx % columns
+                    val y = nextFreeRow + idx / columns
+                    placedApps += key to HomeCell(0, x, y)
+                    takenKeys += key
+                }
+            }
+
+            // 4. Pages 1+: remaining drawer apps grouped into 2×2 category folders.
+            // 4. Sayfa 1+: kalan çekmece uygulamaları 2×2 kategori klasörlerine ayrılır.
+            val remainingApps = visibleApps
+                .filter { it.key !in takenKeys }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+
+            val buckets = LinkedHashMap<AppCategory, MutableList<AppKey>>()
+            for (cat in CATEGORY_ORDER) {
+                buckets[cat] = ArrayList()
+            }
+            for (entry in remainingApps) {
+                buckets.getOrPut(entry.category) { ArrayList() }.add(entry.key)
+            }
+
+            // Categories with fewer than 2 apps merge into TOOLS.
+            // 2'den az uygulaması olan kategoriler Araçlar'a katılır.
+            val toolsBucket = buckets.getValue(AppCategory.TOOLS)
+            for (cat in CATEGORY_ORDER) {
+                if (cat == AppCategory.TOOLS) continue
+                val list = buckets.getValue(cat)
+                if (list.size < 2) {
+                    toolsBucket.addAll(list)
+                    list.clear()
+                }
+            }
+
+            val folderSlotCoords = buildCategoryBoxSlots(columns, rows)
+            val plannedFolders = ArrayList<DefaultFolderPlan>()
+            if (folderSlotCoords.isNotEmpty()) {
+                val nonEmptyCategories = CATEGORY_ORDER.filter { buckets.getValue(it).isNotEmpty() }
+                nonEmptyCategories.forEachIndexed { index, category ->
+                    val pageIndex = 1 + index / folderSlotCoords.size
+                    val (bx, by) = folderSlotCoords[index % folderSlotCoords.size]
+                    val name = categoryNames[category] ?: DEFAULT_CATEGORY_NAMES_TR.getValue(category)
+                    plannedFolders += DefaultFolderPlan(
+                        name = name,
+                        cell = HomeCell(pageIndex, bx, by),
+                        spanX = 2,
+                        spanY = 2,
+                        apps = buckets.getValue(category).toList(),
+                    )
+                }
+            }
+
+            return DefaultLayoutPlan(
+                apps = placedApps,
+                widgets = placedWidgets,
+                folders = plannedFolders,
+            )
+        }
+
+        /**
+         * Up to 4 2×2 box coordinates per category page (2 across × 2 down); extra bottom rows stay empty.
+         * Kategori sayfası başına en çok 4 adet 2×2 kutu koordinatı; alttaki artık satırlar boş kalır.
+         */
+        private fun buildCategoryBoxSlots(columns: Int, rows: Int): List<Pair<Int, Int>> {
+            val colsOfBoxes = (columns / 2).coerceAtMost(2)
+            val rowsOfBoxes = (rows / 2).coerceAtMost(2)
+            if (colsOfBoxes <= 0 || rowsOfBoxes <= 0) return emptyList()
+            val slots = ArrayList<Pair<Int, Int>>(colsOfBoxes * rowsOfBoxes)
+            for (ry in 0 until rowsOfBoxes) {
+                for (cx in 0 until colsOfBoxes) {
+                    slots += (cx * 2) to (ry * 2)
+                }
+            }
+            return slots
+        }
     }
 }

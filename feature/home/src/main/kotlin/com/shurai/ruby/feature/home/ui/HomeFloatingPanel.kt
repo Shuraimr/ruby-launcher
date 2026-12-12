@@ -1,10 +1,12 @@
 // Single floating bottom panel shared by the home screen: dock tier on top, 48 dp search pill below.
-// Why local 48 dp pill: core:designsystem's RubySearchButton is 56 dp and core is frozen in this task.
+// Supports dragging apps into and out of the dock with live slot reflow preview and dashed target highlight.
+//
 // Ana ekranın tek yüzen alt paneli: üst kat dock, alt kat 48 dp arama hapı.
-// Neden yerel 48 dp hap: core:designsystem'daki RubySearchButton 56 dp ve bu görevde core değişmiyor.
+// Dock'a ve dock'tan uygulama sürüklemeyi canlı yer değiştirme önizlemesi ve kesik hedef çerçevesiyle destekler.
 package com.shurai.ruby.feature.home.ui
 
 import android.graphics.Rect
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -12,13 +14,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,19 +36,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
@@ -77,8 +87,14 @@ internal fun HomeFloatingPanel(
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
     modifier: Modifier = Modifier,
+    dragState: HomeDragUiState? = null,
+    onDockBoundsChanged: (ComposeRect) -> Unit = {},
 ) {
     val colors = RubyTheme.colors
+    val motion = RubyTheme.motion
+    val isDraggingApp = dragState != null && dragState.widgetResize == null && dragState.item is DraggedItem.App
+    val showDockTier = dockItems.isNotEmpty() || isDraggingApp
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -93,30 +109,100 @@ internal fun HomeFloatingPanel(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (dockItems.isNotEmpty()) {
-                Row(
+            if (showDockTier) {
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    // A full dock spreads edge to edge; a partial one stays centred instead of
-                    // pushing two icons to opposite corners.
-                    // Dolu dock kenardan kenara yayılır; eksik dock iki simgeyi iki uca itmek yerine ortada toplanır.
-                    horizontalArrangement = if (dockItems.size >= HomeGrid.DOCK_SIZE) {
-                        Arrangement.SpaceBetween
-                    } else {
-                        Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
+                        .height(AppIconDefaults.IconSize)
+                        .padding(horizontal = 6.dp)
+                        .onGloballyPositioned { onDockBoundsChanged(it.boundsInRoot()) },
                 ) {
-                    dockItems.forEach { slot ->
-                        DockIconItem(
-                            slot = slot,
-                            themedIcons = themedIcons,
-                            iconShape = iconShape,
-                            hasBadge = slot.entry.key.packageName in badgedPackages,
-                            onClick = { bounds -> onDockClick(slot, bounds) },
-                            onLongClick = { anchor -> onDockLongClick(slot, anchor) },
-                        )
+                    val density = LocalDensity.current
+                    val slotWidthPx = with(density) { (maxWidth / HomeGrid.DOCK_SIZE).toPx() }
+                    val iconSizePx = with(density) { AppIconDefaults.IconSize.toPx() }
+
+                    // Show dashed origin/target dock slot outlines while dragging an app.
+                    // Uygulama sürüklenirken başlangıç ve hedef dock yuvalarında kesik çerçeve göster.
+                    if (isDraggingApp && dragState != null) {
+                        val origin = dragState.originCell
+                        if (origin != null && origin.isDock && origin.x in 0 until HomeGrid.DOCK_SIZE) {
+                            val ox = (origin.x * slotWidthPx + (slotWidthPx - iconSizePx) * 0.5f).roundToInt()
+                            DashedCellFrame(
+                                valid = true,
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .offset { IntOffset(ox, 0) }
+                                    .size(AppIconDefaults.IconSize),
+                            )
+                        }
+                        val target = dragState.targetCell
+                        if (target != null && target.isDock && target.x in 0 until HomeGrid.DOCK_SIZE) {
+                            val tx = (target.x * slotWidthPx + (slotWidthPx - iconSizePx) * 0.5f).roundToInt()
+                            DashedCellFrame(
+                                valid = dragState.isTargetValid,
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .offset { IntOffset(tx, 0) }
+                                    .size(AppIconDefaults.IconSize),
+                            )
+                        }
+                    }
+
+                    // Normal idle layout keeps partial docks centered; active drags align to exact DOCK_SIZE slots.
+                    // Boşta eksik dock ortalanır; sürükleme sırasında tam DOCK_SIZE yuvalarına hizalanır.
+                    if (!isDraggingApp && dockItems.size < HomeGrid.DOCK_SIZE) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            dockItems.forEach { slot ->
+                                DockIconItem(
+                                    slot = slot,
+                                    themedIcons = themedIcons,
+                                    iconShape = iconShape,
+                                    hasBadge = slot.entry.key.packageName in badgedPackages,
+                                    onClick = { bounds -> onDockClick(slot, bounds) },
+                                    onLongClick = { anchor -> onDockLongClick(slot, anchor) },
+                                )
+                            }
+                        }
+                    } else {
+                        val draggedId = dragState?.item?.placedItemId
+                        dockItems.forEach { slot ->
+                            key(slot.placedItemId) {
+                                val effectiveCell = dragState?.reflowOffsets?.get(slot.placedItemId)
+                                val isHidden = slot.placedItemId == draggedId && dragState?.widgetResize == null
+                                val movedToPage = effectiveCell != null && !effectiveCell.isDock
+                                val displayX = if (effectiveCell != null && effectiveCell.isDock) {
+                                    effectiveCell.x
+                                } else {
+                                    slot.x.coerceIn(0, HomeGrid.DOCK_SIZE - 1)
+                                }
+                                val targetPx = (displayX * slotWidthPx + (slotWidthPx - iconSizePx) * 0.5f).roundToInt()
+                                val animatedOffset by animateIntOffsetAsState(
+                                    targetValue = IntOffset(targetPx, 0),
+                                    animationSpec = motion.springSpec(),
+                                    label = "dockReflowOffset",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .offset { animatedOffset }
+                                        .graphicsLayer {
+                                            alpha = if (isHidden || movedToPage) 0f else 1f
+                                        },
+                                ) {
+                                    DockIconItem(
+                                        slot = slot,
+                                        themedIcons = themedIcons,
+                                        iconShape = iconShape,
+                                        hasBadge = slot.entry.key.packageName in badgedPackages,
+                                        onClick = { bounds -> onDockClick(slot, bounds) },
+                                        onLongClick = { anchor -> onDockLongClick(slot, anchor) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -13,6 +13,20 @@
     <string name="home_default_prompt_action">Varsayılan yap</string>
     <string name="home_folder_untitled">Klasör</string>
 
+    <!-- Sürükle-bırak ve klasörler -->
+    <string name="drag_action_remove">Ekrandan al</string>
+    <string name="drag_action_uninstall">Kaldır</string>
+    <string name="drag_action_disable">Devre dışı</string>
+    <string name="drag_folder_create">Klasör oluştur</string>
+    <string name="drag_folder_add">Klasöre ekle</string>
+    <string name="widget_action_size_agenda_2">Boyut: 4×2</string>
+    <string name="widget_action_size_agenda_3">Boyut: 4×3</string>
+    <string name="widget_resize_badge">%1$d × %2$d</string>
+    <string name="folder_action_rename">Yeniden adlandır</string>
+    <string name="folder_action_size_large">Boyut: 2×2</string>
+    <string name="folder_action_size_small">Boyut: 1×1</string>
+    <string name="folder_name_placeholder">Klasör adı</string>
+
     <!-- Widget menüleri ve seçici -->
     <string name="widget_picker_title">Widget ekle</string>
     <string name="widget_picker_section_ruby">RUBY</string>

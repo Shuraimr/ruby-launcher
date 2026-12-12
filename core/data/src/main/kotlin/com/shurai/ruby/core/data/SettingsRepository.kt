@@ -148,6 +148,7 @@ class SettingsRepository(private val context: Context) {
         prefs[HAPTICS] = restored.haptics.name
         prefs[HOME_SEEDED] = true
         prefs[HOME_FILLED_V2] = true
+        prefs[HOME_FILLED_V3] = true
     }
 
     /**
@@ -179,6 +180,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun isHomeFilledV2(): Boolean = context.settingsStore.data.first()[HOME_FILLED_V2] ?: false
 
     suspend fun markHomeFilledV2() = update { it[HOME_FILLED_V2] = true }
+
+    /** v0.3.0 one-time default layout seed (widgets + category folders) on empty home only. / v0.3.0 yalnız boş ana ekranda tek seferlik varsayılan düzen. */
+    suspend fun isHomeFilledV3(): Boolean = context.settingsStore.data.first()[HOME_FILLED_V3] ?: false
+
+    suspend fun markHomeFilledV3() = update { it[HOME_FILLED_V3] = true }
 
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.settingsStore.edit { prefs -> block(prefs) }
@@ -258,5 +264,6 @@ class SettingsRepository(private val context: Context) {
         val DEFAULT_HOME_PROMPT_DISMISSED = booleanPreferencesKey("default_home_prompt_dismissed")
         val HOME_SEEDED = booleanPreferencesKey("home_seeded")
         val HOME_FILLED_V2 = booleanPreferencesKey("home_filled_v2")
+        val HOME_FILLED_V3 = booleanPreferencesKey("home_filled_v3")
     }
 }

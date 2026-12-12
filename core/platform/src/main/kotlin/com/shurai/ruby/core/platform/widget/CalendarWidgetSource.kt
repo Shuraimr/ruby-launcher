@@ -295,7 +295,7 @@ class CalendarWidgetSource(private val context: Context) {
 
     private companion object {
         const val DAYS_COUNT = 7
-        const val MAX_UPCOMING_EVENTS = 2
+        const val MAX_UPCOMING_EVENTS = 4
         const val TWO_HOURS_MS = 2L * 60L * 60L * 1000L
         const val DEFAULT_EVENT_COLOR = 0xFF5ED8C6.toInt()
 

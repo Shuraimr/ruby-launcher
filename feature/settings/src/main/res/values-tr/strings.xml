@@ -82,6 +82,11 @@
     <string name="settings_glance_summary">Ana ekranda tarih ve sıradaki alarm</string>
     <string name="settings_lock_layout">Düzeni kilitle</string>
     <string name="settings_lock_layout_summary">Yanlışlıkla kaldırmayı ve değiştirmeyi önle</string>
+    <string name="settings_reset_default_layout">Varsayılan düzene dön</string>
+    <string name="settings_reset_default_layout_summary">Widget\'lar ve kategori klasörleri</string>
+    <string name="settings_reset_default_dialog_body">Ana ekran düzenin silinip varsayılan düzen kurulacak. Gizli uygulamalar ve ayarlar değişmez.</string>
+    <string name="settings_reset_default_confirm">Sıfırla</string>
+    <string name="settings_reset_default_dismiss">Vazgeç</string>
 
     <!-- Çekmece grubu -->
     <string name="settings_section_drawer">Çekmece</string>

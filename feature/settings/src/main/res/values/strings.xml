@@ -82,6 +82,11 @@
     <string name="settings_glance_summary">Date and next alarm on home screen</string>
     <string name="settings_lock_layout">Lock layout</string>
     <string name="settings_lock_layout_summary">Prevent accidental edits or removals</string>
+    <string name="settings_reset_default_layout">Reset to default layout</string>
+    <string name="settings_reset_default_layout_summary">Widgets and category folders</string>
+    <string name="settings_reset_default_dialog_body">Your home screen layout will be cleared and replaced with the default layout. Hidden apps and settings stay unchanged.</string>
+    <string name="settings_reset_default_confirm">Reset</string>
+    <string name="settings_reset_default_dismiss">Cancel</string>
 
     <!-- Drawer group / Çekmece grubu -->
     <string name="settings_section_drawer">App drawer</string>

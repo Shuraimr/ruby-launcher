@@ -10,6 +10,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +26,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
+import com.shurai.ruby.core.designsystem.component.RubyScrim
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
@@ -147,9 +153,16 @@ fun SettingsContent(
     val systemAnimEnabled = RubyTheme.systemAnimationsEnabled
     val haptics = rememberRubyHaptics()
     var activePicker by remember { mutableStateOf<ActivePickerSheet?>(null) }
+    var showResetLayoutDialog by remember { mutableStateOf(false) }
+    var resetDialogMounted by remember { mutableStateOf(false) }
+    if (showResetLayoutDialog) resetDialogMounted = true
 
-    BackHandler(enabled = activePicker != null) {
-        activePicker = null
+    BackHandler(enabled = activePicker != null || showResetLayoutDialog) {
+        if (showResetLayoutDialog) {
+            showResetLayoutDialog = false
+        } else {
+            activePicker = null
+        }
     }
 
     Box(
@@ -245,6 +258,15 @@ fun SettingsContent(
                                 onCheckedChange = { onEvent(SettingsEvent.SetLayoutLocked(it)) },
                             )
                         },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.Restore,
+                        title = stringResource(R.string.settings_reset_default_layout),
+                        subtitle = stringResource(R.string.settings_reset_default_layout_summary),
+                        onClick = { showResetLayoutDialog = true },
+                        trailing = { SettingsChevron() },
                     )
                 }
 
@@ -481,6 +503,104 @@ fun SettingsContent(
             )
 
             null -> Unit
+        }
+
+        // Confirmation dialog for resetting home layout using 05a's RubyScrim + RubyAnimatedPopup.
+        // 05a'nın RubyScrim + RubyAnimatedPopup bileşenleriyle varsayılan düzene dön onay iletişim kutusu.
+        if (resetDialogMounted) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                RubyScrim(
+                    visible = showResetLayoutDialog,
+                    onClick = { showResetLayoutDialog = false },
+                    alpha = 0.55f,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RubyAnimatedPopup(
+                        visible = showResetLayoutDialog,
+                        transformOrigin = TransformOrigin.Center,
+                        onExitFinished = { if (!showResetLayoutDialog) resetDialogMounted = false },
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 340.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                ),
+                            shape = RoundedCornerShape(24.dp),
+                            color = colors.yuzey2,
+                            border = BorderStroke(1.dp, colors.kenar),
+                            shadowElevation = 8.dp,
+                        ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_reset_default_layout),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.yazi,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_reset_default_dialog_body),
+                                    fontSize = 14.sp,
+                                    color = colors.yazi2,
+                                )
+                                Spacer(Modifier.height(20.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
+                                            .clip(CircleShape)
+                                            .clickable(role = Role.Button) {
+                                                haptics.tick()
+                                                showResetLayoutDialog = false
+                                            }
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_reset_default_dismiss),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.yazi2,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 72.dp, minHeight = 44.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.uyari.copy(alpha = 0.18f))
+                                            .clickable(role = Role.Button) {
+                                                haptics.confirm()
+                                                showResetLayoutDialog = false
+                                                onEvent(SettingsEvent.ResetHomeLayout)
+                                            }
+                                            .padding(horizontal = 18.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_reset_default_confirm),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.uyari,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

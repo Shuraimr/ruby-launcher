@@ -13,6 +13,20 @@
     <string name="home_default_prompt_action">Set as default</string>
     <string name="home_folder_untitled">Folder</string>
 
+    <!-- Drag-and-drop & folders / Sürükle-bırak ve klasörler -->
+    <string name="drag_action_remove">Remove</string>
+    <string name="drag_action_uninstall">Uninstall</string>
+    <string name="drag_action_disable">Disable</string>
+    <string name="drag_folder_create">Create folder</string>
+    <string name="drag_folder_add">Add to folder</string>
+    <string name="widget_action_size_agenda_2">Size: 4×2</string>
+    <string name="widget_action_size_agenda_3">Size: 4×3</string>
+    <string name="widget_resize_badge">%1$d × %2$d</string>
+    <string name="folder_action_rename">Rename</string>
+    <string name="folder_action_size_large">Size: 2×2</string>
+    <string name="folder_action_size_small">Size: 1×1</string>
+    <string name="folder_name_placeholder">Folder name</string>
+
     <!-- Widget menus & picker / Widget menüleri ve seçici -->
     <string name="widget_picker_title">Add widget</string>
     <string name="widget_picker_section_ruby">RUBY</string>

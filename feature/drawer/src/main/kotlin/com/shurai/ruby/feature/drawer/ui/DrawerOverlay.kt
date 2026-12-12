@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -125,22 +126,38 @@ fun DrawerOverlay(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartExternalDrag: (AppEntry, Offset) -> Unit = { _, _ -> },
+    onUpdateExternalDrag: (Offset) -> Unit = {},
+    onEndExternalDrag: () -> Unit = {},
     viewModel: DrawerViewModel = koinViewModel(),
 ) {
     // A home-screen drag also mounts the layer so it can follow the finger before "open".
     // Ana ekrandan sürükleme de katmanı ağaca ekler; böylece "açık" olmadan parmağı izleyebilir.
     var mounted by remember { mutableStateOf(isOpen) }
-    if ((isOpen || controller.isActive) && !mounted) mounted = true
+    var externalDragActive by remember { mutableStateOf(false) }
+    if ((isOpen || controller.isActive || externalDragActive) && !mounted) mounted = true
     if (!mounted) return
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val motion = RubyTheme.motion
+    val density = LocalDensity.current
+    val externalDragSlopPx = with(density) { 8.dp.toPx() }
     val gridState = rememberLazyGridState()
     val anchorState = controller.anchorState
     controller.animationsEnabled = motion.animationsEnabled
     var hasReachedOpen by remember { mutableStateOf(false) }
     val currentIsOpen by rememberUpdatedState(isOpen)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnStartDrag by rememberUpdatedState(onStartExternalDrag)
+    val currentOnUpdateDrag by rememberUpdatedState(onUpdateExternalDrag)
+    val currentOnEndDrag by rememberUpdatedState(onEndExternalDrag)
+    val dragRef = remember { DrawerExternalDragRef() }
+
+    val contentDragAlpha by animateFloatAsState(
+        targetValue = if (externalDragActive) 0f else 1f,
+        animationSpec = motion.tweenSpec(130),
+        label = "drawerExternalDragAlpha",
+    )
 
     BackHandler(enabled = isOpen) {
         when {
@@ -184,6 +201,16 @@ fun DrawerOverlay(
                 } else {
                     anchorState.snapTo(DrawerAnchor.Closed)
                 }
+                if (!externalDragActive) {
+                    mounted = false
+                }
+            }
+        }
+
+        // Unmount once an external drag to the home screen finishes and the drawer is closed.
+        // Ana ekrana dış sürükleme bitip çekmece kapandığında katmanı ağaçtan kaldır.
+        LaunchedEffect(isOpen, externalDragActive) {
+            if (!isOpen && !externalDragActive && anchorState.settledValue == DrawerAnchor.Closed) {
                 mounted = false
             }
         }
@@ -268,13 +295,51 @@ fun DrawerOverlay(
         }
 
         // Keep drag & nested scroll on a stationary host so graphicsLayer translation never shifts touch deltas.
+        // Also tracks long-press -> 8 dp drag handoff to HomeDragController so sliding the drawer down
+        // never breaks pointer continuity.
+        //
         // Sürükleme ve nestedScroll sabit konakta durur; graphicsLayer kaydırması dokunma farklarını bozmaz.
+        // Uzun basma → 8 dp sürükleme devrini de izler; çekmece aşağı kayarken dokunma kesilmez.
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(externalDragSlopPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        dragRef.lastRootPosition = down.position
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                if (externalDragActive) {
+                                    change?.consume()
+                                    externalDragActive = false
+                                    currentOnEndDrag()
+                                }
+                                dragRef.armedEntry = null
+                                break
+                            }
+                            dragRef.lastRootPosition = change.position
+                            val armed = dragRef.armedEntry
+                            if (externalDragActive) {
+                                change.consume()
+                                currentOnUpdateDrag(change.position)
+                            } else if (armed != null &&
+                                (change.position - dragRef.armedAnchor).getDistance() >= externalDragSlopPx
+                            ) {
+                                change.consume()
+                                dragRef.armedEntry = null
+                                externalDragActive = true
+                                viewModel.onEvent(DrawerEvent.DismissAppMenu)
+                                currentOnStartDrag(armed, change.position)
+                            }
+                        }
+                    }
+                }
                 .anchoredDraggable(
                     state = anchorState,
                     orientation = Orientation.Vertical,
+                    enabled = !externalDragActive,
                     flingBehavior = AnchoredDraggableDefaults.flingBehavior(state = anchorState),
                 )
                 .nestedScroll(nestedScrollConnection),
@@ -284,7 +349,13 @@ fun DrawerOverlay(
             DrawerContent(
                 state = state,
                 gridState = gridState,
-                onEvent = viewModel::onEvent,
+                onEvent = { event ->
+                    if (event is DrawerEvent.OpenAppMenu && state.canAddToHome) {
+                        dragRef.armedEntry = event.entry
+                        dragRef.armedAnchor = dragRef.lastRootPosition
+                    }
+                    viewModel.onEvent(event)
+                },
                 onOpenSearch = onOpenSearch,
                 onOpenSettings = {
                     onDismiss()
@@ -299,6 +370,7 @@ fun DrawerOverlay(
                     .graphicsLayer {
                         val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
                         translationY = o.coerceAtLeast(0f)
+                        alpha = contentDragAlpha
                     },
             )
         }
@@ -700,6 +772,12 @@ private fun FrequentAppsCard(
 // Düz tutucu kaydırma sırasında SnapshotState yazımından kaçınır; sınırlar yalnız dokununca/uzun basınca okunur.
 private class CoordinatesRef {
     var value: LayoutCoordinates? = null
+}
+
+private class DrawerExternalDragRef {
+    var armedEntry: AppEntry? = null
+    var armedAnchor: Offset = Offset.Zero
+    var lastRootPosition: Offset = Offset.Zero
 }
 
 /**

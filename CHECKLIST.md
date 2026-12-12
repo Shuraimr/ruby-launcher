@@ -6,6 +6,17 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## v0.3.0 (2026-12-12, telefonda doğrulanmadı)
+- [ ] Menü/alt sayfa animasyonları telefonda akıcı mı
+- [ ] Sürükle-bırak: yer değiştirme, kenarda sayfa değişimi, dock, çekmeceden ana ekrana
+- [ ] Klasör oluşturma/açma/ad değiştirme/çözülme
+- [ ] Varsayılan düzene dön: Xiaomi'de kategori dağılımı mantıklı mı
+- [ ] Sayfa kaydırma ile yukarı/aşağı hareketleri karışıyor mu
+
+## v0.3.0 sonrası (kullanıcıya yeniden sor)
+- [ ] Başka uygulamaların widget'ları (AppWidgetHost)
+- [ ] Kısıtlı izin rehberi (Play dışı kurulumda bildirim/erişilebilirlik izni engelleniyor)
+
 ## v0.2.0 (2026-12-12, telefonda doğrulanmadı)
 - [ ] Widget'lar (müzik, takvim, saat, pil, hızlı ayarlar, kişiler) telefonda: bildirim erişimi, takvim ve Bluetooth izinleri
 - [ ] Çekmece v2: sık kullanılanlar, kaydırınca ayar çubuğu, harf balonu, gizli uygulamalar

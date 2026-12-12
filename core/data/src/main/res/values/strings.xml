@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default folder and category names (English). / Varsayılan klasör ve kategori adları (İngilizce). -->
+<resources>
+    <string name="default_folder_name">Folder</string>
+    <string name="category_social">Social</string>
+    <string name="category_productivity">Productivity</string>
+    <string name="category_photo_video">Photo &amp; video</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_maps_travel">Maps &amp; travel</string>
+    <string name="category_news">News</string>
+    <string name="category_tools">Tools</string>
+</resources>

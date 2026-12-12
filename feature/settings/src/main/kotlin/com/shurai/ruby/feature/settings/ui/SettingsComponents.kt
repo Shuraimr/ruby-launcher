@@ -4,6 +4,7 @@
 // uyan ortak Ayarlar v2 bileşenleri.
 package com.shurai.ruby.feature.settings.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,18 +17,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,6 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.R as DesignR
+import com.shurai.ruby.core.designsystem.component.LocalRubyBottomSheetDismiss
+import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
+import com.shurai.ruby.core.designsystem.component.RubyBottomSheet
+import com.shurai.ruby.core.designsystem.component.RubyScrim
+import com.shurai.ruby.core.designsystem.component.rubyMenuPressHighlight
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
@@ -509,10 +514,10 @@ internal fun <T> SegmentedOptionBar(
 
 /**
  * Lightweight in-tree bottom sheet wrapping a [RadioGroupCard] for 3-option settings choices
- * (drawer sort, animation speed, touch haptics) without spawning a separate Dialog window.
+ * (drawer sort, animation speed, touch haptics), backed by [RubyBottomSheet].
  *
- * 3 seçenekli ayarlar için (sıralama, animasyon hızı, dokunma titreşimi) ayrı Dialog penceresi
- * açmadan [RadioGroupCard] sunan hafif ağaç içi alt sayfa.
+ * 3 seçenekli ayarlar için (sıralama, animasyon hızı, dokunma titreşimi) [RubyBottomSheet]
+ * üstünde [RadioGroupCard] sunan hafif ağaç içi alt sayfa.
  */
 @Composable
 internal fun <T> SettingsPickerSheet(
@@ -521,64 +526,162 @@ internal fun <T> SettingsPickerSheet(
     selected: T,
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
+    visible: Boolean = true,
 ) {
     val colors = RubyTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.zemin.copy(alpha = 0.6f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.BottomCenter,
+    RubyBottomSheet(
+        visible = visible,
+        onDismissRequest = onDismiss,
     ) {
-        Surface(
+        val sheetDismiss = LocalRubyBottomSheetDismiss.current
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = colors.yuzey1,
-            border = BorderStroke(1.dp, colors.kenarInce),
-            shadowElevation = 8.dp,
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp),
         ) {
-            Column(
+            Text(
+                text = title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            RadioGroupCard(
+                options = options,
+                selected = selected,
+                onSelect = { value ->
+                    onSelect(value)
+                    sheetDismiss?.invoke() ?: onDismiss()
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Animated in-tree confirmation dialog for settings actions (backup restore, reset layout, etc.):
+ * [RubyScrim] + center-rooted [RubyAnimatedPopup], BackHandler, and >= 44 dp action buttons.
+ *
+ * Ayar onay iletişim kutusu (yedek geri yükleme, düzen sıfırlama vb.): [RubyScrim] + merkezden
+ * ölçeklenen [RubyAnimatedPopup], BackHandler ve en az 44 dp eylem düğmeleri.
+ */
+@Composable
+internal fun SettingsConfirmDialog(
+    visible: Boolean,
+    title: String,
+    body: String,
+    confirmLabel: String,
+    dismissLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    destructive: Boolean = false,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+
+    BackHandler(enabled = visible, onBack = onDismiss)
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        RubyScrim(
+            visible = visible,
+            onClick = onDismiss,
+        )
+
+        RubyAnimatedPopup(
+            visible = visible,
+            transformOrigin = TransformOrigin.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        ) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
+                    .widthIn(max = 340.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                shape = RoundedCornerShape(24.dp),
+                color = colors.yuzey2,
+                border = BorderStroke(1.dp, colors.kenar),
+                shadowElevation = 6.dp,
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(colors.kenar),
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.yazi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                RadioGroupCard(
-                    options = options,
-                    selected = selected,
-                    onSelect = { value ->
-                        onSelect(value)
-                        onDismiss()
-                    },
-                )
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp),
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.yazi,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = body,
+                        fontSize = 14.sp,
+                        color = colors.yazi2,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
+                                .clip(CircleShape)
+                                .rubyMenuPressHighlight(
+                                    onClick = {
+                                        haptics.tick()
+                                        onDismiss()
+                                    },
+                                )
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = dismissLabel,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.yazi2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
+                                .clip(CircleShape)
+                                .rubyMenuPressHighlight(
+                                    onClick = {
+                                        haptics.confirm()
+                                        onConfirm()
+                                    },
+                                )
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = confirmLabel,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (destructive) colors.kritik else colors.vurgu,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

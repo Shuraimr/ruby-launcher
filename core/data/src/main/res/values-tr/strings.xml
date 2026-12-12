@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default folder and category names (Turkish). / Varsayılan klasör ve kategori adları (Türkçe). -->
+<resources>
+    <string name="default_folder_name">Klasör</string>
+    <string name="category_social">Sosyal</string>
+    <string name="category_productivity">Üretkenlik</string>
+    <string name="category_photo_video">Fotoğraf ve video</string>
+    <string name="category_entertainment">Eğlence</string>
+    <string name="category_maps_travel">Haritalar ve seyahat</string>
+    <string name="category_news">Haberler</string>
+    <string name="category_tools">Araçlar</string>
+</resources>

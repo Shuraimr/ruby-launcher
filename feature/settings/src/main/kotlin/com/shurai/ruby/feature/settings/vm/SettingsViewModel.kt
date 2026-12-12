@@ -89,6 +89,7 @@ sealed interface SettingsEvent {
     data class SetGridRows(val rows: Int) : SettingsEvent
     data class SetGlanceEnabled(val enabled: Boolean) : SettingsEvent
     data class SetLayoutLocked(val locked: Boolean) : SettingsEvent
+    data object ResetHomeLayout : SettingsEvent
     data class SetDrawerSort(val sort: DrawerSort) : SettingsEvent
     data class SetDrawerFrequent(val enabled: Boolean) : SettingsEvent
     data class SetAppHidden(val appId: String, val hidden: Boolean) : SettingsEvent
@@ -133,7 +134,7 @@ private data class RepoBundle(
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     appsRepository: AppsRepository,
-    homeRepository: HomeRepository,
+    private val homeRepository: HomeRepository,
     private val wallpaperSource: WallpaperSource,
     private val systemActions: SystemActions,
     private val updateRepository: UpdateRepository,
@@ -147,7 +148,7 @@ class SettingsViewModel(
     private var pendingParsedBackup: ParsedBackup? = null
 
     private val placedWidgetsFlow = homeRepository.layout.map { layout ->
-        layout.page(0).mapNotNull { (it.item as? HomeItem.Widget)?.kind }
+        layout.items.mapNotNull { (it.item as? HomeItem.Widget)?.kind }
     }
 
     private val repoBundle = combine(
@@ -207,6 +208,10 @@ class SettingsViewModel(
 
             is SettingsEvent.SetLayoutLocked -> viewModelScope.launch {
                 settingsRepository.setLayoutLocked(event.locked)
+            }
+
+            SettingsEvent.ResetHomeLayout -> viewModelScope.launch {
+                homeRepository.resetToDefaultLayout()
             }
 
             is SettingsEvent.SetDrawerSort -> viewModelScope.launch {

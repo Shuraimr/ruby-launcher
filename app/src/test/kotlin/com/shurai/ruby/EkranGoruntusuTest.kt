@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -27,21 +29,27 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.shurai.ruby.core.designsystem.component.RubyBottomSheetFrame
 import com.shurai.ruby.core.designsystem.icon.AppIconImage
 import com.shurai.ruby.core.designsystem.icon.AppIconLoader
 import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
+import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.FontChoice
+import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
@@ -58,12 +66,22 @@ import com.shurai.ruby.feature.settings.vm.BackupStatus
 import com.shurai.ruby.feature.settings.vm.BackupUiState
 import com.shurai.ruby.feature.settings.vm.SettingsUiState
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
+import com.shurai.ruby.feature.drawer.ui.DrawerAppMenuPreview
 import com.shurai.ruby.feature.drawer.ui.DrawerContent
+import com.shurai.ruby.feature.drawer.vm.DrawerAppMenuState
 import com.shurai.ruby.feature.drawer.vm.DrawerLetter
+import com.shurai.ruby.feature.drawer.vm.DrawerMenuAnchor
+import com.shurai.ruby.feature.drawer.vm.DrawerShortcutRow
 import com.shurai.ruby.feature.drawer.vm.DrawerUiState
+import com.shurai.ruby.feature.home.ui.DraggedItem
+import com.shurai.ruby.feature.home.ui.FolderDropHint
+import com.shurai.ruby.feature.home.ui.FolderDropKind
 import com.shurai.ruby.feature.home.ui.HomeContent
+import com.shurai.ruby.feature.home.ui.HomeDragUiState
+import com.shurai.ruby.feature.home.ui.WidgetResizeUiState
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
 import com.shurai.ruby.feature.home.vm.HomeUiState
+import com.shurai.ruby.feature.home.vm.OpenFolderState
 import com.shurai.ruby.feature.home.widget.AgendaDayItem
 import com.shurai.ruby.feature.home.widget.AgendaEventItem
 import com.shurai.ruby.feature.home.widget.AgendaWidget
@@ -83,6 +101,7 @@ import com.shurai.ruby.feature.home.widget.QuickWidget
 import com.shurai.ruby.feature.home.widget.QuickWidgetState
 import com.shurai.ruby.feature.home.widget.StarredContactUi
 import com.shurai.ruby.feature.home.widget.WidgetDimensions
+import com.shurai.ruby.feature.home.widget.WidgetPickerSheetBody
 import com.shurai.ruby.feature.home.widget.WidgetPickerSheetContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -686,6 +705,309 @@ class EkranGoruntusuTest {
             hiddenApps = listOf(apps[22], apps[2]),
             letters = letters,
             itemLetters = itemLetters,
+        )
+    }
+
+    // Motion language v0.3.0: mid-open context menu (scale ~0.96, alpha ~0.5) rooted at the pressed icon.
+    // Hareket dili v0.3.0: açılış ortasında bağlam menüsü (ölçek ~0.96, saydamlık ~0.5), basılan simge köklü.
+    @Test
+    fun hareketMenuAcilisYarim() {
+        val iconLoader = FakeAppIconLoader()
+        val drawerState = fakeDrawerState()
+        val targetApp = drawerState.apps[25] // rubychat
+
+        captureRoboImage("build/outputs/roborazzi/40-menu-acilis-yarim.png") {
+            RubyTheme(themeMode = ThemeMode.DARK) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    val density = LocalDensity.current
+                    val anchor = with(density) {
+                        DrawerMenuAnchor(
+                            left = 110.dp.toPx(),
+                            top = 380.dp.toPx(),
+                            right = 190.dp.toPx(),
+                            bottom = 466.dp.toPx(),
+                        )
+                    }
+                    val menuState = DrawerAppMenuState(
+                        entry = targetApp,
+                        anchor = anchor,
+                        shortcuts = listOf(
+                            DrawerShortcutRow(
+                                shortcut = AppShortcut(
+                                    id = "new_chat",
+                                    packageName = targetApp.key.packageName,
+                                    userSerial = 0L,
+                                    label = "Yeni sohbet",
+                                ),
+                            ),
+                            DrawerShortcutRow(
+                                shortcut = AppShortcut(
+                                    id = "search_chat",
+                                    packageName = targetApp.key.packageName,
+                                    userSerial = 0L,
+                                    label = "Mesajlarda ara",
+                                ),
+                            ),
+                        ),
+                        isSystemApp = false,
+                    )
+                    Box(Modifier.fillMaxSize()) {
+                        DrawerContent(
+                            state = drawerState,
+                            gridState = rememberLazyGridState(),
+                            onEvent = {},
+                            onOpenSearch = {},
+                            onOpenSettings = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        DrawerAppMenuPreview(
+                            state = menuState,
+                            progress = 0.5f,
+                            themedIcons = drawerState.themedIcons,
+                            iconShape = drawerState.iconShape,
+                            iconSize = drawerState.iconSize.dp.dp,
+                            showLabels = drawerState.showLabels,
+                            canAddToHome = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Motion language v0.3.0: widget picker bottom sheet fully open and dragged 40% down with faded scrim.
+    // Hareket dili v0.3.0: widget ekle alt sayfası tam açık ve %40 aşağı çekilmiş (perde solmuş).
+    @Test
+    fun hareketAltSayfaVeSurukleme() {
+        val iconLoader = FakeAppIconLoader()
+        val homeState = fakeHomeUiState()
+        val widgets = fakeAllWidgetsState()
+
+        captureRoboImage("build/outputs/roborazzi/41-alt-sayfa.png") {
+            RubyTheme(themeMode = ThemeMode.DARK) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = homeState,
+                            widgetStates = widgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                        )
+                        RubyBottomSheetFrame(openProgress = 1f) {
+                            WidgetPickerSheetBody(
+                                widgetStates = widgets,
+                                errorMessage = null,
+                                onSelect = {},
+                                onDismiss = {},
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(0.82f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        captureRoboImage("build/outputs/roborazzi/42-alt-sayfa-surukleniyor.png") {
+            RubyTheme(themeMode = ThemeMode.DARK) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = homeState,
+                            widgetStates = widgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                        )
+                        RubyBottomSheetFrame(openProgress = 0.6f) {
+                            WidgetPickerSheetBody(
+                                widgetStates = widgets,
+                                errorMessage = null,
+                                onSelect = {},
+                                onDismiss = {},
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(0.82f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Drag-and-drop, reflow, folder creation, open folder, widget resize/move, and 2×2 category pages.
+    // Sürükle-bırak, yer değiştirme, klasör oluşturma, açık klasör, widget düzenleme ve 2×2 kategori sayfaları.
+    @Test
+    fun surukleBirakVeKlasorler() {
+        val iconLoader = FakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+        val baseHome = fakeHomeUiState()
+        val draggedSlot = baseHome.gridItems.filterIsInstance<HomeGridSlot.App>().first()
+        val targetSlot = baseHome.gridItems.filterIsInstance<HomeGridSlot.App>()[2]
+
+        // 50 (A): dragging an app with top target pills, empty cell dots, dashed frames and floating icon.
+        // 50 (A): üst hedef hapları, boş hücre noktaları, kesik çerçeveler ve yüzen simgeyle sürükleme.
+        val dragA = HomeDragUiState(
+            item = DraggedItem.App(draggedSlot.placedItemId, draggedSlot.entry),
+            originCell = HomeCell(0, draggedSlot.x, draggedSlot.y),
+            pointerPosition = Offset(585f, 1680f),
+            targetCell = HomeCell(0, 1, 3),
+            isTargetValid = true,
+            activeTopTarget = null,
+        )
+        captureHomeShot("50-surukle", baseHome, widgets, iconLoader, dark = true, dragState = dragA)
+
+        // 51 (B): reflow after 250 ms hover over an occupied cell (neighbors shifted in reading order).
+        // 51 (B): dolu hücrede 250 ms bekleme sonrası okuma sırasında kayan komşularla yer değiştirme.
+        val reflowB = HomeDragUiState(
+            item = DraggedItem.App(draggedSlot.placedItemId, draggedSlot.entry),
+            originCell = HomeCell(0, 0, 4),
+            pointerPosition = Offset(720f, 1880f),
+            targetCell = HomeCell(0, 2, 4),
+            isTargetValid = true,
+            reflowOffsets = mapOf(
+                11L to HomeCell(0, 0, 4),
+                12L to HomeCell(0, 1, 4),
+            ),
+        )
+        captureHomeShot("51-yer-degistir", baseHome, widgets, iconLoader, dark = true, dragState = reflowB)
+
+        // 52 (C): folder creation hint (yuzey3 ring + ton border + "Klasör oluştur" pill).
+        // 52 (C): klasör oluşturma ipucu (yuzey3 daire + ton kenar + "Klasör oluştur" hapı).
+        val folderC = HomeDragUiState(
+            item = DraggedItem.App(draggedSlot.placedItemId, draggedSlot.entry),
+            originCell = HomeCell(0, 0, 4),
+            pointerPosition = Offset(720f, 1860f),
+            targetCell = HomeCell(0, targetSlot.x, targetSlot.y),
+            isTargetValid = true,
+            folderHint = FolderDropHint(
+                targetItemId = targetSlot.placedItemId,
+                targetCell = HomeCell(0, targetSlot.x, targetSlot.y),
+                kind = FolderDropKind.CREATE,
+            ),
+        )
+        captureHomeShot("52-klasor-olustur", baseHome, widgets, iconLoader, dark = true, dragState = folderC)
+
+        // 53 (D): open folder overlay with RubyScrim + RubyAnimatedPopup + 4-column grid.
+        // 53 (D): RubyScrim + RubyAnimatedPopup + 4 sütunlu simge ızgarasıyla açık klasör kartı.
+        val folderApps = listOf(
+            "WhatsApp", "Telegram", "Instagram", "Discord",
+            "Signal", "X", "Reddit", "LinkedIn",
+        ).mapIndexed { i, label ->
+            AppEntry(AppKey("com.fake.social$i", "Main", 0L), label, isWork = false)
+        }
+        val openFolderHome = baseHome.copy(
+            openFolder = OpenFolderState(
+                placedItemId = 500L,
+                name = "Sosyal",
+                apps = folderApps,
+            ),
+        )
+        captureHomeShot("53-klasor-acik", openFolderHome, widgets, iconLoader, dark = true)
+
+        // 54 (E): widget resize/move preview with 2 dp ton border, bottom 40×6 dp handle & "4 × 2" pill.
+        // 54 (E): 2 dp ton çerçeve, alt 40×6 dp tutamaç ve "4 × 2" boyut hapıyla widget düzenleme.
+        val widgetResizeE = HomeDragUiState(
+            item = DraggedItem.Widget(102L, WidgetKind.MUSIC, spanX = 4, spanY = 2),
+            originCell = HomeCell(0, 0, 2),
+            pointerPosition = Offset(585f, 1560f),
+            targetCell = HomeCell(0, 0, 2),
+            isTargetValid = true,
+            widgetResize = WidgetResizeUiState(
+                placedItemId = 102L,
+                kind = WidgetKind.MUSIC,
+                cell = HomeCell(0, 0, 2),
+                spanX = 4,
+                previewSpanY = 2,
+                fits = true,
+            ),
+        )
+        captureHomeShot("54-widget-tasi", baseHome, widgets, iconLoader, dark = true, dragState = widgetResizeE)
+
+        // 55 & 56 (F): 2×2 category folder page (dark & light) with page indicator dots above dock.
+        // 55 ve 56 (F): dock üstünde sayfa noktalarıyla 2×2 kategori klasörü sayfası (koyu ve açık).
+        val categoryHome = fakeCategoryPageHomeState(baseHome)
+        captureHomeShot("55-kategori-sayfasi", categoryHome, widgets, iconLoader, dark = true)
+        captureHomeShot("56-kategori-sayfasi-acik", categoryHome, widgets, iconLoader, dark = false)
+    }
+
+    private fun captureHomeShot(
+        name: String,
+        state: HomeUiState,
+        widgets: HomeWidgetsUiState,
+        iconLoader: AppIconLoader,
+        dark: Boolean,
+        dragState: HomeDragUiState? = null,
+    ) {
+        captureRoboImage("build/outputs/roborazzi/$name.png") {
+            RubyTheme(
+                themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = dark, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = state,
+                            widgetStates = widgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                            dragState = dragState,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fakeCategoryPageHomeState(baseHome: HomeUiState): HomeUiState {
+        fun entries(prefix: String, labels: List<String>) = labels.mapIndexed { i, label ->
+            AppEntry(AppKey("com.fake.$prefix$i", "Main", 0L), label, isWork = false)
+        }
+        val categoryPage = listOf(
+            HomeGridSlot.Folder(
+                placedItemId = 601L,
+                name = "Sosyal",
+                apps = entries("soc", listOf("WhatsApp", "Telegram", "Instagram", "Discord")),
+                x = 0,
+                y = 0,
+                spanX = 2,
+                spanY = 2,
+            ),
+            HomeGridSlot.Folder(
+                placedItemId = 602L,
+                name = "Üretkenlik",
+                apps = entries("prod", listOf("Gmail", "Drive", "Notion", "Obsidian")),
+                x = 2,
+                y = 0,
+                spanX = 2,
+                spanY = 2,
+            ),
+            HomeGridSlot.Folder(
+                placedItemId = 603L,
+                name = "Fotoğraf ve video",
+                apps = entries("photo", listOf("Fotoğraflar", "Galeri", "Kamera", "Snapseed")),
+                x = 0,
+                y = 2,
+                spanX = 2,
+                spanY = 2,
+            ),
+            HomeGridSlot.Folder(
+                placedItemId = 604L,
+                name = "Eğlence",
+                apps = entries("ent", listOf("YouTube", "Spotify", "Netflix", "Podcast")),
+                x = 2,
+                y = 2,
+                spanX = 2,
+                spanY = 2,
+            ),
+        )
+        return baseHome.copy(
+            pages = listOf(baseHome.gridItems, categoryPage),
+            initialPage = 1,
         )
     }
 }

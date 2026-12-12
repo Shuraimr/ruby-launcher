@@ -18,6 +18,7 @@ import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.HomeLayout
@@ -112,6 +113,8 @@ sealed interface HomeGridSlot {
         val apps: List<AppEntry>,
         override val x: Int = 0,
         override val y: Int = 0,
+        override val spanX: Int = 1,
+        override val spanY: Int = 1,
     ) : HomeGridSlot
 
     @Immutable
@@ -133,12 +136,24 @@ data class AppMenuState(
     val anchor: MenuAnchor,
     val shortcuts: List<ShortcutRow> = emptyList(),
     val isSystemApp: Boolean = false,
+    val fromFolderId: Long? = null,
 )
 
 @Immutable
 data class WidgetMenuState(
     val placedItemId: Long,
     val kind: WidgetKind,
+    val anchor: MenuAnchor,
+    val spanX: Int = kind.spanX,
+    val spanY: Int = kind.spanY,
+)
+
+@Immutable
+data class FolderMenuState(
+    val placedItemId: Long,
+    val name: String,
+    val spanX: Int,
+    val spanY: Int,
     val anchor: MenuAnchor,
 )
 
@@ -147,6 +162,8 @@ data class OpenFolderState(
     val placedItemId: Long,
     val name: String,
     val apps: List<AppEntry>,
+    val anchor: MenuAnchor? = null,
+    val startEditing: Boolean = false,
 )
 
 @Immutable
@@ -166,10 +183,13 @@ data class HomeUiState(
     val badgedPackages: Set<String> = emptySet(),
     val dockItems: List<HomeGridSlot.App> = emptyList(),
     val gridItems: List<HomeGridSlot> = emptyList(),
+    val pages: List<List<HomeGridSlot>> = if (gridItems.isNotEmpty()) listOf(gridItems) else listOf(emptyList()),
+    val initialPage: Int = 0,
     val voiceSearchAvailable: Boolean = false,
     val showDefaultHomePrompt: Boolean = false,
     val appMenu: AppMenuState? = null,
     val widgetMenu: WidgetMenuState? = null,
+    val folderMenu: FolderMenuState? = null,
     val emptyMenuPoint: MenuPoint? = null,
     val openFolder: OpenFolderState? = null,
     val widgetPickerOpen: Boolean = false,
@@ -180,6 +200,7 @@ data class HomeUiState(
     val hasOverlay: Boolean
         get() = appMenu != null ||
             widgetMenu != null ||
+            folderMenu != null ||
             emptyMenuPoint != null ||
             openFolder != null ||
             widgetPickerOpen
@@ -187,32 +208,77 @@ data class HomeUiState(
 
 sealed interface HomeEvent {
     data class LaunchApp(val key: AppKey, val sourceBounds: Rect? = null) : HomeEvent
-    data class OpenFolder(val folder: HomeGridSlot.Folder) : HomeEvent
+    data class OpenFolder(
+        val folder: HomeGridSlot.Folder,
+        val anchor: MenuAnchor? = null,
+        val startEditing: Boolean = false,
+    ) : HomeEvent
     data object DismissFolder : HomeEvent
+    data class OpenFolderMenu(val folder: HomeGridSlot.Folder, val anchor: MenuAnchor) : HomeEvent
+    data object DismissFolderMenu : HomeEvent
+    data class RenameFolder(val folderTileId: Long, val newName: String) : HomeEvent
+    data class ResizeFolder(val folderTileId: Long, val spanX: Int, val spanY: Int) : HomeEvent
     data class OpenAppMenu(
         val placedItemId: Long,
         val entry: AppEntry,
         val isDock: Boolean,
         val anchor: MenuAnchor,
+        val fromFolderId: Long? = null,
     ) : HomeEvent
     data object DismissAppMenu : HomeEvent
     data class OpenWidgetMenu(
         val placedItemId: Long,
         val kind: WidgetKind,
         val anchor: MenuAnchor,
+        val spanX: Int = kind.spanX,
+        val spanY: Int = kind.spanY,
     ) : HomeEvent
     data object DismissWidgetMenu : HomeEvent
     data class ResizeWidget(val placedItemId: Long, val targetKind: WidgetKind) : HomeEvent
+    data class ResizeWidgetSpan(
+        val placedItemId: Long,
+        val targetKind: WidgetKind,
+        val spanX: Int,
+        val spanY: Int,
+    ) : HomeEvent
     data class RemoveWidget(val placedItemId: Long, val animate: Boolean) : HomeEvent
     data class LaunchShortcut(val shortcut: AppShortcut) : HomeEvent
     data class OpenAppInfo(val key: AppKey) : HomeEvent
     data class RemoveFromHome(val placedItemId: Long) : HomeEvent
+    data class MoveItemWithReflow(
+        val placedItemId: Long,
+        val targetCell: HomeCell,
+        val reflowMoves: Map<Long, HomeCell>,
+    ) : HomeEvent
+    data class AddExternalAppAt(
+        val key: AppKey,
+        val targetCell: HomeCell,
+        val reflowMoves: Map<Long, HomeCell>,
+    ) : HomeEvent
+    data class CreateFolder(
+        val targetItemId: Long,
+        val draggedItemId: Long?,
+        val draggedApp: AppKey,
+        val fromFolderId: Long? = null,
+    ) : HomeEvent
+    data class AddAppToFolder(
+        val folderTileId: Long,
+        val draggedItemId: Long?,
+        val draggedApp: AppKey,
+        val fromFolderId: Long? = null,
+    ) : HomeEvent
+    data class RemoveAppFromFolder(
+        val folderTileId: Long,
+        val appKey: AppKey,
+        val targetCell: HomeCell? = null,
+        val reflowMoves: Map<Long, HomeCell> = emptyMap(),
+    ) : HomeEvent
     data class UninstallOrDisable(val key: AppKey, val isSystemApp: Boolean) : HomeEvent
     data class OpenEmptyMenu(val point: MenuPoint) : HomeEvent
     data object DismissEmptyMenu : HomeEvent
     data object OpenWidgetPicker : HomeEvent
     data object DismissWidgetPicker : HomeEvent
-    data class AddWidget(val kind: WidgetKind) : HomeEvent
+    data class AddWidget(val kind: WidgetKind, val page: Int = 0) : HomeEvent
     data object OpenCalendar : HomeEvent
     data object OpenAlarms : HomeEvent
     data object LaunchVoiceSearch : HomeEvent
@@ -235,8 +301,11 @@ sealed interface HomeEvent {
 private data class HomeOverlayState(
     val appMenu: AppMenuState? = null,
     val widgetMenu: WidgetMenuState? = null,
+    val folderMenu: FolderMenuState? = null,
     val emptyMenuPoint: MenuPoint? = null,
     val openFolderId: Long? = null,
+    val openFolderAnchor: MenuAnchor? = null,
+    val openFolderStartEditing: Boolean = false,
     val widgetPickerOpen: Boolean = false,
     val noSpaceBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
@@ -319,7 +388,7 @@ class HomeViewModel(
         if (pickerOpen) {
             WidgetKind.entries.toSet()
         } else {
-            layout.page(0)
+            layout.items
                 .mapNotNull { (it.item as? HomeItem.Widget)?.kind }
                 .toSet()
         }
@@ -389,6 +458,13 @@ class HomeViewModel(
         refreshSystemState()
     }
 
+    /** Async system-app lookup for drag top-target pill ("Disable" vs "Uninstall"). */
+    fun resolveSystemApp(key: AppKey, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(extras.isSystemApp(key))
+        }
+    }
+
     fun onEvent(event: HomeEvent) {
         when (event) {
             is HomeEvent.LaunchApp -> {
@@ -397,11 +473,48 @@ class HomeViewModel(
             }
 
             is HomeEvent.OpenFolder -> {
-                overlays.value = clearTransientOverlays().copy(openFolderId = event.folder.placedItemId)
+                overlays.value = clearTransientOverlays().copy(
+                    openFolderId = event.folder.placedItemId,
+                    openFolderAnchor = event.anchor,
+                    openFolderStartEditing = event.startEditing,
+                )
             }
 
             HomeEvent.DismissFolder -> {
-                overlays.value = overlays.value.copy(openFolderId = null)
+                overlays.value = overlays.value.copy(
+                    openFolderId = null,
+                    openFolderAnchor = null,
+                    openFolderStartEditing = false,
+                )
+            }
+
+            is HomeEvent.OpenFolderMenu -> {
+                menuLoadJob?.cancel()
+                overlays.value = clearTransientOverlays().copy(
+                    folderMenu = FolderMenuState(
+                        placedItemId = event.folder.placedItemId,
+                        name = event.folder.name,
+                        spanX = event.folder.spanX,
+                        spanY = event.folder.spanY,
+                        anchor = event.anchor,
+                    ),
+                )
+            }
+
+            HomeEvent.DismissFolderMenu -> {
+                overlays.value = overlays.value.copy(folderMenu = null)
+            }
+
+            is HomeEvent.RenameFolder -> {
+                viewModelScope.launch { homeRepository.renameFolder(event.folderTileId, event.newName) }
+            }
+
+            is HomeEvent.ResizeFolder -> {
+                overlays.value = overlays.value.copy(folderMenu = null)
+                viewModelScope.launch {
+                    val ok = homeRepository.resizeFolder(event.folderTileId, event.spanX, event.spanY)
+                    if (!ok) showNoSpaceBanner()
+                }
             }
 
             is HomeEvent.OpenAppMenu -> openAppMenu(event)
@@ -419,6 +532,8 @@ class HomeViewModel(
                         placedItemId = event.placedItemId,
                         kind = event.kind,
                         anchor = event.anchor,
+                        spanX = event.spanX,
+                        spanY = event.spanY,
                     ),
                 )
             }
@@ -431,6 +546,19 @@ class HomeViewModel(
                 overlays.value = overlays.value.copy(widgetMenu = null)
                 viewModelScope.launch {
                     val ok = homeRepository.resizeWidget(event.placedItemId, event.targetKind)
+                    if (!ok) showNoSpaceBanner()
+                }
+            }
+
+            is HomeEvent.ResizeWidgetSpan -> {
+                overlays.value = overlays.value.copy(widgetMenu = null)
+                viewModelScope.launch {
+                    val ok = homeRepository.resizeWidgetSpan(
+                        itemId = event.placedItemId,
+                        targetKind = event.targetKind,
+                        targetSpanX = event.spanX,
+                        targetSpanY = event.spanY,
+                    )
                     if (!ok) showNoSpaceBanner()
                 }
             }
@@ -464,6 +592,56 @@ class HomeViewModel(
             is HomeEvent.RemoveFromHome -> {
                 overlays.value = clearTransientOverlays()
                 viewModelScope.launch { homeRepository.removeItem(event.placedItemId) }
+            }
+
+            is HomeEvent.MoveItemWithReflow -> {
+                overlays.value = clearTransientOverlays()
+                viewModelScope.launch {
+                    homeRepository.moveWithReflow(event.placedItemId, event.targetCell, event.reflowMoves)
+                }
+            }
+
+            is HomeEvent.AddExternalAppAt -> {
+                overlays.value = clearTransientOverlays()
+                viewModelScope.launch {
+                    homeRepository.addExternalAppAt(event.key, event.targetCell, event.reflowMoves)
+                }
+            }
+
+            is HomeEvent.CreateFolder -> {
+                overlays.value = clearTransientOverlays()
+                viewModelScope.launch {
+                    homeRepository.createFolder(
+                        targetItemId = event.targetItemId,
+                        draggedItemId = event.draggedItemId,
+                        draggedApp = event.draggedApp,
+                        fromFolderTileId = event.fromFolderId,
+                    )
+                }
+            }
+
+            is HomeEvent.AddAppToFolder -> {
+                overlays.value = clearTransientOverlays()
+                viewModelScope.launch {
+                    homeRepository.addAppToFolder(
+                        folderTileId = event.folderTileId,
+                        draggedItemId = event.draggedItemId,
+                        draggedApp = event.draggedApp,
+                        fromFolderTileId = event.fromFolderId,
+                    )
+                }
+            }
+
+            is HomeEvent.RemoveAppFromFolder -> {
+                overlays.value = clearTransientOverlays()
+                viewModelScope.launch {
+                    homeRepository.removeAppFromFolder(
+                        folderTileId = event.folderTileId,
+                        appKey = event.appKey,
+                        targetCell = event.targetCell,
+                        reflowMoves = event.reflowMoves,
+                    )
+                }
             }
 
             is HomeEvent.UninstallOrDisable -> {
@@ -503,7 +681,7 @@ class HomeViewModel(
             is HomeEvent.AddWidget -> {
                 viewModelScope.launch {
                     expectAddedWidget = true
-                    val added = homeRepository.addWidget(event.kind, page = 0)
+                    val added = homeRepository.addWidget(event.kind, page = event.page)
                     if (added) {
                         overlays.value = overlays.value.copy(
                             widgetPickerOpen = false,
@@ -661,8 +839,19 @@ class HomeViewModel(
             entry = event.entry,
             isDock = event.isDock,
             anchor = event.anchor,
+            fromFolderId = event.fromFolderId,
         )
-        overlays.value = clearTransientOverlays().copy(appMenu = initial)
+        // Keep the open folder visible behind the app menu when long-pressing inside a folder.
+        // Klasör içinde uzun basarken açık klasörü menünün arkasında tut.
+        val baseOverlay = if (event.fromFolderId != null) {
+            clearTransientOverlays().copy(
+                openFolderId = overlays.value.openFolderId,
+                openFolderAnchor = overlays.value.openFolderAnchor,
+            )
+        } else {
+            clearTransientOverlays()
+        }
+        overlays.value = baseOverlay.copy(appMenu = initial)
         menuLoadJob = viewModelScope.launch {
             val isSystem = extras.isSystemApp(event.entry.key)
             val shortcuts = shortcutsSource.shortcutsFor(event.entry.key)
@@ -709,50 +898,57 @@ class HomeViewModel(
         // Tasarım kuralı: dock'taki bir uygulama ana ekran ızgarasında tekrar gösterilmez.
         val dockKeys = dockItems.mapTo(HashSet()) { it.entry.key }
 
-        val gridItems = ArrayList<HomeGridSlot>()
-        var hasClockWidget = false
+        val pageCount = layout.pageCount.coerceAtLeast(1)
+        val pages = ArrayList<List<HomeGridSlot>>(pageCount)
+        var hasClockWidgetOnPage0 = false
         val currentWidgetIds = HashSet<Long>()
 
-        for (placed in layout.page(0)) {
-            val x = placed.cell.x
-            val y = placed.cell.y
-            val sx = placed.item.spanX.coerceAtLeast(1)
-            val sy = placed.item.spanY.coerceAtLeast(1)
-            if (x < 0 || y < 0 || x + sx > settings.gridColumns || y + sy > settings.gridRows) {
-                continue
-            }
-            when (val item = placed.item) {
-                is HomeItem.App -> {
-                    if (item.key in dockKeys) continue
-                    val entry = appByKey[item.key] ?: continue
-                    gridItems += HomeGridSlot.App(item.id, entry, x, y)
+        for (pageIndex in 0 until pageCount) {
+            val pageSlots = ArrayList<HomeGridSlot>()
+            for (placed in layout.page(pageIndex)) {
+                val x = placed.cell.x
+                val y = placed.cell.y
+                val sx = placed.item.spanX.coerceAtLeast(1)
+                val sy = placed.item.spanY.coerceAtLeast(1)
+                if (x < 0 || y < 0 || x + sx > settings.gridColumns || y + sy > settings.gridRows) {
+                    continue
                 }
+                when (val item = placed.item) {
+                    is HomeItem.App -> {
+                        if (item.key in dockKeys) continue
+                        val entry = appByKey[item.key] ?: continue
+                        pageSlots += HomeGridSlot.App(item.id, entry, x, y)
+                    }
 
-                is HomeItem.Folder -> {
-                    val folderApps = item.apps.mapNotNull { appByKey[it] }
-                    if (folderApps.isEmpty()) continue
-                    gridItems += HomeGridSlot.Folder(
-                        placedItemId = item.id,
-                        name = item.name,
-                        apps = folderApps,
-                        x = x,
-                        y = y,
-                    )
-                }
+                    is HomeItem.Folder -> {
+                        val folderApps = item.apps.mapNotNull { appByKey[it] }
+                        if (folderApps.isEmpty()) continue
+                        pageSlots += HomeGridSlot.Folder(
+                            placedItemId = item.id,
+                            name = item.name,
+                            apps = folderApps,
+                            x = x,
+                            y = y,
+                            spanX = sx,
+                            spanY = sy,
+                        )
+                    }
 
-                is HomeItem.Widget -> {
-                    currentWidgetIds += item.id
-                    if (item.kind == WidgetKind.CLOCK) hasClockWidget = true
-                    gridItems += HomeGridSlot.Widget(
-                        placedItemId = item.id,
-                        kind = item.kind,
-                        x = x,
-                        y = y,
-                        spanX = sx,
-                        spanY = sy,
-                    )
+                    is HomeItem.Widget -> {
+                        currentWidgetIds += item.id
+                        if (pageIndex == 0 && item.kind == WidgetKind.CLOCK) hasClockWidgetOnPage0 = true
+                        pageSlots += HomeGridSlot.Widget(
+                            placedItemId = item.id,
+                            kind = item.kind,
+                            x = x,
+                            y = y,
+                            spanX = sx,
+                            spanY = sy,
+                        )
+                    }
                 }
             }
+            pages += pageSlots
         }
 
         val previousWidgetIds = knownWidgetIds
@@ -765,17 +961,26 @@ class HomeViewModel(
         knownWidgetIds = currentWidgetIds
 
         val openFolder = overlay.openFolderId?.let { id ->
-            gridItems
+            pages.asSequence()
+                .flatten()
                 .filterIsInstance<HomeGridSlot.Folder>()
                 .firstOrNull { it.placedItemId == id }
-                ?.let { OpenFolderState(it.placedItemId, it.name, it.apps) }
+                ?.let {
+                    OpenFolderState(
+                        placedItemId = it.placedItemId,
+                        name = it.name,
+                        apps = it.apps,
+                        anchor = overlay.openFolderAnchor,
+                        startEditing = overlay.openFolderStartEditing,
+                    )
+                }
         }
 
         return HomeUiState(
             atAGlance = atAGlance,
-            // Hide at-a-glance when the Clock widget is on the home screen to avoid repeating date/alarm.
-            // Saat widget'ı ana ekrandayken tarih/alarm tekrarını önlemek için bir bakışta başlığını gizle.
-            glanceEnabled = settings.glanceEnabled && !hasClockWidget,
+            // Hide at-a-glance when the Clock widget is on page 0 to avoid repeating date/alarm.
+            // Sayfa 0'da Saat widget'ı varken tarih/alarm tekrarını önlemek için bir bakışta başlığını gizle.
+            glanceEnabled = settings.glanceEnabled && !hasClockWidgetOnPage0,
             gridColumns = settings.gridColumns,
             gridRows = settings.gridRows,
             themedIcons = settings.themedIcons,
@@ -788,11 +993,13 @@ class HomeViewModel(
             doubleTap = settings.doubleTap,
             badgedPackages = if (settings.notificationDots) activeNotificationPackages else emptySet(),
             dockItems = dockItems,
-            gridItems = gridItems,
+            gridItems = pages.firstOrNull().orEmpty(),
+            pages = pages,
             voiceSearchAvailable = flags.voiceIntent != null,
             showDefaultHomePrompt = false,
             appMenu = overlay.appMenu,
             widgetMenu = overlay.widgetMenu,
+            folderMenu = overlay.folderMenu,
             emptyMenuPoint = overlay.emptyMenuPoint,
             openFolder = openFolder,
             widgetPickerOpen = overlay.widgetPickerOpen,
