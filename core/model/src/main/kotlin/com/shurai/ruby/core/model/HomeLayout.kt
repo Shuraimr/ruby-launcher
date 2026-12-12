@@ -4,9 +4,27 @@ package com.shurai.ruby.core.model
 
 /** Fixed grid facts shared by data and UI. / Veri ve arayüzün paylaştığı sabit ızgara bilgileri. */
 object HomeGrid {
-    const val ROWS = 4
+    // 5 rows fit comfortably on standard screens (5×86 dp + 4×12 dp = 478 dp), leaving space for
+    // widgets above the two thumb-zone app rows without overlapping the floating dock panel.
+    // 5 satır standart ekranlara rahat sığar (5×86 dp + 4×12 dp = 478 dp); alttaki iki başparmak
+    // uygulama satırının üstünde widget'lara yer açar ve yüzen dock paneliyle çakışmaz.
+    const val ROWS = 5
     const val DOCK_SIZE = 4
     const val COLUMNS_DEFAULT = 4
+}
+
+/**
+ * Built-in RUBY widgets and their fixed grid spans (columns × rows).
+ * Yerleşik RUBY widget'ları ve sabit ızgara boyutları (sütun × satır).
+ */
+enum class WidgetKind(val spanX: Int, val spanY: Int) {
+    MUSIC(4, 2),
+    MUSIC_COMPACT(4, 1),
+    AGENDA(4, 2),
+    CLOCK(2, 2),
+    BATTERY(2, 2),
+    QUICK(4, 1),
+    CONTACTS(4, 1),
 }
 
 /** page = DOCK_PAGE means the dock row. / page = DOCK_PAGE dock satırı demektir. */
@@ -20,10 +38,19 @@ data class HomeCell(val page: Int, val x: Int, val y: Int) {
 
 sealed interface HomeItem {
     val id: Long
+    val spanX: Int get() = 1
+    val spanY: Int get() = 1
 
     data class App(override val id: Long, val key: AppKey) : HomeItem
 
     data class Folder(override val id: Long, val name: String, val apps: List<AppKey>) : HomeItem
+
+    data class Widget(
+        override val id: Long,
+        val kind: WidgetKind,
+        override val spanX: Int = kind.spanX,
+        override val spanY: Int = kind.spanY,
+    ) : HomeItem
 }
 
 data class PlacedItem(val item: HomeItem, val cell: HomeCell)

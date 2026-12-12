@@ -17,6 +17,8 @@ coil = "3.7.0"
 coroutines = "1.11.0"
 profileinstaller = "1.4.1"
 junit = "4.13.2"
+robolectric = "4.18.1"
+roborazzi = "1.81.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -53,6 +55,14 @@ androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profi
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
+# Screenshot tests only (testImplementation): see the screens on the PC without a phone.
+# Yalnız ekran görüntüsü testleri (testImplementation): ekranları telefonsuz bilgisayarda görmek için.
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+
 # build-logic only / yalnızca build-logic
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 
@@ -62,6 +72,7 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 
 # Convention plugins (build-logic) / Ortak ayar eklentileri (build-logic)
 ruby-android-application = { id = "ruby.android.application" }

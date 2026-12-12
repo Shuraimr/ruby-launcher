@@ -3,9 +3,12 @@
 package com.shurai.ruby
 
 import android.app.Application
+import android.content.ComponentName
 import com.shurai.ruby.core.data.dataModule
 import com.shurai.ruby.core.designsystem.icon.AppIconLoader
+import com.shurai.ruby.core.platform.LockServiceComponent
 import com.shurai.ruby.core.platform.platformModule
+import com.shurai.ruby.core.platform.widget.NotificationListenerComponent
 import com.shurai.ruby.core.update.UpdateRepository
 import com.shurai.ruby.core.update.updateModule
 import com.shurai.ruby.feature.drawer.di.drawerModule
@@ -18,6 +21,8 @@ import org.koin.dsl.module
 
 private val appModule = module {
     single<AppIconLoader> { PlatformAppIconLoader(get()) }
+    single { NotificationListenerComponent(ComponentName(androidContext(), RubyNotificationListener::class.java)) }
+    single { LockServiceComponent(ComponentName(androidContext(), RubyLockService::class.java)) }
 }
 
 class RubyApp : Application() {

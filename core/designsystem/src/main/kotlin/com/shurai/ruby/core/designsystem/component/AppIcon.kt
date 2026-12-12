@@ -1,10 +1,11 @@
-// App icon (56 dp circle) with an optional one-line label; used on home, dock, drawer, folders, search.
-// İsteğe bağlı tek satır etiketli uygulama simgesi (56 dp daire); ana ekran, dock, çekmece, klasör ve aramada kullanılır.
+// App icon with configurable shape/size, optional notification dot and one-line label.
+// Şekli/boyutu ayarlanabilen, isteğe bağlı bildirim noktalı ve tek satır etiketli uygulama simgesi.
 package com.shurai.ruby.core.designsystem.component
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -38,25 +36,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.icon.rememberAppIconImage
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.IconShape
 
 object AppIconDefaults {
     val IconSize: Dp = 56.dp
     val CellWidth: Dp = 80.dp
 }
 
+/** Converts user-selected [IconShape] into its Compose clip [Shape]. / Kullanıcının seçtiği [IconShape]'i Compose şekline çevirir. */
+fun IconShape.toComposeShape(): Shape = when (this) {
+    IconShape.CIRCLE -> CircleShape
+    IconShape.ROUNDED_SQUARE -> RoundedCornerShape(percent = 26)
+    IconShape.TEARDROP -> RoundedCornerShape(
+        topStartPercent = 50,
+        topEndPercent = 50,
+        bottomStartPercent = 50,
+        bottomEndPercent = 16,
+    )
+}
+
 /**
- * Only the circle. Themed mode applies to every icon:
- * - Monochrome layer present: `ton` circle with the monochrome layer tinted `tonUstu`.
- * - No monochrome layer: `ton` circle with a one-colour glyph extracted from the icon (IconProvider),
+ * Icon badge with configurable mask shape and optional 10 dp top-right notification dot.
+ * Themed mode applies to every icon:
+ * - Monochrome layer present: `ton` surface with the monochrome layer tinted `tonUstu`.
+ * - No monochrome layer: `ton` surface with a one-colour glyph extracted from the icon (IconProvider),
  *   tinted `tonUstu` exactly like a monochrome layer.
- * - Themed off: the app's own full icon clipped to the circle.
+ * - Themed off: the app's own full icon clipped to [iconShape].
  *
- * Yalnızca daire. Temalı kip tüm simgelere uygulanır:
- * - Tek renk katman varsa: `ton` daire üstünde `tonUstu` ile boyanmış tek renk katman.
- * - Tek renk katman yoksa: `ton` daire üstünde simgeden çıkarılan tek renk glif (IconProvider),
+ * Şekli ayarlanabilen ve isteğe bağlı sağ üst 10 dp bildirim noktalı simge rozeti.
+ * Temalı kip tüm simgelere uygulanır:
+ * - Tek renk katman varsa: `ton` zemin üstünde `tonUstu` ile boyanmış tek renk katman.
+ * - Tek renk katman yoksa: `ton` zemin üstünde simgeden çıkarılan tek renk glif (IconProvider),
  *   tek renk katman gibi `tonUstu` ile boyanır.
- * - Temalı kapalıysa: uygulamanın kendi simgesi daireye kırpılır.
+ * - Temalı kapalıysa: uygulamanın kendi simgesi [iconShape] şekline kırpılır.
  */
 @Composable
 fun AppIconBadge(
@@ -64,48 +78,67 @@ fun AppIconBadge(
     themed: Boolean,
     modifier: Modifier = Modifier,
     size: Dp = AppIconDefaults.IconSize,
+    iconShape: IconShape = IconShape.CIRCLE,
+    badge: Boolean = false,
 ) {
     val image = rememberAppIconImage(key)
     val colors = RubyTheme.colors
     val mono = image?.monochrome
     val themeMask = image?.themeMask
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            image == null -> Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(colors.yuzey3),
-            )
+    val shape = iconShape.toComposeShape()
 
-            themed && mono != null -> Image(
-                bitmap = mono,
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colors.tonUstu),
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                image == null -> Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(colors.yuzey3),
+                )
+
+                themed && mono != null -> Image(
+                    bitmap = mono,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(colors.tonUstu),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.ton),
+                )
+
+                // The theme mask is already a one-colour glyph, tinted exactly like a monochrome layer.
+                // Tema maskesi zaten tek renk bir glif; tek renk katmanla birebir aynı boyanır.
+                themed && themeMask != null -> Image(
+                    bitmap = themeMask,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(colors.tonUstu),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.ton),
+                )
+
+                else -> Image(
+                    bitmap = image.full,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // 10 dp accent notification dot sits outside the icon clip so it stays crisp on every shape.
+        // 10 dp vurgu bildirim noktası simge kırpmasının dışında durur; her şekilde net görünür.
+        if (badge) {
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.ton),
-            )
-
-            // The theme mask is already a one-colour glyph, tinted exactly like a monochrome layer.
-            // Tema maskesi zaten tek renk bir glif; tek renk katmanla birebir aynı boyanır.
-            themed && themeMask != null -> Image(
-                bitmap = themeMask,
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colors.tonUstu),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.ton),
-            )
-
-            else -> Image(
-                bitmap = image.full,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                    .align(Alignment.TopEnd)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(colors.vurgu)
+                    .border(1.5.dp, colors.yuzey1, CircleShape),
             )
         }
     }
@@ -129,12 +162,15 @@ fun AppIcon(
     onLongClick: (() -> Unit)? = null,
     showLabel: Boolean = true,
     onWallpaper: Boolean = false,
+    iconShape: IconShape = IconShape.CIRCLE,
+    iconSize: Dp = AppIconDefaults.IconSize,
+    badge: Boolean = false,
 ) {
     val colors = RubyTheme.colors
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberRubyHaptics()
     val longClick: (() -> Unit)? = onLongClick?.let { action ->
         {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.longPress()
             action()
         }
     }
@@ -157,7 +193,13 @@ fun AppIcon(
             .then(if (showLabel) Modifier else Modifier.semantics { contentDescription = label }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AppIconBadge(key = key, themed = themed)
+        AppIconBadge(
+            key = key,
+            themed = themed,
+            size = iconSize,
+            iconShape = iconShape,
+            badge = badge,
+        )
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
             Text(

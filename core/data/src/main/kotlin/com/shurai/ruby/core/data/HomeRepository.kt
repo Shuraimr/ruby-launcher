@@ -7,6 +7,7 @@ import com.shurai.ruby.core.data.db.HomeItemEntity
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.IN_FOLDER
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.TYPE_APP
 import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.TYPE_FOLDER
+import com.shurai.ruby.core.data.db.HomeItemEntity.Companion.TYPE_WIDGET
 import com.shurai.ruby.core.data.db.RubyDatabase
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.HomeCell
@@ -14,6 +15,7 @@ import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.HomeLayout
 import com.shurai.ruby.core.model.PlacedItem
+import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.platform.AppsSnapshot
 import com.shurai.ruby.core.platform.AppsSource
 import com.shurai.ruby.core.platform.DefaultAppsResolver
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -55,18 +58,84 @@ class HomeRepository(
             }
         }
         scope.launch {
-            settingsRepository.settings.map { it.gridColumns }.distinctUntilChanged().collect { columns ->
-                mutex.withLock { fitToGrid(columns) }
-            }
+            settingsRepository.settings
+                .map { it.gridColumns to it.gridRows }
+                .distinctUntilChanged()
+                .collect { (columns, rows) ->
+                    mutex.withLock { fitToGrid(columns, rows) }
+                }
         }
     }
 
     /** Adds an app to the first free page cell; opens a new page when all are full. */
-    suspend fun addToFirstFreeCell(key: AppKey, columns: Int): Boolean = mutex.withLock {
-        val cell = firstFreeCell(dao.items(), columns) ?: return@withLock false
+    suspend fun addToFirstFreeCell(key: AppKey, columns: Int, gridRows: Int = HomeGrid.ROWS): Boolean = mutex.withLock {
+        val cell = firstFreeCell(dao.items(), columns, gridRows = gridRows) ?: return@withLock false
         dao.insert(appRow(key, cell))
         true
     }
+
+    /**
+     * Places a RUBY widget on [page] using multi-cell collision checking; returns false when no
+     * free rectangle of size [kind.spanX]×[kind.spanY] exists on that page.
+     *
+     * [page] sayfasında çok hücreli çakışma denetimiyle RUBY widget'ı yerleştirir; o sayfada
+     * [kind.spanX]×[kind.spanY] boş alan yoksa false döner.
+     */
+    suspend fun addWidget(kind: WidgetKind, page: Int = 0): Boolean = mutex.withLock {
+        val currentSettings = settingsRepository.settings.first()
+        val cell = firstFreeCell(
+            rows = dao.items(),
+            columns = currentSettings.gridColumns,
+            gridRows = currentSettings.gridRows,
+            spanX = kind.spanX,
+            spanY = kind.spanY,
+            pageOnly = page,
+        ) ?: return@withLock false
+        dao.insert(widgetRow(kind, cell))
+        true
+    }
+
+    /**
+     * Resizes an existing widget (e.g. Music 4×2 ↔ 4×1) in place if space allows, otherwise
+     * relocates it to the first free rectangle on the same page. Returns false if it does not fit.
+     *
+     * Mevcut bir widget'ı (ör. Müzik 4×2 ↔ 4×1) yer varsa yerinde, yoksa aynı sayfadaki ilk boş
+     * dikdörtgene taşıyarak boyutlandırır. Sığmazsa false döner.
+     */
+    suspend fun resizeWidget(itemId: Long, targetKind: WidgetKind): Boolean = mutex.withLock {
+        val allRows = dao.items()
+        val row = allRows.firstOrNull { it.id == itemId && it.type == TYPE_WIDGET } ?: return@withLock false
+        val currentSettings = settingsRepository.settings.first()
+        val columns = currentSettings.gridColumns
+        val gridRows = currentSettings.gridRows
+        val others = allRows.filterNot { it.id == itemId }
+        val occupied = occupiedCells(others)
+        val sameSpotFits = fitsAt(row.page, row.x, row.y, targetKind.spanX, targetKind.spanY, columns, gridRows, occupied)
+        val targetCell = if (sameSpotFits) {
+            HomeCell(row.page, row.x, row.y)
+        } else {
+            firstFreeCell(
+                rows = others,
+                columns = columns,
+                gridRows = gridRows,
+                spanX = targetKind.spanX,
+                spanY = targetKind.spanY,
+                pageOnly = row.page,
+            ) ?: return@withLock false
+        }
+        dao.updateWidget(
+            id = itemId,
+            widgetKind = targetKind.name,
+            spanX = targetKind.spanX,
+            spanY = targetKind.spanY,
+            x = targetCell.x,
+            y = targetCell.y,
+        )
+        true
+    }
+
+    /** Removes any home item (app, folder or widget). / Herhangi bir ana ekran öğesini (uygulama, klasör veya widget) kaldırır. */
+    suspend fun removeItem(itemId: Long) = remove(itemId)
 
     suspend fun remove(itemId: Long) = mutex.withLock {
         val row = dao.items().firstOrNull { it.id == itemId } ?: return@withLock
@@ -80,6 +149,57 @@ class HomeRepository(
 
     suspend fun move(itemId: Long, cell: HomeCell) = mutex.withLock {
         dao.move(itemId, cell.page, cell.x, cell.y)
+    }
+
+    /** Returns a consistent snapshot of the current home layout for backup export. / Yedek dışa aktarımı için tutarlı anlık görüntü döner. */
+    suspend fun currentLayoutSnapshot(): HomeLayout = mutex.withLock {
+        toLayout(dao.items(), dao.folders())
+    }
+
+    /**
+     * Replaces the entire Room home layout from a backup payload atomically.
+     * Yedekten gelen içerikle Room ana ekran yerleşimini atomik olarak değiştirir.
+     */
+    suspend fun replaceLayoutFromBackup(
+        standaloneApps: List<Pair<AppKey, HomeCell>>,
+        widgets: List<Pair<WidgetKind, HomeCell>>,
+        folders: List<Triple<String, HomeCell, List<AppKey>>>,
+    ) = mutex.withLock {
+        val standaloneEntities = ArrayList<HomeItemEntity>(standaloneApps.size + widgets.size)
+        for ((key, cell) in standaloneApps) {
+            standaloneEntities += appRow(key, cell)
+        }
+        for ((kind, cell) in widgets) {
+            standaloneEntities += widgetRow(kind, cell)
+        }
+        val folderPayloads = folders.map { (name, cell, members) ->
+            val folderTile = HomeItemEntity(
+                page = cell.page,
+                x = cell.x,
+                y = cell.y,
+                type = TYPE_FOLDER,
+                packageName = null,
+                className = null,
+                userSerial = null,
+                folderId = null,
+                position = 0,
+            )
+            val memberEntities = members.mapIndexed { idx, key ->
+                HomeItemEntity(
+                    page = IN_FOLDER,
+                    x = 0,
+                    y = 0,
+                    type = TYPE_APP,
+                    packageName = key.packageName,
+                    className = key.className,
+                    userSerial = key.userSerial,
+                    folderId = null,
+                    position = idx,
+                )
+            }
+            name to (folderTile to memberEntities)
+        }
+        dao.replaceLayout(standaloneEntities, folderPayloads)
     }
 
     /**
@@ -140,30 +260,87 @@ class HomeRepository(
         dao.deleteItems(dead.map { it.id })
     }
 
-    /** After switching 5 → 4 columns, moves items from the lost column to free cells. */
-    private suspend fun fitToGrid(columns: Int) {
+    /** After shrinking columns or rows, moves items (including multi-cell widgets) from lost cells to free cells. */
+    private suspend fun fitToGrid(columns: Int, gridRows: Int) {
         val rows = dao.items()
-        val outside = rows.filter { it.page >= 0 && it.x >= columns }
+        val outside = rows.filter {
+            it.page >= 0 && (
+                (it.x + it.spanX.coerceAtLeast(1)) > columns ||
+                    (it.y + it.spanY.coerceAtLeast(1)) > gridRows
+                )
+        }
         if (outside.isEmpty()) return
         val remaining = rows.filterNot { row -> outside.any { it.id == row.id } }.toMutableList()
         for (row in outside) {
-            val cell = firstFreeCell(remaining, columns) ?: continue
+            val sx = row.spanX.coerceAtLeast(1)
+            val sy = row.spanY.coerceAtLeast(1)
+            if (sx > columns || sy > gridRows) continue
+            val cell = firstFreeCell(remaining, columns, gridRows = gridRows, spanX = sx, spanY = sy) ?: continue
             dao.move(row.id, cell.page, cell.x, cell.y)
             remaining += row.copy(page = cell.page, x = cell.x, y = cell.y)
         }
     }
 
-    private fun firstFreeCell(rows: List<HomeItemEntity>, columns: Int): HomeCell? {
-        val occupied = rows.filter { it.page >= 0 }.mapTo(HashSet()) { Triple(it.page, it.x, it.y) }
-        val lastPage = occupied.maxOfOrNull { it.first } ?: -1
-        for (page in 0..lastPage + 1) {
-            for (y in 0 until HomeGrid.ROWS) {
-                for (x in 0 until columns) {
-                    if (Triple(page, x, y) !in occupied) return HomeCell(page, x, y)
+    private fun firstFreeCell(
+        rows: List<HomeItemEntity>,
+        columns: Int,
+        gridRows: Int = HomeGrid.ROWS,
+        spanX: Int = 1,
+        spanY: Int = 1,
+        pageOnly: Int? = null,
+    ): HomeCell? {
+        if (spanX > columns || spanY > gridRows) return null
+        val occupied = occupiedCells(rows)
+        val pages = if (pageOnly != null) {
+            pageOnly..pageOnly
+        } else {
+            val lastPage = occupied.maxOfOrNull { it.first } ?: -1
+            0..(lastPage + 1)
+        }
+        for (page in pages) {
+            for (y in 0..(gridRows - spanY)) {
+                for (x in 0..(columns - spanX)) {
+                    if (fitsAt(page, x, y, spanX, spanY, columns, gridRows, occupied)) {
+                        return HomeCell(page, x, y)
+                    }
                 }
             }
         }
         return null
+    }
+
+    private fun occupiedCells(rows: List<HomeItemEntity>): Set<Triple<Int, Int, Int>> {
+        val occupied = HashSet<Triple<Int, Int, Int>>()
+        for (row in rows) {
+            if (row.page < 0) continue
+            val sx = row.spanX.coerceAtLeast(1)
+            val sy = row.spanY.coerceAtLeast(1)
+            for (dx in 0 until sx) {
+                for (dy in 0 until sy) {
+                    occupied += Triple(row.page, row.x + dx, row.y + dy)
+                }
+            }
+        }
+        return occupied
+    }
+
+    private fun fitsAt(
+        page: Int,
+        x: Int,
+        y: Int,
+        spanX: Int,
+        spanY: Int,
+        columns: Int,
+        gridRows: Int,
+        occupied: Set<Triple<Int, Int, Int>>,
+    ): Boolean {
+        if (x < 0 || y < 0 || x + spanX > columns || y + spanY > gridRows) return false
+        for (dx in 0 until spanX) {
+            for (dy in 0 until spanY) {
+                if (Triple(page, x + dx, y + dy) in occupied) return false
+            }
+        }
+        return true
     }
 
     private fun toLayout(items: List<HomeItemEntity>, folders: List<FolderEntity>): HomeLayout {
@@ -182,6 +359,14 @@ class HomeRepository(
 
                 row.type == TYPE_APP && row.folderId == null ->
                     row.toKey()?.let { key -> PlacedItem(HomeItem.App(row.id, key), cell) }
+
+                row.type == TYPE_WIDGET -> {
+                    val kind = row.widgetKind?.let { name -> WidgetKind.entries.firstOrNull { it.name == name } }
+                        ?: return@mapNotNull null
+                    val sx = row.spanX.coerceAtLeast(1)
+                    val sy = row.spanY.coerceAtLeast(1)
+                    PlacedItem(HomeItem.Widget(row.id, kind, sx, sy), cell)
+                }
 
                 else -> null
             }
@@ -206,6 +391,21 @@ class HomeRepository(
         userSerial = key.userSerial,
         folderId = null,
         position = 0,
+    )
+
+    private fun widgetRow(kind: WidgetKind, cell: HomeCell) = HomeItemEntity(
+        page = cell.page,
+        x = cell.x,
+        y = cell.y,
+        type = TYPE_WIDGET,
+        packageName = null,
+        className = null,
+        userSerial = null,
+        folderId = null,
+        position = 0,
+        widgetKind = kind.name,
+        spanX = kind.spanX,
+        spanY = kind.spanY,
     )
 
     @Suppress("unused")

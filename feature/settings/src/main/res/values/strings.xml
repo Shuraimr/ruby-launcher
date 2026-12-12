@@ -5,10 +5,11 @@
 
     <!-- Wallpaper & style hero + screen / Duvar kâğıdı ve stil -->
     <string name="settings_wallpaper_style">Wallpaper &amp; style</string>
-    <string name="settings_wallpaper_summary_ruby">RUBY crystal</string>
+    <string name="settings_wallpaper_summary_ruby">Crystal</string>
     <string name="settings_wallpaper_summary_photo">Your photo</string>
     <string name="settings_wallpaper_summary_system">System</string>
     <string name="settings_hero_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_hero_summary_secondary">%1$s · %2$s</string>
 
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>
@@ -31,18 +32,65 @@
     <string name="settings_wallpaper_scope_note">Shown only in RUBY; your phone\'s wallpaper stays as it is.</string>
     <string name="settings_wallpaper_photo_failed">Couldn\'t open this photo. Try another one.</string>
 
+    <string name="settings_font">Font</string>
+    <string name="settings_font_inter">Inter</string>
+    <string name="settings_font_system">System</string>
+    <string name="settings_font_atkinson">Atkinson</string>
+    <string name="settings_font_maple">Maple Mono</string>
+
     <string name="settings_icons_section">Icons</string>
     <string name="settings_themed_icons">Theme all icons</string>
     <string name="settings_themed_icons_summary">Icons without a monochrome layer are also tinted to match the color scheme</string>
 
+    <string name="settings_icon_shape">Icon shape</string>
+    <string name="settings_icon_shape_circle">Circle</string>
+    <string name="settings_icon_shape_rounded_square">Rounded square</string>
+    <string name="settings_icon_shape_teardrop">Teardrop</string>
+    <string name="settings_icon_shape_hero_circle">circle icons</string>
+    <string name="settings_icon_shape_hero_rounded_square">rounded square icons</string>
+    <string name="settings_icon_shape_hero_teardrop">teardrop icons</string>
+
+    <string name="settings_icon_size">Icon size</string>
+    <string name="settings_icon_size_small">Small</string>
+    <string name="settings_icon_size_medium">Medium</string>
+    <string name="settings_icon_size_large">Large</string>
+
+    <string name="settings_icon_labels">Labels</string>
+    <string name="settings_icon_labels_show">Show</string>
+    <string name="settings_icon_labels_hide">Hide</string>
+    <string name="settings_icon_labels_drawer_only">Drawer only</string>
+
     <!-- Home screen group / Ana ekran grubu -->
     <string name="settings_section_home">Home screen</string>
-    <string name="settings_default_home">Default home screen</string>
-    <string name="settings_default_home_summary">Open RUBY when you press the Home button</string>
     <string name="settings_grid">Grid</string>
-    <string name="settings_grid_summary">Apps per row</string>
+    <string name="settings_grid_value">%1$d × %2$d</string>
+    <string name="settings_grid_columns">Columns</string>
+    <string name="settings_grid_rows">Rows</string>
+    <string name="settings_grid_columns_option">%1$d columns</string>
+    <string name="settings_grid_rows_option">%1$d rows</string>
+    <string name="settings_widgets">Widgets</string>
+    <string name="settings_widgets_none">None · tap to add</string>
+    <string name="settings_widgets_summary">%1$d · %2$s</string>
+    <string name="settings_widget_music">Music</string>
+    <string name="settings_widget_music_compact">Music</string>
+    <string name="settings_widget_agenda">Calendar</string>
+    <string name="settings_widget_clock">Clock</string>
+    <string name="settings_widget_battery">Battery</string>
+    <string name="settings_widget_quick">Quick</string>
+    <string name="settings_widget_contacts">Contacts</string>
     <string name="settings_glance">At a glance</string>
-    <string name="settings_glance_summary">Show date and next alarm on home screen</string>
+    <string name="settings_glance_summary">Date and next alarm on home screen</string>
+    <string name="settings_lock_layout">Lock layout</string>
+    <string name="settings_lock_layout_summary">Prevent accidental edits or removals</string>
+
+    <!-- Drawer group / Çekmece grubu -->
+    <string name="settings_section_drawer">App drawer</string>
+    <string name="settings_drawer_sort">Sort order</string>
+    <string name="settings_drawer_sort_az">A–Z</string>
+    <string name="settings_drawer_sort_frequent">Most used</string>
+    <string name="settings_drawer_sort_recent">Recently installed</string>
+    <string name="settings_drawer_frequent">Frequently used</string>
+    <string name="settings_drawer_frequent_summary">Show top 4 apps at the top of the drawer</string>
     <string name="settings_hidden_apps">Hidden apps</string>
     <string name="settings_hidden_apps_none">None</string>
     <plurals name="settings_hidden_apps_count">
@@ -50,8 +98,27 @@
         <item quantity="other">%1$d apps</item>
     </plurals>
 
-    <!-- Search group / Arama grubu -->
-    <string name="settings_section_search">Search</string>
+    <!-- Gestures group & sub-page / Hareketler -->
+    <string name="settings_section_gestures">Gestures</string>
+    <string name="settings_gestures">Gestures</string>
+    <string name="settings_gestures_summary">Up: %1$s · Down: %2$s</string>
+    <string name="settings_gestures_swipe_up">Swipe up</string>
+    <string name="settings_gestures_swipe_down">Swipe down</string>
+    <string name="settings_gestures_double_tap">Double tap</string>
+    <string name="settings_gesture_drawer">App drawer</string>
+    <string name="settings_gesture_search">Search</string>
+    <string name="settings_gesture_notifications">Notifications</string>
+    <string name="settings_gesture_quick_settings">Quick settings</string>
+    <string name="settings_gesture_lock_screen">Lock screen</string>
+    <string name="settings_gesture_none">None</string>
+    <string name="settings_gestures_permission_needed">Accessibility permission needed for double-tap lock</string>
+    <string name="settings_gestures_lock_banner">Accessibility access is needed only to lock the screen. RUBY reads nothing on screen.</string>
+    <string name="settings_action_open">Open</string>
+
+    <!-- Search & notifications group / Arama ve bildirimler -->
+    <string name="settings_section_search_notifications">Search &amp; notifications</string>
+    <string name="settings_search">Search</string>
+    <string name="settings_search_summary">%1$d sources · %2$s</string>
     <string name="settings_search_sources">Search sources</string>
     <string name="settings_search_source_apps">Apps</string>
     <string name="settings_search_source_apps_always_on">Always on</string>
@@ -60,13 +127,74 @@
     <string name="settings_search_source_settings">Settings</string>
     <string name="settings_search_source_calculator">Calculator</string>
     <string name="settings_search_source_web">Web</string>
-    <string name="settings_web_search">Web search</string>
+    <string name="settings_web_search">Web search engine</string>
     <string name="settings_engine_google">Google</string>
     <string name="settings_engine_duckduckgo">DuckDuckGo</string>
     <string name="settings_engine_startpage">Startpage</string>
     <string name="settings_engine_bing">Bing</string>
 
-    <!-- Updates group / Güncellemeler grubu -->
+    <string name="settings_notification_dots">Notification dots</string>
+    <string name="settings_status_on">On</string>
+    <string name="settings_status_off">Off</string>
+    <string name="settings_status_permission_needed">Permission required</string>
+
+    <!-- Feel group / His grubu -->
+    <string name="settings_section_feel">Gestures &amp; feel</string>
+    <string name="settings_animation_speed">Animation speed</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_fast">Fast</string>
+    <string name="settings_animation_fast_sub">Snappier transitions (0.6×)</string>
+    <string name="settings_animation_off">Off</string>
+    <string name="settings_animation_system_off">Disabled by system</string>
+    <string name="settings_haptics">Touch feedback</string>
+    <string name="settings_haptics_off">Off</string>
+    <string name="settings_haptics_light">Light</string>
+    <string name="settings_haptics_strong">Strong</string>
+
+    <!-- System group / Sistem grubu -->
+    <string name="settings_section_system">System</string>
+    <string name="settings_updates">Updates</string>
+    <string name="settings_update_row_available">%1$s ready · download</string>
+    <string name="settings_update_row_ready">%1$s ready to install</string>
+    <string name="settings_update_row_up_to_date">Up to date · %1$s</string>
+    <string name="settings_backup">Backup &amp; restore</string>
+    <string name="settings_backup_summary">Settings and home layout</string>
+    <string name="settings_default_home">Default home screen</string>
+    <string name="settings_default_home_yes">Yes</string>
+    <string name="settings_default_home_no">No · using like an app</string>
+
+    <!-- Backup sub-page / Yedekleme alt sayfası -->
+    <string name="settings_backup_note">Saves your settings, home screen apps, folders, widgets and hidden apps to a JSON file on your device.</string>
+    <string name="settings_backup_export">Back up</string>
+    <string name="settings_backup_export_summary">Save to a JSON file</string>
+    <string name="settings_backup_import">Restore</string>
+    <string name="settings_backup_import_summary">Load a previous RUBY backup</string>
+    <string name="settings_backup_status_exported">Backup saved</string>
+    <string name="settings_backup_status_restored">Backup restored</string>
+    <plurals name="settings_backup_status_restored_skipped">
+        <item quantity="one">Restored · %1$d uninstalled app skipped</item>
+        <item quantity="other">Restored · %1$d uninstalled apps skipped</item>
+    </plurals>
+    <string name="settings_backup_error_invalid">This file is not a valid RUBY backup.</string>
+    <string name="settings_backup_error_version">Backup version %1$d is newer than this version of RUBY.</string>
+    <string name="settings_backup_error_io">Couldn\'t read or write the backup file.</string>
+    <string name="settings_backup_confirm_title">Current layout will change</string>
+    <string name="settings_backup_confirm_body">Your settings and home screen layout (%1$d apps, %2$d widgets) will be replaced with this backup.</string>
+    <plurals name="settings_backup_confirm_skipped">
+        <item quantity="one">%1$d app from the backup is not installed and will be skipped.</item>
+        <item quantity="other">%1$d apps from the backup are not installed and will be skipped.</item>
+    </plurals>
+    <string name="settings_backup_confirm_action">Restore</string>
+    <string name="settings_cancel">Cancel</string>
+
+    <!-- About card / Hakkında kartı -->
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_title">RUBY %1$s</string>
+    <string name="settings_about_subtitle">Open-source Android launcher</string>
+    <string name="settings_about_release_notes">Release notes</string>
+    <string name="settings_about_github">GitHub</string>
+
+    <!-- Updates sub-page / Güncellemeler alt sayfası -->
     <string name="settings_section_updates">Updates</string>
     <string name="settings_version">Version</string>
     <string name="settings_version_value">Version %1$s</string>
@@ -104,9 +232,4 @@
     <string name="settings_update_whats_new">What\'s new</string>
     <string name="settings_update_show">Show</string>
     <string name="settings_update_hide">Hide</string>
-    <string name="settings_font">Font</string>
-    <string name="settings_font_inter">Inter</string>
-    <string name="settings_font_system">System</string>
-    <string name="settings_font_atkinson">Atkinson</string>
-    <string name="settings_font_maple">Maple Mono</string>
 </resources>

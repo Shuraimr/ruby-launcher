@@ -12,9 +12,13 @@ val settingsModule = module {
         SettingsViewModel(
             settingsRepository = get(),
             appsRepository = get(),
+            homeRepository = get(),
             wallpaperSource = get(),
             systemActions = get(),
             updateRepository = get(),
+            backupRepository = get(),
+            notificationListenerComponent = get(),
+            lockServiceComponent = get(),
         )
     }
     viewModel {

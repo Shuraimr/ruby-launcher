@@ -17,4 +17,5 @@ val dataModule = module {
     single { SettingsRepository(androidContext()) }
     single { AppsRepository(get(), get(), get()) }
     single { HomeRepository(get(), get(), get(), get(), get()) }
+    single { BackupRepository(androidContext(), get(), get(), get()) }
 }

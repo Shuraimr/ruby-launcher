@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
+import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.platform.AppLauncher
 import com.shurai.ruby.core.platform.ShortcutsSource
@@ -56,6 +57,7 @@ data class SearchSection(
 data class SearchUiState(
     val sections: List<SearchSection> = emptyList(),
     val themedIcons: Boolean = true,
+    val iconShape: IconShape = IconShape.CIRCLE,
     val copiedCalculatorId: String? = null,
     val contactsPermissionDenied: Boolean = false,
 )
@@ -161,13 +163,14 @@ class SearchViewModel(
 
     val uiState: StateFlow<SearchUiState> = combine(
         sectionsFlow,
-        settingsState.map { it.themedIcons }.distinctUntilChanged(),
+        settingsState.map { it.themedIcons to it.iconShape }.distinctUntilChanged(),
         copiedCalculatorId,
         contactsPermissionDenied,
-    ) { sections, themedIcons, copiedId, denied ->
+    ) { sections, (themedIcons, iconShape), copiedId, denied ->
         SearchUiState(
             sections = sections,
             themedIcons = themedIcons,
+            iconShape = iconShape,
             copiedCalculatorId = copiedId,
             contactsPermissionDenied = denied,
         )

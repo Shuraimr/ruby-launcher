@@ -1,5 +1,7 @@
-// DrawerViewModel: sorts visible apps with Turkish collation, builds the alphabet scrubber index and handles drawer actions.
-// DrawerViewModel: görünür uygulamaları Türkçe sırayla dizer, harf kaydırıcı dizinini kurar ve çekmece eylemlerini yönetir.
+// DrawerViewModel: builds drawer UI state (frequent apps, new-app markers, sort modes, hidden apps,
+// Turkish A-Z scrubber index) and handles all drawer user actions.
+// DrawerViewModel: çekmece arayüz durumunu (sık kullanılanlar, yeni uygulama işaretleri, sıralama kipleri,
+// gizli uygulamalar, Türkçe A-Z kaydırıcı dizini) kurar ve tüm çekmece eylemlerini yönetir.
 package com.shurai.ruby.feature.drawer.vm
 
 import android.content.Intent
@@ -14,11 +16,17 @@ import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
-import com.shurai.ruby.core.model.HomeGrid
+import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.HomeLayout
+import com.shurai.ruby.core.model.IconLabels
+import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.platform.AppLauncher
 import com.shurai.ruby.core.platform.ShortcutsSource
+import com.shurai.ruby.core.platform.widget.NotificationBridge
+import com.shurai.ruby.feature.drawer.data.UsageCounter
+import com.shurai.ruby.feature.drawer.data.UsageSnapshot
 import com.shurai.ruby.feature.drawer.platform.DrawerSystemExtras
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,7 +34,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.Collator
@@ -60,12 +70,22 @@ data class DrawerLetter(
 @Immutable
 data class DrawerUiState(
     val apps: List<AppEntry> = emptyList(),
+    val frequentApps: List<AppEntry> = emptyList(),
+    val newAppIds: Set<String> = emptySet(),
+    val hiddenApps: List<AppEntry> = emptyList(),
+    val hiddenSheetOpen: Boolean = false,
+    val sort: DrawerSort = DrawerSort.AZ,
     val letters: List<DrawerLetter> = emptyList(),
     val itemLetters: List<String> = emptyList(),
     val hasWorkProfile: Boolean = false,
     val selectedTab: DrawerTab = DrawerTab.PERSONAL,
     val gridColumns: Int = 4,
+    val gridRows: Int = 5,
     val themedIcons: Boolean = true,
+    val iconShape: IconShape = IconShape.CIRCLE,
+    val iconSize: IconSize = IconSize.MEDIUM,
+    val showLabels: Boolean = true,
+    val badgedPackages: Set<String> = emptySet(),
     val canAddToHome: Boolean = true,
     val voiceSearchAvailable: Boolean = false,
     val appMenu: DrawerAppMenuState? = null,
@@ -73,6 +93,11 @@ data class DrawerUiState(
 
 sealed interface DrawerEvent {
     data class SelectTab(val tab: DrawerTab) : DrawerEvent
+    data object CycleSort : DrawerEvent
+    data object CycleColumns : DrawerEvent
+    data object OpenHiddenSheet : DrawerEvent
+    data object DismissHiddenSheet : DrawerEvent
+    data class UnhideApp(val appId: String) : DrawerEvent
     data class LaunchApp(val key: AppKey, val sourceBounds: Rect? = null) : DrawerEvent
     data class OpenAppMenu(val entry: AppEntry, val anchor: DrawerMenuAnchor) : DrawerEvent
     data object DismissAppMenu : DrawerEvent
@@ -87,32 +112,71 @@ sealed interface DrawerEvent {
 class DrawerViewModel(
     appsRepository: AppsRepository,
     private val homeRepository: HomeRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val appLauncher: AppLauncher,
     private val shortcutsSource: ShortcutsSource,
+    notificationBridge: NotificationBridge,
     private val extras: DrawerSystemExtras,
+    private val usageCounter: UsageCounter,
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(DrawerTab.PERSONAL)
     private val appMenu = MutableStateFlow<DrawerAppMenuState?>(null)
+    private val hiddenSheetOpen = MutableStateFlow(false)
     private val voiceIntent = MutableStateFlow<Intent?>(null)
+    private val installTimes = MutableStateFlow<Map<String, Long>>(emptyMap())
     private var menuLoadJob: Job? = null
 
+    private data class RepoState(
+        val allApps: List<AppEntry>,
+        val layout: HomeLayout,
+        val settings: Settings,
+        val activeNotificationPackages: Set<String>,
+    )
+
+    private data class DataState(
+        val usage: UsageSnapshot,
+        val installTimes: Map<String, Long>,
+        val voiceIntent: Intent?,
+    )
+
+    private data class LocalUiState(
+        val tab: DrawerTab,
+        val appMenu: DrawerAppMenuState?,
+        val hiddenSheetOpen: Boolean,
+    )
+
     private val repoState = combine(
-        appsRepository.visibleApps,
+        appsRepository.allApps,
         homeRepository.layout,
         settingsRepository.settings,
-    ) { apps, layout, settings ->
-        Triple(apps, layout, settings)
+        notificationBridge.activePackages,
+    ) { allApps, layout, settings, activePackages ->
+        RepoState(allApps, layout, settings, activePackages)
+    }
+
+    private val dataState = combine(
+        usageCounter.snapshot,
+        installTimes,
+        voiceIntent,
+    ) { usage, installs, voice ->
+        DataState(usage, installs, voice)
+    }
+
+    private val localUiState = combine(
+        selectedTab,
+        appMenu,
+        hiddenSheetOpen,
+    ) { tab, menu, hiddenOpen ->
+        LocalUiState(tab, menu, hiddenOpen)
     }
 
     val uiState: StateFlow<DrawerUiState> = combine(
         repoState,
-        selectedTab,
-        appMenu,
-        voiceIntent,
-    ) { (visibleApps, layout, settings), tab, menu, voice ->
-        buildUiState(visibleApps, layout, settings, tab, menu, voice)
+        dataState,
+        localUiState,
+    ) { repo, data, local ->
+        buildUiState(repo, data, local)
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -123,15 +187,60 @@ class DrawerViewModel(
         viewModelScope.launch {
             voiceIntent.value = extras.resolveVoiceSearchIntent()
         }
+        viewModelScope.launch {
+            usageCounter.load()
+        }
+        viewModelScope.launch {
+            appsRepository.allApps
+                .map { apps -> apps.map { it.key } }
+                .distinctUntilChanged()
+                .collect { keys ->
+                    installTimes.value = extras.loadInstallTimes(keys)
+                }
+        }
     }
 
     fun onEvent(event: DrawerEvent) {
         when (event) {
             is DrawerEvent.SelectTab -> selectedTab.value = event.tab
 
+            DrawerEvent.CycleSort -> {
+                val entries = DrawerSort.entries
+                val current = uiState.value.sort
+                val next = entries[(current.ordinal + 1) % entries.size]
+                viewModelScope.launch { settingsRepository.setDrawerSort(next) }
+            }
+
+            DrawerEvent.CycleColumns -> {
+                val options = Settings.GRID_COLUMN_OPTIONS
+                val current = uiState.value.gridColumns
+                val currentIndex = options.indexOf(current).coerceAtLeast(0)
+                val next = options[(currentIndex + 1) % options.size]
+                viewModelScope.launch { settingsRepository.setGridColumns(next) }
+            }
+
+            DrawerEvent.OpenHiddenSheet -> {
+                menuLoadJob?.cancel()
+                appMenu.value = null
+                hiddenSheetOpen.value = true
+            }
+
+            DrawerEvent.DismissHiddenSheet -> {
+                hiddenSheetOpen.value = false
+            }
+
+            is DrawerEvent.UnhideApp -> {
+                viewModelScope.launch { settingsRepository.setAppHidden(event.appId, hidden = false) }
+            }
+
             is DrawerEvent.LaunchApp -> {
                 appMenu.value = null
-                viewModelScope.launch { appLauncher.launch(event.key, event.sourceBounds) }
+                viewModelScope.launch {
+                    val launched = appLauncher.launch(event.key, event.sourceBounds)
+                    if (launched) {
+                        usageCounter.recordLaunch(event.key)
+                    }
+                }
             }
 
             is DrawerEvent.OpenAppMenu -> openAppMenu(event)
@@ -156,7 +265,7 @@ class DrawerViewModel(
                 val current = uiState.value
                 if (!current.canAddToHome) return
                 viewModelScope.launch {
-                    homeRepository.addToFirstFreeCell(event.key, current.gridColumns)
+                    homeRepository.addToFirstFreeCell(event.key, current.gridColumns, current.gridRows)
                 }
             }
 
@@ -179,6 +288,7 @@ class DrawerViewModel(
             DrawerEvent.ResetOverlays -> {
                 menuLoadJob?.cancel()
                 appMenu.value = null
+                hiddenSheetOpen.value = false
             }
         }
     }
@@ -199,15 +309,24 @@ class DrawerViewModel(
     }
 
     private fun buildUiState(
-        visibleApps: List<AppEntry>,
-        layout: HomeLayout,
-        settings: Settings,
-        tab: DrawerTab,
-        menu: DrawerAppMenuState?,
-        voice: Intent?,
+        repo: RepoState,
+        data: DataState,
+        local: LocalUiState,
     ): DrawerUiState {
+        val hiddenIds = repo.settings.hiddenApps
+        val visibleApps = if (hiddenIds.isEmpty()) {
+            repo.allApps
+        } else {
+            repo.allApps.filterNot { it.key.id in hiddenIds }
+        }
+        val hiddenApps = if (hiddenIds.isEmpty()) {
+            emptyList()
+        } else {
+            repo.allApps.filter { it.key.id in hiddenIds }
+        }
+
         val hasWorkProfile = visibleApps.any { it.isWork }
-        val activeTab = if (hasWorkProfile) tab else DrawerTab.PERSONAL
+        val activeTab = if (hasWorkProfile) local.tab else DrawerTab.PERSONAL
         val filtered = if (!hasWorkProfile) {
             visibleApps
         } else {
@@ -220,41 +339,98 @@ class DrawerViewModel(
         // Turkish collation keeps Ç, Ğ, İ, Ö, Ş, Ü in their natural Turkish alphabet positions.
         // Türkçe sıralama Ç, Ğ, İ, Ö, Ş, Ü harflerini doğal Türkçe alfabe yerinde tutar.
         val collator = Collator.getInstance(TR_LOCALE).apply { strength = Collator.PRIMARY }
-        val sorted = filtered.sortedWith(
-            Comparator { a, b ->
-                val primary = collator.compare(a.label, b.label)
-                if (primary != 0) primary else a.key.id.compareTo(b.key.id)
-            },
-        )
+        fun alphaCompare(a: AppEntry, b: AppEntry): Int {
+            val primary = collator.compare(a.label, b.label)
+            return if (primary != 0) primary else a.key.id.compareTo(b.key.id)
+        }
 
-        val itemLetters = ArrayList<String>(sorted.size)
-        val letters = ArrayList<DrawerLetter>()
-        val seen = HashSet<String>()
-        sorted.forEachIndexed { index, entry ->
-            val letter = sectionLetter(entry.label)
-            itemLetters.add(letter)
-            if (seen.add(letter)) {
-                letters.add(DrawerLetter(label = letter, firstItemIndex = index))
+        val sort = repo.settings.drawerSort
+        val sorted = when (sort) {
+            DrawerSort.AZ -> filtered.sortedWith { a, b -> alphaCompare(a, b) }
+
+            DrawerSort.FREQUENT -> filtered.sortedWith { a, b ->
+                val byCount = data.usage.count(b.key).compareTo(data.usage.count(a.key))
+                if (byCount != 0) return@sortedWith byCount
+                val byLast = data.usage.lastLaunchedAt(b.key).compareTo(data.usage.lastLaunchedAt(a.key))
+                if (byLast != 0) return@sortedWith byLast
+                alphaCompare(a, b)
+            }
+
+            DrawerSort.RECENT -> filtered.sortedWith { a, b ->
+                val byInstall = (data.installTimes[b.key.id] ?: 0L).compareTo(data.installTimes[a.key.id] ?: 0L)
+                if (byInstall != 0) byInstall else alphaCompare(a, b)
             }
         }
 
-        // Single-page home: "Add to home" is only offered when page 0 has at least one free cell.
-        // Tek sayfa ana ekran: "Ana ekrana ekle" yalnızca sayfa 0'da en az bir boş hücre varsa görünür.
-        val occupiedOnPageZero = layout.page(0)
-            .count { it.cell.x in 0 until settings.gridColumns && it.cell.y in 0 until HomeGrid.ROWS }
-        val canAddToHome = occupiedOnPageZero < settings.gridColumns * HomeGrid.ROWS
+        // Alphabet scrubber only applies to A-Z order; hiding it in Frequent/Recent prevents misleading jumps.
+        // Harf kaydırıcı yalnızca A-Z sırasında geçerlidir; Sık/Yeni'de gizlenir ki yanlış zıplama olmasın.
+        val itemLetters: List<String>
+        val letters: List<DrawerLetter>
+        if (sort == DrawerSort.AZ) {
+            val itemLetterList = ArrayList<String>(sorted.size)
+            val letterList = ArrayList<DrawerLetter>()
+            val seen = HashSet<String>()
+            sorted.forEachIndexed { index, entry ->
+                val letter = sectionLetter(entry.label)
+                itemLetterList.add(letter)
+                if (seen.add(letter)) {
+                    letterList.add(DrawerLetter(label = letter, firstItemIndex = index))
+                }
+            }
+            itemLetters = itemLetterList
+            letters = letterList
+        } else {
+            itemLetters = emptyList()
+            letters = emptyList()
+        }
+
+        val frequentApps = if (repo.settings.drawerFrequent) {
+            data.usage.topFrequent(filtered, limit = FREQUENT_LIMIT)
+        } else {
+            emptyList()
+        }
+
+        // Newly installed (< 3 days) and never launched apps get a 10 dp vurgu dot.
+        // Yeni kurulan (< 3 gün) ve hiç açılmamış uygulamalar 10 dp vurgu nokta alır.
+        val nowMillis = System.currentTimeMillis()
+        val newAppIds = HashSet<String>()
+        for (entry in filtered) {
+            val installTime = data.installTimes[entry.key.id] ?: continue
+            val age = nowMillis - installTime
+            if (age in 0L until NEW_APP_WINDOW_MS && !data.usage.hasBeenLaunched(entry.key)) {
+                newAppIds.add(entry.key.id)
+            }
+        }
+
+        // Single-page home: "Add to home" is offered only when unlocked and page 0 has at least one free cell.
+        // Tek sayfa ana ekran: "Ana ekrana ekle" yalnız düzen kilitli değilse ve sayfa 0'da boş yer varsa görünür.
+        val gridRows = repo.settings.gridRows
+        val occupiedOnPageZero = repo.layout.page(0)
+            .count { it.cell.x in 0 until repo.settings.gridColumns && it.cell.y in 0 until gridRows }
+        val canAddToHome = !repo.settings.layoutLocked &&
+            occupiedOnPageZero < repo.settings.gridColumns * gridRows
 
         return DrawerUiState(
             apps = sorted,
+            frequentApps = frequentApps,
+            newAppIds = newAppIds,
+            hiddenApps = hiddenApps,
+            hiddenSheetOpen = local.hiddenSheetOpen,
+            sort = sort,
             letters = letters,
             itemLetters = itemLetters,
             hasWorkProfile = hasWorkProfile,
             selectedTab = activeTab,
-            gridColumns = settings.gridColumns,
-            themedIcons = settings.themedIcons,
+            gridColumns = repo.settings.gridColumns,
+            gridRows = gridRows,
+            themedIcons = repo.settings.themedIcons,
+            iconShape = repo.settings.iconShape,
+            iconSize = repo.settings.iconSize,
+            showLabels = repo.settings.labels != IconLabels.HIDE,
+            badgedPackages = if (repo.settings.notificationDots) repo.activeNotificationPackages else emptySet(),
             canAddToHome = canAddToHome,
-            voiceSearchAvailable = voice != null,
-            appMenu = menu,
+            voiceSearchAvailable = data.voiceIntent != null,
+            appMenu = local.appMenu,
         )
     }
 
@@ -270,5 +446,7 @@ class DrawerViewModel(
     private companion object {
         val TR_LOCALE: Locale = Locale.forLanguageTag("tr")
         const val NON_LETTER_BUCKET = "#"
+        const val FREQUENT_LIMIT = 4
+        const val NEW_APP_WINDOW_MS = 3L * 24L * 60L * 60L * 1000L
     }
 }

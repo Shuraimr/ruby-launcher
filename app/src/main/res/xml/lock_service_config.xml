@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal accessibility config: lock screen only, no event types, cannot read window content. -->
+<!-- En küçük erişilebilirlik yapılandırması: yalnız ekran kilidi, olay türü yok, pencere içeriği okunamaz. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/lock_service_description"
+    android:notificationTimeout="0" />

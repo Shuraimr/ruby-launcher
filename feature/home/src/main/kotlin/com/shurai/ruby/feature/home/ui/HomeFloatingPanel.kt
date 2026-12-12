@@ -37,21 +37,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
+import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
+import com.shurai.ruby.core.model.HomeGrid
+import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
 import com.shurai.ruby.feature.home.vm.MenuAnchor
@@ -68,6 +69,8 @@ import kotlin.math.roundToInt
 internal fun HomeFloatingPanel(
     dockItems: List<HomeGridSlot.App>,
     themedIcons: Boolean,
+    iconShape: IconShape,
+    badgedPackages: Set<String>,
     voiceSearchAvailable: Boolean,
     onDockClick: (HomeGridSlot.App, Rect?) -> Unit,
     onDockLongClick: (HomeGridSlot.App, MenuAnchor) -> Unit,
@@ -109,6 +112,8 @@ internal fun HomeFloatingPanel(
                         DockIconItem(
                             slot = slot,
                             themedIcons = themedIcons,
+                            iconShape = iconShape,
+                            hasBadge = slot.entry.key.packageName in badgedPackages,
                             onClick = { bounds -> onDockClick(slot, bounds) },
                             onLongClick = { anchor -> onDockLongClick(slot, anchor) },
                         )
@@ -130,10 +135,12 @@ internal fun HomeFloatingPanel(
 private fun DockIconItem(
     slot: HomeGridSlot.App,
     themedIcons: Boolean,
+    iconShape: IconShape,
+    hasBadge: Boolean,
     onClick: (Rect?) -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberRubyHaptics()
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
 
     Box(
@@ -143,7 +150,7 @@ private fun DockIconItem(
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
             }
-            .clip(CircleShape)
+            .clip(iconShape.toComposeShape())
             .semantics { contentDescription = slot.entry.label }
             .combinedClickable(
                 onClick = {
@@ -153,7 +160,7 @@ private fun DockIconItem(
                     onClick(rect)
                 },
                 onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.longPress()
                     anchor?.let(onLongClick)
                 },
             ),
@@ -163,6 +170,8 @@ private fun DockIconItem(
             key = slot.entry.key,
             themed = themedIcons,
             size = AppIconDefaults.IconSize,
+            iconShape = iconShape,
+            badge = hasBadge,
         )
     }
 }

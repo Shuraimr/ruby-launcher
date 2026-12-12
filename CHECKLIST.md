@@ -6,6 +6,13 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## v0.2.0 (2026-12-12, telefonda doğrulanmadı)
+- [ ] Widget'lar (müzik, takvim, saat, pil, hızlı ayarlar, kişiler) telefonda: bildirim erişimi, takvim ve Bluetooth izinleri
+- [ ] Çekmece v2: sık kullanılanlar, kaydırınca ayar çubuğu, harf balonu, gizli uygulamalar
+- [ ] Ayarlar v2: çift dokun kilitle (erişilebilirlik), bildirim noktaları, yedekle/geri yükle, geri hareketi animasyonu
+- [ ] Hantallık: telefonda nerede takıldığını öğren, ölç (Baseline Profile)
+- [ ] "Uygulama seçici facia" sözünün neyi kastettiğini netleştir
+
 ## v0.1.2 (2026-12-12, telefonda doğrulanmadı)
 - [ ] Glif çıkarma ile bütün simgeler temalı (ekran görüntüsündeki simgelerle bilgisayarda denendi), telefonda dene
 - [ ] Ana ekran ilk sayfa + dock doldurma (Xiaomi iki mesaj uygulaması), telefonda dene

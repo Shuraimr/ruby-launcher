@@ -5,8 +5,19 @@
     <string name="drawer_settings">Başlatıcı ayarları</string>
     <string name="drawer_tab_personal">Kişisel</string>
     <string name="drawer_tab_work">İş</string>
+    <string name="drawer_frequent_title">Sık kullandıkların</string>
     <string name="drawer_search_placeholder">Uygulama, kişi, ayar ara</string>
+    <string name="drawer_search_action">Ara</string>
     <string name="drawer_voice_search">Sesli arama</string>
+    <string name="drawer_sort_az">A–Z</string>
+    <string name="drawer_sort_frequent">Sık</string>
+    <string name="drawer_sort_recent">Yeni</string>
+    <string name="drawer_sort_cd">Sıralama: %1$s</string>
+    <string name="drawer_columns_cd">Sütun sayısı: %1$d</string>
+    <string name="drawer_hidden_pill">Gizli %1$d</string>
+    <string name="drawer_hidden_sheet_title">Gizli uygulamalar</string>
+    <string name="drawer_hidden_empty">Gizli uygulama yok</string>
+    <string name="drawer_hidden_unhide">Göster</string>
     <string name="drawer_action_add_home">Ana ekrana ekle</string>
     <string name="drawer_action_disable">Devre dışı</string>
 </resources>

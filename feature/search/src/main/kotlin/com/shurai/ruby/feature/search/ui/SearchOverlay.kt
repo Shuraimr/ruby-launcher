@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.feature.search.R
 import com.shurai.ruby.feature.search.provider.AppSearchProvider
 import com.shurai.ruby.feature.search.provider.SearchResult
@@ -179,6 +180,7 @@ fun SearchOverlay(
                         SearchSectionBlock(
                             section = section,
                             themedIcons = state.themedIcons,
+                            iconShape = state.iconShape,
                             highlightFirstApp = highlightFirstApp,
                             copiedCalculatorId = state.copiedCalculatorId,
                             contactsPermissionDenied = state.contactsPermissionDenied,
@@ -218,6 +220,7 @@ fun SearchOverlay(
 private fun SearchSectionBlock(
     section: SearchSection,
     themedIcons: Boolean,
+    iconShape: IconShape,
     highlightFirstApp: Boolean,
     copiedCalculatorId: String?,
     contactsPermissionDenied: Boolean,
@@ -310,6 +313,7 @@ private fun SearchSectionBlock(
                             onClick = { onEvent(SearchEvent.LaunchApp(item.entry.key)) },
                             showLabel = true,
                             onWallpaper = false,
+                            iconShape = iconShape,
                             modifier = highlightModifier,
                         )
                     }

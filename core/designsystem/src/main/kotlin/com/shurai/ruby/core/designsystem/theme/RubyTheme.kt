@@ -13,13 +13,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.FontChoice
+import com.shurai.ruby.core.model.HapticsLevel
 import com.shurai.ruby.core.model.ThemeMode
 
 private val LocalRubyColors = staticCompositionLocalOf { TelaDark }
 private val LocalRubyMotion = staticCompositionLocalOf { RubyMotion(animationsEnabled = true) }
 private val LocalRubyIsDark = staticCompositionLocalOf { true }
+private val LocalRubyHapticsLevel = staticCompositionLocalOf { HapticsLevel.LIGHT }
+private val LocalRubySystemAnimationsEnabled = staticCompositionLocalOf { true }
 
 object RubyTheme {
     val colors: RubyColors
@@ -36,6 +40,17 @@ object RubyTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalRubyIsDark.current
+
+    val hapticsLevel: HapticsLevel
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRubyHapticsLevel.current
+
+    /** False when the system animator duration scale is 0. / Sistem animasyon ölçeği 0 ise false. */
+    val systemAnimationsEnabled: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRubySystemAnimationsEnabled.current
 }
 
 @Composable
@@ -43,6 +58,8 @@ fun RubyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     scheme: ColorSchemeId = ColorSchemeId.TELA,
     font: FontChoice = FontChoice.INTER,
+    animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
+    hapticsLevel: HapticsLevel = HapticsLevel.LIGHT,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -59,7 +76,16 @@ fun RubyTheme(
             if (dark) pair.first else pair.second
         }
     }
-    val motion = remember(context) { RubyMotion(animationsEnabled = animatorScale(context) != 0f) }
+    val systemAnimationsEnabled = remember(context) { animatorScale(context) != 0f }
+    // System animator scale 0 always forces animations off, regardless of in-app preference.
+    // Sistem animasyon ölçeği 0 ise uygulama içi ayardan bağımsız animasyonlar her zaman kapalıdır.
+    val motion = remember(systemAnimationsEnabled, animationSpeed) {
+        val enabled = systemAnimationsEnabled && animationSpeed != AnimationSpeed.OFF
+        RubyMotion(
+            animationsEnabled = enabled,
+            speedMultiplier = if (enabled) animationSpeed.multiplier else 0f,
+        )
+    }
     val materialScheme = remember(colors, dark) { colors.toMaterialScheme(dark) }
     val typography = remember(font) { rubyTypography(font.fontFamily()) }
 
@@ -67,6 +93,8 @@ fun RubyTheme(
         LocalRubyColors provides colors,
         LocalRubyMotion provides motion,
         LocalRubyIsDark provides dark,
+        LocalRubyHapticsLevel provides hapticsLevel,
+        LocalRubySystemAnimationsEnabled provides systemAnimationsEnabled,
     ) {
         MaterialTheme(colorScheme = materialScheme, typography = typography, content = content)
     }

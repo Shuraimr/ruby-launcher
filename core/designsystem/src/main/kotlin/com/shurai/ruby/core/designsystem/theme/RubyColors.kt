@@ -26,7 +26,16 @@ data class RubyColors(
     val tonUstu: Color,
     val vurgu: Color,
     val vurguUstu: Color,
-)
+    // Semantic status, warning & critical tones (settings statuses, battery ring).
+    // Anlamsal durum, uyarı ve kritik tonlar (ayar durumları, pil halkası).
+    val uyari: Color = Color(0xFFF2C14E),
+    val kritik: Color = Color(0xFFEF6B6B),
+    val durumTamam: Color = Color(0xFF7FD8A8),
+    val durumBekliyor: Color = Color(0xFFF2C14E),
+) {
+    /** Thin border for widget cards and floating panels. / Widget kartları ve yüzen paneller için ince kenar. */
+    val kenarInce: Color get() = kenar.copy(alpha = 0.6f)
+}
 
 internal val TelaDark = RubyColors(
     zemin = Color(0xFF101414),
@@ -54,6 +63,10 @@ internal val TelaLight = RubyColors(
     tonUstu = Color(0xFF00332D),
     vurgu = Color(0xFF006B5F),
     vurguUstu = Color(0xFFFFFFFF),
+    uyari = Color(0xFFC28200),
+    kritik = Color(0xFFC93030),
+    durumTamam = Color(0xFF1B7A4A),
+    durumBekliyor = Color(0xFFB87800),
 )
 
 // Static schemes share Tela's neutral surfaces so switching accent keeps contrast identical.
@@ -147,6 +160,10 @@ internal fun dynamicRubyColors(context: Context, dark: Boolean): RubyColors {
         tonUstu = cs.onPrimaryContainer,
         vurgu = cs.primary,
         vurguUstu = cs.onPrimary,
+        uyari = if (dark) TelaDark.uyari else TelaLight.uyari,
+        kritik = if (dark) TelaDark.kritik else TelaLight.kritik,
+        durumTamam = if (dark) TelaDark.durumTamam else TelaLight.durumTamam,
+        durumBekliyor = if (dark) TelaDark.durumBekliyor else TelaLight.durumBekliyor,
     )
 }
 

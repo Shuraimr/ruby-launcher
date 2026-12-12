@@ -10,16 +10,25 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
-import com.shurai.ruby.core.model.WallpaperKind
-import com.shurai.ruby.core.model.FontChoice
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.DrawerSort
+import com.shurai.ruby.core.model.FontChoice
+import com.shurai.ruby.core.model.HapticsLevel
+import com.shurai.ruby.core.model.IconLabels
+import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.SwipeDownAction
+import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WebSearchEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -55,15 +64,90 @@ class SettingsRepository(private val context: Context) {
         it[WALLPAPER_PHOTO_VERSION] = version
     }
 
+    suspend fun setIconShape(shape: IconShape) = update { it[ICON_SHAPE] = shape.name }
+
+    suspend fun setIconSize(size: IconSize) = update { it[ICON_SIZE] = size.name }
+
+    suspend fun setIconLabels(labels: IconLabels) = update { it[ICON_LABELS] = labels.name }
+
     suspend fun setGridColumns(columns: Int) = update {
         it[GRID_COLUMNS] = columns.coerceIn(Settings.GRID_COLUMN_OPTIONS.min(), Settings.GRID_COLUMN_OPTIONS.max())
     }
 
+    suspend fun setGridRows(rows: Int) = update {
+        it[GRID_ROWS] = rows.coerceIn(Settings.GRID_ROW_OPTIONS.min(), Settings.GRID_ROW_OPTIONS.max())
+    }
+
     suspend fun setGlanceEnabled(enabled: Boolean) = update { it[GLANCE_ENABLED] = enabled }
+
+    suspend fun setLayoutLocked(locked: Boolean) = update { it[LAYOUT_LOCKED] = locked }
+
+    suspend fun setDrawerSort(sort: DrawerSort) = update { it[DRAWER_SORT] = sort.name }
+
+    suspend fun setDrawerFrequent(enabled: Boolean) = update { it[DRAWER_FREQUENT] = enabled }
 
     suspend fun setAppHidden(appId: String, hidden: Boolean) = update {
         val current = it[HIDDEN_APPS].orEmpty()
         it[HIDDEN_APPS] = if (hidden) current + appId else current - appId
+    }
+
+    suspend fun setSwipeUp(action: SwipeUpAction) = update { it[SWIPE_UP] = action.name }
+
+    suspend fun setSwipeDown(action: SwipeDownAction) = update { it[SWIPE_DOWN] = action.name }
+
+    suspend fun setDoubleTap(action: DoubleTapAction) = update { it[DOUBLE_TAP] = action.name }
+
+    suspend fun setNotificationDots(enabled: Boolean) = update { it[NOTIFICATION_DOTS] = enabled }
+
+    suspend fun setAnimationSpeed(speed: AnimationSpeed) = update { it[ANIMATION_SPEED] = speed.name }
+
+    suspend fun setHaptics(level: HapticsLevel) = update { it[HAPTICS] = level.name }
+
+    /**
+     * Atomically replaces user-facing preferences from a restored backup while keeping local
+     * device flags (photo wallpaper file version, first-run seeding) consistent.
+     *
+     * Geri yüklenen yedekten kullanıcı tercihlerini atomik olarak yazar; cihaza özgü bayrakları
+     * (fotoğraf sürümü, ilk kurulum) tutarlı tutar.
+     */
+    suspend fun restoreSettings(restored: Settings) = update { prefs ->
+        prefs[THEME_MODE] = restored.themeMode.name
+        prefs[COLOR_SCHEME] = restored.colorScheme.name
+        prefs[THEMED_ICONS] = restored.themedIcons
+        prefs[FONT] = restored.font.name
+        // A backed-up PHOTO wallpaper file does not exist on another device; fall back to RUBY crystal.
+        // Fotoğraf duvar kâğıdı başka cihazda bulunmayabilir; PHOTO yedeği RUBY kristal olarak geri yüklenir.
+        prefs[WALLPAPER_KIND] = if (restored.wallpaperKind == WallpaperKind.PHOTO) {
+            WallpaperKind.RUBY.name
+        } else {
+            restored.wallpaperKind.name
+        }
+        prefs[ICON_SHAPE] = restored.iconShape.name
+        prefs[ICON_SIZE] = restored.iconSize.name
+        prefs[ICON_LABELS] = restored.labels.name
+        prefs[GRID_COLUMNS] = restored.gridColumns.coerceIn(
+            Settings.GRID_COLUMN_OPTIONS.min(),
+            Settings.GRID_COLUMN_OPTIONS.max(),
+        )
+        prefs[GRID_ROWS] = restored.gridRows.coerceIn(
+            Settings.GRID_ROW_OPTIONS.min(),
+            Settings.GRID_ROW_OPTIONS.max(),
+        )
+        prefs[GLANCE_ENABLED] = restored.glanceEnabled
+        prefs[LAYOUT_LOCKED] = restored.layoutLocked
+        prefs[DRAWER_SORT] = restored.drawerSort.name
+        prefs[DRAWER_FREQUENT] = restored.drawerFrequent
+        prefs[HIDDEN_APPS] = restored.hiddenApps
+        prefs[SWIPE_UP] = restored.swipeUp.name
+        prefs[SWIPE_DOWN] = restored.swipeDown.name
+        prefs[DOUBLE_TAP] = restored.doubleTap.name
+        prefs[DISABLED_SEARCH_PROVIDERS] = restored.disabledSearchProviders - SearchProviderIds.APPS
+        prefs[WEB_SEARCH_ENGINE] = restored.webSearchEngine.name
+        prefs[NOTIFICATION_DOTS] = restored.notificationDots
+        prefs[ANIMATION_SPEED] = restored.animationSpeed.name
+        prefs[HAPTICS] = restored.haptics.name
+        prefs[HOME_SEEDED] = true
+        prefs[HOME_FILLED_V2] = true
     }
 
     /**
@@ -113,12 +197,31 @@ class SettingsRepository(private val context: Context) {
                 ?: this[RUBY_WALLPAPER]?.let { if (it) WallpaperKind.RUBY else WallpaperKind.SYSTEM }
                 ?: defaults.wallpaperKind,
             wallpaperPhotoVersion = this[WALLPAPER_PHOTO_VERSION] ?: defaults.wallpaperPhotoVersion,
-            gridColumns = this[GRID_COLUMNS] ?: defaults.gridColumns,
+            iconShape = enumOrNull<IconShape>(this[ICON_SHAPE]) ?: defaults.iconShape,
+            iconSize = enumOrNull<IconSize>(this[ICON_SIZE]) ?: defaults.iconSize,
+            labels = enumOrNull<IconLabels>(this[ICON_LABELS]) ?: defaults.labels,
+            gridColumns = (this[GRID_COLUMNS] ?: defaults.gridColumns).coerceIn(
+                Settings.GRID_COLUMN_OPTIONS.min(),
+                Settings.GRID_COLUMN_OPTIONS.max(),
+            ),
+            gridRows = (this[GRID_ROWS] ?: defaults.gridRows).coerceIn(
+                Settings.GRID_ROW_OPTIONS.min(),
+                Settings.GRID_ROW_OPTIONS.max(),
+            ),
             glanceEnabled = this[GLANCE_ENABLED] ?: defaults.glanceEnabled,
+            layoutLocked = this[LAYOUT_LOCKED] ?: defaults.layoutLocked,
+            drawerSort = enumOrNull<DrawerSort>(this[DRAWER_SORT]) ?: defaults.drawerSort,
+            drawerFrequent = this[DRAWER_FREQUENT] ?: defaults.drawerFrequent,
             hiddenApps = this[HIDDEN_APPS] ?: defaults.hiddenApps,
+            swipeUp = enumOrNull<SwipeUpAction>(this[SWIPE_UP]) ?: defaults.swipeUp,
+            swipeDown = enumOrNull<SwipeDownAction>(this[SWIPE_DOWN]) ?: defaults.swipeDown,
+            doubleTap = enumOrNull<DoubleTapAction>(this[DOUBLE_TAP]) ?: defaults.doubleTap,
             disabledSearchProviders = (this[DISABLED_SEARCH_PROVIDERS] ?: defaults.disabledSearchProviders) -
                 SearchProviderIds.APPS,
             webSearchEngine = enumOrNull<WebSearchEngine>(this[WEB_SEARCH_ENGINE]) ?: defaults.webSearchEngine,
+            notificationDots = this[NOTIFICATION_DOTS] ?: defaults.notificationDots,
+            animationSpeed = enumOrNull<AnimationSpeed>(this[ANIMATION_SPEED]) ?: defaults.animationSpeed,
+            haptics = enumOrNull<HapticsLevel>(this[HAPTICS]) ?: defaults.haptics,
             defaultHomePromptDismissed = this[DEFAULT_HOME_PROMPT_DISMISSED] ?: defaults.defaultHomePromptDismissed,
         )
     }
@@ -134,11 +237,24 @@ class SettingsRepository(private val context: Context) {
         val RUBY_WALLPAPER = booleanPreferencesKey("ruby_wallpaper")
         val WALLPAPER_KIND = stringPreferencesKey("wallpaper_kind")
         val WALLPAPER_PHOTO_VERSION = longPreferencesKey("wallpaper_photo_version")
+        val ICON_SHAPE = stringPreferencesKey("icon_shape")
+        val ICON_SIZE = stringPreferencesKey("icon_size")
+        val ICON_LABELS = stringPreferencesKey("icon_labels")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
+        val GRID_ROWS = intPreferencesKey("grid_rows")
         val GLANCE_ENABLED = booleanPreferencesKey("glance_enabled")
+        val LAYOUT_LOCKED = booleanPreferencesKey("layout_locked")
+        val DRAWER_SORT = stringPreferencesKey("drawer_sort")
+        val DRAWER_FREQUENT = booleanPreferencesKey("drawer_frequent")
         val HIDDEN_APPS = stringSetPreferencesKey("hidden_apps")
+        val SWIPE_UP = stringPreferencesKey("swipe_up")
+        val SWIPE_DOWN = stringPreferencesKey("swipe_down")
+        val DOUBLE_TAP = stringPreferencesKey("double_tap")
         val DISABLED_SEARCH_PROVIDERS = stringSetPreferencesKey("disabled_search_providers")
         val WEB_SEARCH_ENGINE = stringPreferencesKey("web_search_engine")
+        val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
+        val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
+        val HAPTICS = stringPreferencesKey("haptics")
         val DEFAULT_HOME_PROMPT_DISMISSED = booleanPreferencesKey("default_home_prompt_dismissed")
         val HOME_SEEDED = booleanPreferencesKey("home_seeded")
         val HOME_FILLED_V2 = booleanPreferencesKey("home_filled_v2")

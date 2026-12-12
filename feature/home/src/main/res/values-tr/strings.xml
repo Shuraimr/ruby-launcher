@@ -7,8 +7,72 @@
     <string name="home_action_remove">Ekrandan al</string>
     <string name="home_action_disable">Devre dışı</string>
     <string name="home_menu_wallpaper">Duvar kâğıdı ve renk</string>
+    <string name="home_menu_add_widget">Widget ekle</string>
     <string name="home_menu_settings">Başlatıcı ayarları</string>
     <string name="home_default_prompt_title">RUBY\u2019yi varsayılan ana ekran yap</string>
     <string name="home_default_prompt_action">Varsayılan yap</string>
     <string name="home_folder_untitled">Klasör</string>
+
+    <!-- Widget menüleri ve seçici -->
+    <string name="widget_picker_title">Widget ekle</string>
+    <string name="widget_picker_section_ruby">RUBY</string>
+    <string name="widget_no_space">Ana ekranda bu widget için boş yer yok</string>
+    <string name="widget_action_remove">Kaldır</string>
+    <string name="widget_action_size_compact">Boyut: 4×1</string>
+    <string name="widget_action_size_large">Boyut: 4×2</string>
+    <string name="widget_action_allow">İzin ver</string>
+
+    <string name="widget_name_music">Müzik</string>
+    <string name="widget_name_music_compact">Müzik (küçük)</string>
+    <string name="widget_name_agenda">Takvim</string>
+    <string name="widget_name_clock">Saat</string>
+    <string name="widget_name_battery">Pil</string>
+    <string name="widget_name_quick">Hızlı</string>
+    <string name="widget_name_contacts">Kişiler</string>
+
+    <!-- Müzik widget'ı -->
+    <string name="widget_music_permission_title">Bildirim erişimi gerekli</string>
+    <string name="widget_music_permission_body">Çalan müziği görmek ve denetlemek için bildirim erişimine izin ver.</string>
+    <string name="widget_music_nothing_playing">Çalan bir şey yok</string>
+    <string name="widget_music_open_app">%1$s aç</string>
+    <string name="widget_music_output_speaker">Telefon</string>
+    <string name="widget_music_previous">Önceki parça</string>
+    <string name="widget_music_play">Oynat</string>
+    <string name="widget_music_pause">Duraklat</string>
+    <string name="widget_music_next">Sonraki parça</string>
+    <string name="widget_music_shuffle">Karıştır</string>
+    <string name="widget_music_like">Beğen</string>
+
+    <!-- Takvim widget'ı -->
+    <string name="widget_agenda_permission_title">Takvim izni gerekli</string>
+    <string name="widget_agenda_permission_body">Sıradaki etkinlikleri görmek için takvim erişimine izin ver.</string>
+    <string name="widget_agenda_empty">Yaklaşan etkinlik yok</string>
+    <string name="widget_agenda_all_day">Tüm gün</string>
+    <string name="widget_agenda_in_minutes">%1$d dk sonra</string>
+    <string name="widget_agenda_join">Katıl</string>
+
+    <!-- Saat widget'ı -->
+    <string name="widget_clock_content_desc">Analog saat</string>
+
+    <!-- Pil widget'ı -->
+    <string name="widget_battery_phone">Telefon</string>
+    <string name="widget_battery_charging">Şarj oluyor</string>
+    <string name="widget_battery_full">Tam dolu</string>
+    <string name="widget_battery_full_in_min">%1$d dk\u2019da dolar</string>
+    <string name="widget_battery_short_min">%1$d dk</string>
+
+    <!-- Hızlı widget'ı -->
+    <string name="widget_quick_torch">Fener</string>
+    <string name="widget_quick_wifi">Wi-Fi</string>
+    <string name="widget_quick_bluetooth">Bluetooth</string>
+    <string name="widget_quick_dnd">Sessiz</string>
+    <string name="widget_quick_on">Açık</string>
+    <string name="widget_quick_off">Kapalı</string>
+    <string name="widget_quick_permission">İzin ver</string>
+
+    <!-- Kişiler widget'ı -->
+    <string name="widget_contacts_permission_body">Yıldızlı kişileri görmek için izin ver</string>
+    <string name="widget_contacts_empty">Yıldızlı kişi yok</string>
+    <string name="widget_contacts_call">Ara</string>
+    <string name="widget_contacts_message">Mesaj</string>
 </resources>

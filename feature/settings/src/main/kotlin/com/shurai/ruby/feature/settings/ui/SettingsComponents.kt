@@ -1,32 +1,48 @@
-// Shared visual primitives for Settings and Wallpaper & style screens (Figma 180:894 & 181:945).
-// Ayarlar ve Duvar kâğıdı ve stil ekranları için ortak görsel bileşenler (Figma 180:894 ve 181:945).
+// Shared Settings v2 primitives matching rubychat's visual language (Ben / Gorunum / BildirimAyarlari)
+// and Figma board "Ayarlar v2" (188:1750).
+// rubychat görsel diline (Ben / Gorunum / BildirimAyarlari) ve Figma "Ayarlar v2" panosuna (188:1750)
+// uyan ortak Ayarlar v2 bileşenleri.
 package com.shurai.ruby.feature.settings.ui
 
-import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
-import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
-import com.shurai.ruby.core.model.WallpaperKind
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,51 +59,97 @@ import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
+import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
+import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
+import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.DrawerSort
+import com.shurai.ruby.core.model.FontChoice
+import com.shurai.ruby.core.model.HapticsLevel
+import com.shurai.ruby.core.model.IconLabels
+import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.SearchProviderIds
+import com.shurai.ruby.core.model.SwipeDownAction
+import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WebSearchEngine
+import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.feature.settings.R
 
-/** 56 dp top bar with a 48 dp back button and 22 sp SemiBold title. / 48 dp geri düğmeli ve 22 sp SemiBold başlıklı 56 dp üst çubuk. */
+/** Semantic subtitle tint for [SettingsRow]. / [SettingsRow] alt satırı için anlamsal renk durumu. */
+enum class RowStatus {
+    NEUTRAL,
+    OK,
+    PENDING,
+    ACCENT,
+}
+
+@Immutable
+data class RadioOption<T>(
+    val value: T,
+    val title: String,
+    val subtitle: String? = null,
+)
+
+/**
+ * 56 dp top bar with a 48 dp back button, 22 sp SemiBold title and optional scrolled divider.
+ * 48 dp geri düğmeli, 22 sp SemiBold başlıklı ve isteğe bağlı kaydırma ayırıcılı 56 dp üst çubuk.
+ */
 @Composable
 internal fun SettingsTopBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    showDivider: Boolean = false,
 ) {
     val colors = RubyTheme.colors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    val haptics = rememberRubyHaptics()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = RubyIcons.ArrowBack,
-                contentDescription = stringResource(DesignR.string.back),
-                tint = colors.yazi,
-                modifier = Modifier.size(24.dp),
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        haptics.tick()
+                        onBack()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = RubyIcons.ArrowBack,
+                    contentDescription = stringResource(DesignR.string.back),
+                    tint = colors.yazi,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = title,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
             )
         }
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = title,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.yazi,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (showDivider) {
+            HorizontalDivider(thickness = 1.dp, color = colors.kenarInce)
+        }
     }
 }
 
@@ -102,11 +164,32 @@ internal fun SettingsGroupTitle(
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = RubyTheme.colors.vurgu,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
     )
 }
 
-/** 24 dp rounded yuzey2 card for grouped settings rows. / Gruplu ayar satırları için 24 dp köşeli yuzey2 kart. */
+/**
+ * Grouped settings section: 13 sp SemiBold `vurgu` title over a 24 dp-rounded `yuzey2` card
+ * with 4 dp inner vertical padding (rubychat `.ay-bolum` + `.ay-kart`).
+ *
+ * Gruplu ayar bölümü: 13 sp SemiBold `vurgu` başlığı ve altında 4 dp iç dikey boşluklu,
+ * 24 dp köşeli `yuzey2` kart (rubychat `.ay-bolum` + `.ay-kart`).
+ */
+@Composable
+internal fun SettingsSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SettingsGroupTitle(text = title)
+        SettingsGroupCard(content = content)
+    }
+}
+
+/** 24 dp rounded yuzey2 card with 4 dp inner vertical padding. / 4 dp iç dikey dolgulu 24 dp köşeli yuzey2 kart. */
 @Composable
 internal fun SettingsGroupCard(
     modifier: Modifier = Modifier,
@@ -116,27 +199,33 @@ internal fun SettingsGroupCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(RubyTheme.colors.yuzey2),
+            .background(RubyTheme.colors.yuzey2)
+            .padding(vertical = 4.dp),
         content = content,
     )
 }
 
-/** 1 dp thin border divider (kenar at 60% alpha) between rows inside a card. / Kart içindeki satırlar arası 1 dp ince ayırıcı. */
+/** 1 dp thin border divider inset past the 40 dp icon circle. / 40 dp simge dairesi hizasından başlayan ince ayırıcı. */
 @Composable
-internal fun SettingsRowDivider(modifier: Modifier = Modifier) {
+internal fun SettingsRowDivider(
+    modifier: Modifier = Modifier,
+    insetStart: Boolean = true,
+) {
     HorizontalDivider(
-        modifier = modifier,
+        modifier = modifier.padding(start = if (insetStart) 72.dp else 16.dp, end = 16.dp),
         thickness = 1.dp,
-        color = RubyTheme.colors.kenar.copy(alpha = 0.6f),
+        color = RubyTheme.colors.kenarInce,
     )
 }
 
 /**
- * Standard settings row: 24 dp leading icon column (kept even when icon is null so rows align),
- * 16 dp gap, 16 sp title + 13 sp subtitle, optional trailing slot, >=64 dp min height.
+ * Standard Settings v2 row: 40 dp `yuzey3` circle with 20 dp neutral `yazi` icon, 15 sp SemiBold title,
+ * 13 sp status-tinted subtitle, optional trailing slot (chevron / switch / value), min height 64 dp,
+ * ripple indication and tactile click feedback.
  *
- * Standart ayar satırı: sol 24 dp simge sütunu (simge yoksa da hizalama için korunur),
- * 16 dp boşluk, 16 sp başlık + 13 sp alt satır, isteğe bağlı sağ öğe, en az 64 dp yükseklik.
+ * Standart Ayarlar v2 satırı: içinde 20 dp nötr `yazi` simgesi bulunan 40 dp `yuzey3` daire,
+ * 15 sp SemiBold başlık, durum renkli 13 sp alt satır, sağda chevron/anahtar/değer, en az 64 dp
+ * yükseklik, dalga (ripple) ve dokunma titreşimi.
  */
 @Composable
 internal fun SettingsRow(
@@ -144,40 +233,63 @@ internal fun SettingsRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    status: RowStatus = RowStatus.NEUTRAL,
     titleColor: Color = RubyTheme.colors.yazi,
-    subtitleColor: Color = RubyTheme.colors.yazi2,
     iconTint: Color = RubyTheme.colors.yazi,
     role: Role = Role.Button,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    val subtitleColor = when (status) {
+        RowStatus.NEUTRAL -> colors.yazi2
+        RowStatus.OK -> colors.durumTamam
+        RowStatus.PENDING -> colors.durumBekliyor
+        RowStatus.ACCENT -> colors.vurgu
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .then(
-                if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier,
+                if (onClick != null) {
+                    Modifier.clickable(role = role) {
+                        haptics.tick()
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(24.dp),
-            )
-        } else {
-            Spacer(Modifier.size(24.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(colors.yuzey3),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
         }
-        Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = titleColor,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
@@ -198,6 +310,280 @@ internal fun SettingsRow(
     }
 }
 
+/** Standard muted right chevron for navigation rows. / Alt sayfaya giden satırlar için sağ ok. */
+@Composable
+internal fun SettingsChevron() {
+    Icon(
+        imageVector = RubyIcons.ChevronRight,
+        contentDescription = null,
+        tint = RubyTheme.colors.yazi2,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+/**
+ * Single-choice card rendered in `yuzey2` with 24 dp corners (Figma C Gestures & picker sheets).
+ * 24 dp köşeli `yuzey2` kartında tek seçimli radyo listesi (Figma C Hareketler ve seçici sayfaları).
+ */
+@Composable
+internal fun <T> RadioGroupCard(
+    options: List<RadioOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    SettingsGroupCard(modifier = modifier.selectableGroup()) {
+        options.forEachIndexed { index, option ->
+            val isSelected = option.value == selected
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = {
+                            haptics.tick()
+                            onSelect(option.value)
+                        },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = option.title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.yazi,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (option.subtitle != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = option.subtitle,
+                            fontSize = 13.sp,
+                            color = colors.yazi2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                RadioButton(
+                    selected = isSelected,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = colors.vurgu,
+                        unselectedColor = colors.yazi2,
+                    ),
+                )
+            }
+            if (index < options.lastIndex) {
+                SettingsRowDivider(insetStart = false)
+            }
+        }
+    }
+}
+
+/**
+ * Yellow warning strip shown when a selected feature requires a system permission (e.g. Accessibility).
+ * Seçilen bir özellik sistem izni gerektirdiğinde (ör. Erişilebilirlik) gösterilen sarı izin şeridi.
+ */
+@Composable
+internal fun SettingsPermissionBanner(
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.durumBekliyor.copy(alpha = 0.14f))
+            .border(BorderStroke(1.dp, colors.durumBekliyor.copy(alpha = 0.45f)), shape)
+            .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = RubyIcons.Warning,
+            contentDescription = null,
+            tint = colors.durumBekliyor,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = message,
+            fontSize = 13.sp,
+            color = colors.yazi,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                .clip(CircleShape)
+                .background(colors.durumBekliyor)
+                .clickable(role = Role.Button) {
+                    haptics.tick()
+                    onAction()
+                }
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = actionLabel,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (RubyTheme.isDark) colors.zemin else colors.vurguUstu,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Reusable 3-way (or N-way) 44 dp pill segmented bar (selected uses `ton` / `tonUstu`).
+ * Yeniden kullanılabilir 44 dp bölmeli hap seçici (seçili öğe `ton` / `tonUstu` kullanır).
+ */
+@Composable
+internal fun <T> SegmentedOptionBar(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(colors.yuzey2)
+            .border(BorderStroke(1.dp, colors.kenarInce), CircleShape)
+            .padding(3.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(if (isSelected) colors.ton else Color.Transparent)
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = {
+                            haptics.tick()
+                            onSelect(value)
+                        },
+                    )
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) colors.tonUstu else colors.yazi2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Lightweight in-tree bottom sheet wrapping a [RadioGroupCard] for 3-option settings choices
+ * (drawer sort, animation speed, touch haptics) without spawning a separate Dialog window.
+ *
+ * 3 seçenekli ayarlar için (sıralama, animasyon hızı, dokunma titreşimi) ayrı Dialog penceresi
+ * açmadan [RadioGroupCard] sunan hafif ağaç içi alt sayfa.
+ */
+@Composable
+internal fun <T> SettingsPickerSheet(
+    title: String,
+    options: List<RadioOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.zemin.copy(alpha = 0.6f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = colors.yuzey1,
+            border = BorderStroke(1.dp, colors.kenarInce),
+            shadowElevation = 8.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(colors.kenar),
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = title,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.yazi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                RadioGroupCard(
+                    options = options,
+                    selected = selected,
+                    onSelect = { value ->
+                        onSelect(value)
+                        onDismiss()
+                    },
+                )
+            }
+        }
+    }
+}
+
 /** M3 Switch styled exclusively with RUBY colour tokens. / Yalnız RUBY renk token'larıyla boyanmış M3 Switch. */
 @Composable
 internal fun RubySwitch(
@@ -207,9 +593,15 @@ internal fun RubySwitch(
     enabled: Boolean = true,
 ) {
     val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = onCheckedChange?.let { cb ->
+            { next ->
+                haptics.tick()
+                cb(next)
+            }
+        },
         enabled = enabled,
         modifier = modifier,
         colors = SwitchDefaults.colors(
@@ -231,10 +623,7 @@ internal fun RubySwitch(
 
 /**
  * Flat colour blocks previewing the current system wallpaper from WallpaperManager.getWallpaperColors.
- * No storage permission is needed because we only draw the system-reported primary/secondary/tertiary swatches.
- *
  * WallpaperManager.getWallpaperColors'tan gelen renklerle sistem duvar kâğıdını düz bloklar halinde gösterir.
- * Depolama izni gerekmez; yalnızca sistemin bildirdiği birincil/ikincil/üçüncül renkler çizilir.
  */
 @Composable
 internal fun SystemWallpaperSwatch(
@@ -259,6 +648,21 @@ internal fun SystemWallpaperSwatch(
     }
 }
 
+/** Draws the chosen RUBY wallpaper kind at any size. / Seçilen RUBY duvar kâğıdı türünü her boyutta çizer. */
+@Composable
+internal fun WallpaperKindPreview(
+    kind: WallpaperKind,
+    photoVersion: Long,
+    systemWallpaperColors: SystemWallpaperColors,
+    modifier: Modifier = Modifier,
+) {
+    when (kind) {
+        WallpaperKind.RUBY -> RubyWallpaper(dark = RubyTheme.isDark, modifier = modifier)
+        WallpaperKind.SYSTEM -> SystemWallpaperSwatch(wallpaperColors = systemWallpaperColors, modifier = modifier)
+        WallpaperKind.PHOTO -> PhotoWallpaper(version = photoVersion, modifier = modifier)
+    }
+}
+
 internal fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
     ThemeMode.SYSTEM -> R.string.settings_theme_system
     ThemeMode.DARK -> R.string.settings_theme_dark
@@ -272,6 +676,82 @@ internal fun colorSchemeLabelRes(scheme: ColorSchemeId): Int = when (scheme) {
     ColorSchemeId.LAVANTA -> R.string.settings_scheme_lavanta
     ColorSchemeId.KEHRIBAR -> R.string.settings_scheme_kehribar
     ColorSchemeId.DINAMIK -> R.string.settings_scheme_dinamik
+}
+
+internal fun fontLabelRes(font: FontChoice): Int = when (font) {
+    FontChoice.INTER -> R.string.settings_font_inter
+    FontChoice.SYSTEM -> R.string.settings_font_system
+    FontChoice.ATKINSON -> R.string.settings_font_atkinson
+    FontChoice.MAPLE_MONO -> R.string.settings_font_maple
+}
+
+internal fun iconShapeLabelRes(shape: IconShape): Int = when (shape) {
+    IconShape.CIRCLE -> R.string.settings_icon_shape_circle
+    IconShape.ROUNDED_SQUARE -> R.string.settings_icon_shape_rounded_square
+    IconShape.TEARDROP -> R.string.settings_icon_shape_teardrop
+}
+
+internal fun iconShapeHeroRes(shape: IconShape): Int = when (shape) {
+    IconShape.CIRCLE -> R.string.settings_icon_shape_hero_circle
+    IconShape.ROUNDED_SQUARE -> R.string.settings_icon_shape_hero_rounded_square
+    IconShape.TEARDROP -> R.string.settings_icon_shape_hero_teardrop
+}
+
+internal fun iconSizeLabelRes(size: IconSize): Int = when (size) {
+    IconSize.SMALL -> R.string.settings_icon_size_small
+    IconSize.MEDIUM -> R.string.settings_icon_size_medium
+    IconSize.LARGE -> R.string.settings_icon_size_large
+}
+
+internal fun iconLabelsLabelRes(labels: IconLabels): Int = when (labels) {
+    IconLabels.SHOW -> R.string.settings_icon_labels_show
+    IconLabels.HIDE -> R.string.settings_icon_labels_hide
+    IconLabels.DRAWER_ONLY -> R.string.settings_icon_labels_drawer_only
+}
+
+internal fun drawerSortLabelRes(sort: DrawerSort): Int = when (sort) {
+    DrawerSort.AZ -> R.string.settings_drawer_sort_az
+    DrawerSort.FREQUENT -> R.string.settings_drawer_sort_frequent
+    DrawerSort.RECENT -> R.string.settings_drawer_sort_recent
+}
+
+internal fun swipeUpLabelRes(action: SwipeUpAction): Int = when (action) {
+    SwipeUpAction.DRAWER -> R.string.settings_gesture_drawer
+    SwipeUpAction.SEARCH -> R.string.settings_gesture_search
+}
+
+internal fun swipeDownLabelRes(action: SwipeDownAction): Int = when (action) {
+    SwipeDownAction.NOTIFICATIONS -> R.string.settings_gesture_notifications
+    SwipeDownAction.QUICK_SETTINGS -> R.string.settings_gesture_quick_settings
+    SwipeDownAction.SEARCH -> R.string.settings_gesture_search
+    SwipeDownAction.NONE -> R.string.settings_gesture_none
+}
+
+internal fun doubleTapLabelRes(action: DoubleTapAction): Int = when (action) {
+    DoubleTapAction.LOCK_SCREEN -> R.string.settings_gesture_lock_screen
+    DoubleTapAction.NONE -> R.string.settings_gesture_none
+}
+
+internal fun animationSpeedLabelRes(speed: AnimationSpeed): Int = when (speed) {
+    AnimationSpeed.NORMAL -> R.string.settings_animation_normal
+    AnimationSpeed.FAST -> R.string.settings_animation_fast
+    AnimationSpeed.OFF -> R.string.settings_animation_off
+}
+
+internal fun hapticsLevelLabelRes(level: HapticsLevel): Int = when (level) {
+    HapticsLevel.OFF -> R.string.settings_haptics_off
+    HapticsLevel.LIGHT -> R.string.settings_haptics_light
+    HapticsLevel.STRONG -> R.string.settings_haptics_strong
+}
+
+internal fun widgetKindLabelRes(kind: WidgetKind): Int = when (kind) {
+    WidgetKind.MUSIC -> R.string.settings_widget_music
+    WidgetKind.MUSIC_COMPACT -> R.string.settings_widget_music_compact
+    WidgetKind.AGENDA -> R.string.settings_widget_agenda
+    WidgetKind.CLOCK -> R.string.settings_widget_clock
+    WidgetKind.BATTERY -> R.string.settings_widget_battery
+    WidgetKind.QUICK -> R.string.settings_widget_quick
+    WidgetKind.CONTACTS -> R.string.settings_widget_contacts
 }
 
 internal fun webSearchEngineLabelRes(engine: WebSearchEngine): Int = when (engine) {
@@ -290,22 +770,3 @@ internal fun searchProviderLabelRes(providerId: String): Int = when (providerId)
     SearchProviderIds.WEB -> R.string.settings_search_source_web
     else -> R.string.settings_search_source_apps
 }
-
-/**
- * Draws the chosen RUBY wallpaper kind at any size (settings hero, live preview, option tiles).
- * Seçilen RUBY duvar kâğıdı türünü her boyutta çizer (ayar kartı, canlı önizleme, seçenek kutuları).
- */
-@Composable
-internal fun WallpaperKindPreview(
-    kind: WallpaperKind,
-    photoVersion: Long,
-    systemWallpaperColors: SystemWallpaperColors,
-    modifier: Modifier = Modifier,
-) {
-    when (kind) {
-        WallpaperKind.RUBY -> RubyWallpaper(dark = RubyTheme.isDark, modifier = modifier)
-        WallpaperKind.SYSTEM -> SystemWallpaperSwatch(wallpaperColors = systemWallpaperColors, modifier = modifier)
-        WallpaperKind.PHOTO -> PhotoWallpaper(version = photoVersion, modifier = modifier)
-    }
-}
-

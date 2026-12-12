@@ -79,6 +79,50 @@ class DrawerSystemExtras(private val context: Context) {
             }.getOrDefault(emptyMap())
         }
 
+    suspend fun loadInstallTimes(keys: List<AppKey>): Map<String, Long> = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext emptyMap()
+        val pm = context.packageManager
+        val la = launcherApps
+        val um = userManager
+        val byPackage = HashMap<String, Long>(keys.size)
+        val result = HashMap<String, Long>(keys.size)
+
+        for (key in keys) {
+            val cached = byPackage[key.packageName]
+            if (cached != null) {
+                result[key.id] = cached
+                continue
+            }
+            val pmTime = runCatching {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    pm.getPackageInfo(key.packageName, PackageManager.PackageInfoFlags.of(0)).firstInstallTime
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(key.packageName, 0).firstInstallTime
+                }
+            }.getOrNull()
+
+            val installTime = if (pmTime != null && pmTime > 0L) {
+                pmTime
+            } else if (la != null && um != null) {
+                // Work-profile-only apps are not visible to the personal PackageManager; fall back to LauncherApps.
+                // Yalnız iş profilindeki uygulamalar kişisel PackageManager'da görünmez; LauncherApps'e düş.
+                runCatching {
+                    val user = um.getUserForSerialNumber(key.userSerial) ?: return@runCatching null
+                    la.getActivityList(key.packageName, user).firstOrNull()?.firstInstallTime
+                }.getOrNull()
+            } else {
+                null
+            }
+
+            if (installTime != null && installTime > 0L) {
+                byPackage[key.packageName] = installTime
+                result[key.id] = installTime
+            }
+        }
+        result
+    }
+
     private fun resolveActivity(intent: Intent) =
         if (Build.VERSION.SDK_INT >= 33) {
             context.packageManager.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(0))

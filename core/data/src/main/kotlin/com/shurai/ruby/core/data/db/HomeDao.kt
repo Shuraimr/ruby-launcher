@@ -20,6 +20,9 @@ abstract class HomeDao {
     @Query("SELECT * FROM home_items")
     abstract suspend fun items(): List<HomeItemEntity>
 
+    @Query("SELECT * FROM folders")
+    abstract suspend fun folders(): List<FolderEntity>
+
     @Query("SELECT COUNT(*) FROM home_items")
     abstract suspend fun count(): Int
 
@@ -29,8 +32,43 @@ abstract class HomeDao {
     @Insert
     abstract suspend fun insertAll(items: List<HomeItemEntity>)
 
+    @Insert
+    abstract suspend fun insertFolder(folder: FolderEntity): Long
+
+    @Query("DELETE FROM home_items")
+    protected abstract suspend fun deleteAllItems()
+
+    @Query("DELETE FROM folders")
+    protected abstract suspend fun deleteAllFolders()
+
+    /**
+     * Atomically replaces the entire home layout (used when restoring a backup).
+     * Tüm ana ekran yerleşimini atomik olarak değiştirir (yedek geri yüklerken kullanılır).
+     */
+    @Transaction
+    open suspend fun replaceLayout(
+        standaloneItems: List<HomeItemEntity>,
+        folders: List<Pair<String, Pair<HomeItemEntity, List<HomeItemEntity>>>>,
+    ) {
+        deleteAllItems()
+        deleteAllFolders()
+        if (standaloneItems.isNotEmpty()) {
+            insertAll(standaloneItems)
+        }
+        for ((folderName, pair) in folders) {
+            val (folderTile, memberApps) = pair
+            if (memberApps.isEmpty()) continue
+            val newFolderId = insertFolder(FolderEntity(name = folderName))
+            insert(folderTile.copy(id = 0, folderId = newFolderId))
+            insertAll(memberApps.mapIndexed { idx, app -> app.copy(id = 0, folderId = newFolderId, position = idx) })
+        }
+    }
+
     @Query("UPDATE home_items SET page = :page, x = :x, y = :y WHERE id = :id")
     abstract suspend fun move(id: Long, page: Int, x: Int, y: Int)
+
+    @Query("UPDATE home_items SET widgetKind = :widgetKind, spanX = :spanX, spanY = :spanY, x = :x, y = :y WHERE id = :id")
+    abstract suspend fun updateWidget(id: Long, widgetKind: String, spanX: Int, spanY: Int, x: Int, y: Int)
 
     @Query("DELETE FROM home_items WHERE id IN (:ids)")
     protected abstract suspend fun deleteByIds(ids: List<Long>)

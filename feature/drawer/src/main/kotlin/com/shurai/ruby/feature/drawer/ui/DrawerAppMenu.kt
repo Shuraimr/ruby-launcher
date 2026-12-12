@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
+import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.feature.drawer.R
 import com.shurai.ruby.feature.drawer.vm.DrawerAppMenuState
 import com.shurai.ruby.feature.drawer.vm.DrawerShortcutRow
@@ -62,6 +64,9 @@ import kotlin.math.roundToInt
 internal fun DrawerAppMenuOverlay(
     state: DrawerAppMenuState,
     themedIcons: Boolean,
+    iconShape: IconShape,
+    iconSize: Dp,
+    showLabels: Boolean,
     canAddToHome: Boolean,
     onDismiss: () -> Unit,
     onShortcutClick: (AppShortcut) -> Unit,
@@ -101,8 +106,10 @@ internal fun DrawerAppMenuOverlay(
                 label = state.entry.label,
                 themed = themedIcons,
                 onClick = onDismiss,
-                showLabel = true,
+                showLabel = showLabels,
                 onWallpaper = false,
+                iconShape = iconShape,
+                iconSize = iconSize,
             )
         }
 

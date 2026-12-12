@@ -62,12 +62,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
+import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyColorSchemes
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.IconLabels
+import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.feature.settings.R
@@ -140,6 +145,7 @@ fun WallpaperStyleScreen(
                     wallpaperKind = state.settings.wallpaperKind,
                     photoVersion = state.settings.wallpaperPhotoVersion,
                     themedIcons = state.settings.themedIcons,
+                    iconShape = state.settings.iconShape,
                     glanceEnabled = state.settings.glanceEnabled,
                     dockKeys = state.previewDockKeys,
                     systemWallpaperColors = state.systemWallpaperColors,
@@ -306,7 +312,7 @@ fun WallpaperStyleScreen(
                 )
             }
 
-            // Icons card. / Simgeler kartı.
+            // Icons section: theming + shape + size + labels. / Simgeler: tema + şekil + boyut + etiketler.
             Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                 SettingsGroupTitle(text = stringResource(R.string.settings_icons_section))
                 SettingsGroupCard {
@@ -326,6 +332,39 @@ fun WallpaperStyleScreen(
                 }
             }
 
+            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                SettingsGroupTitle(text = stringResource(R.string.settings_icon_shape))
+                IconShapeSelector(
+                    selected = state.settings.iconShape,
+                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetIconShape(it)) },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
+            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                SettingsGroupTitle(text = stringResource(R.string.settings_icon_size))
+                SegmentedOptionBar(
+                    options = IconSize.entries.map { size ->
+                        size to "${stringResource(iconSizeLabelRes(size))} (${size.dp})"
+                    },
+                    selected = state.settings.iconSize,
+                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetIconSize(it)) },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
+            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                SettingsGroupTitle(text = stringResource(R.string.settings_icon_labels))
+                SegmentedOptionBar(
+                    options = IconLabels.entries.map { option ->
+                        option to stringResource(iconLabelsLabelRes(option))
+                    },
+                    selected = state.settings.labels,
+                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetIconLabels(it)) },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -343,6 +382,7 @@ private fun LiveHomePreviewPhone(
     wallpaperKind: WallpaperKind,
     photoVersion: Long,
     themedIcons: Boolean,
+    iconShape: IconShape,
     glanceEnabled: Boolean,
     dockKeys: List<AppKey>,
     systemWallpaperColors: SystemWallpaperColors,
@@ -410,14 +450,16 @@ private fun LiveHomePreviewPhone(
                                     key = key,
                                     themed = themedIcons,
                                     size = 30.dp,
+                                    iconShape = iconShape,
                                 )
                             }
                         } else {
+                            val shape = iconShape.toComposeShape()
                             repeat(4) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(CircleShape)
+                                        .clip(shape)
                                         .background(if (themedIcons) colors.ton else colors.yuzey3),
                                 )
                             }
@@ -646,11 +688,68 @@ private fun ThemeSegmentedSelector(
 
 private val FONT_ORDER = listOf(FontChoice.INTER, FontChoice.SYSTEM, FontChoice.ATKINSON, FontChoice.MAPLE_MONO)
 
-private fun fontLabelRes(font: FontChoice): Int = when (font) {
-    FontChoice.INTER -> R.string.settings_font_inter
-    FontChoice.SYSTEM -> R.string.settings_font_system
-    FontChoice.ATKINSON -> R.string.settings_font_atkinson
-    FontChoice.MAPLE_MONO -> R.string.settings_font_maple
+/**
+ * Three equal tiles previewing Circle / Rounded square / Teardrop icon masks directly.
+ * Daire / Yuvarlak kare / Damla simge maskelerini doğrudan önizleyen üç eşit kutu.
+ */
+@Composable
+private fun IconShapeSelector(
+    selected: IconShape,
+    onSelect: (IconShape) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        IconShape.entries.forEach { shapeChoice ->
+            val isSelected = shapeChoice == selected
+            val tileShape = RoundedCornerShape(16.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(tileShape)
+                    .background(if (isSelected) colors.ton else colors.yuzey2)
+                    .border(
+                        BorderStroke(
+                            if (isSelected) 2.dp else 1.dp,
+                            if (isSelected) colors.vurgu else colors.kenar,
+                        ),
+                        tileShape,
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = {
+                            haptics.tick()
+                            onSelect(shapeChoice)
+                        },
+                    )
+                    .padding(vertical = 12.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(shapeChoice.toComposeShape())
+                        .background(if (isSelected) colors.vurgu else colors.yuzey3),
+                )
+                Text(
+                    text = stringResource(iconShapeLabelRes(shapeChoice)),
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) colors.tonUstu else colors.yazi2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**

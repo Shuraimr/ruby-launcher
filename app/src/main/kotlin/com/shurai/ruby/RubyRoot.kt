@@ -1,18 +1,31 @@
-// Root Compose tree: applies RubyTheme, provides AppIconLoader, runs Navigation 3 and layers Home/Drawer/Search.
+// Root Compose tree: applies RubyTheme, provides AppIconLoader, runs Navigation 3 with rubychat-style
+// slide/parallax transitions & predictive back, and layers Home/Drawer/Search.
 // Why wired here: feature modules stay decoupled and never import each other.
-// Kök Compose ağacı: RubyTheme'i uygular, AppIconLoader'ı verir, Navigation 3'ü çalıştırır ve Ana ekran/Çekmece/Arama'yı katmanlar.
+//
+// Kök Compose ağacı: RubyTheme'i uygular, AppIconLoader'ı verir, rubychat tarzı kayma/paralaks
+// geçişleri ve öngörülü geri ile Navigation 3'ü çalıştırır ve Ana ekran/Çekmece/Arama'yı katmanlar.
 // Neden burada birleştirilir: özellik modülleri ayrık kalır ve birbirini import etmez.
 package com.shurai.ruby
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,31 +34,38 @@ import androidx.navigation3.ui.NavDisplay
 import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.designsystem.icon.AppIconLoader
 import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
+import com.shurai.ruby.core.designsystem.theme.RubyMotion
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.Settings
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.feature.drawer.ui.DrawerOverlay
 import com.shurai.ruby.feature.drawer.ui.rememberDrawerController
 import com.shurai.ruby.feature.home.ui.HomeScreen
 import com.shurai.ruby.feature.search.ui.SearchOverlay
+import com.shurai.ruby.feature.settings.ui.BackupScreen
+import com.shurai.ruby.feature.settings.ui.GesturesScreen
+import com.shurai.ruby.feature.settings.ui.GridSettingsScreen
 import com.shurai.ruby.feature.settings.ui.HiddenAppsScreen
-import com.shurai.ruby.feature.settings.ui.SearchSourcesScreen
+import com.shurai.ruby.feature.settings.ui.SearchSettingsScreen
 import com.shurai.ruby.feature.settings.ui.SettingsScreen
+import com.shurai.ruby.feature.settings.ui.UpdatesScreen
 import com.shurai.ruby.feature.settings.ui.WallpaperStyleScreen
-import com.shurai.ruby.feature.settings.ui.WebSearchEngineScreen
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 sealed interface RubyRoute {
     data object Home : RubyRoute
     data object Settings : RubyRoute
     data object WallpaperStyle : RubyRoute
+    data object GridSettings : RubyRoute
     data object HiddenApps : RubyRoute
-    data object SearchSources : RubyRoute
-    data object WebSearchEngine : RubyRoute
+    data object Gestures : RubyRoute
+    data object SearchSettings : RubyRoute
+    data object Updates : RubyRoute
+    data object Backup : RubyRoute
 }
 
 @Composable
@@ -63,8 +83,11 @@ fun RubyRoot(
         themeMode = settings.themeMode,
         scheme = settings.colorScheme,
         font = settings.font,
+        animationSpeed = settings.animationSpeed,
+        hapticsLevel = settings.haptics,
     ) {
         val isDark = RubyTheme.isDark
+        val motion = RubyTheme.motion
         LaunchedEffect(isDark) {
             onDarkThemeChanged(isDark)
         }
@@ -75,6 +98,25 @@ fun RubyRoot(
             val drawerController = rememberDrawerController()
             val gestureScope = rememberCoroutineScope()
             var searchOpen by remember { mutableStateOf(false) }
+            var openWidgetPickerSignal by remember { mutableIntStateOf(0) }
+
+            fun pushRoute(route: RubyRoute) {
+                if (backStack.lastOrNull() != route) {
+                    backStack.add(route)
+                }
+            }
+
+            fun popRoute() {
+                if (backStack.size > 1) {
+                    backStack.removeAt(backStack.lastIndex)
+                }
+            }
+
+            fun popToHome() {
+                while (backStack.size > 1) {
+                    backStack.removeAt(backStack.lastIndex)
+                }
+            }
 
             // Pressing the Home button resets Settings, Search, Drawer and any home menus/folders.
             // Ana ekran tuşuna basmak Ayarlar, Arama, Çekmece ve ana ekran menü/klasörlerini kapatır.
@@ -82,19 +124,62 @@ fun RubyRoot(
                 if (homeResetSignal > 0) {
                     searchOpen = false
                     drawerOpen = false
-                    while (backStack.size > 1) {
-                        backStack.removeAt(backStack.lastIndex)
-                    }
+                    popToHome()
                 }
+            }
+
+            // Figma D / rubychat Ben.svelte transition: sub-page slides in from right (320 ms),
+            // parent list shifts -25% X and dims to 0.4 alpha; pop & predictive back reverse it.
+            // Figma D / rubychat Ben.svelte geçişi: alt sayfa sağdan kayar (320 ms), ana liste
+            // -%25 X kayar ve 0.4 saydamlığa iner; geri ve öngörülü geri bunu tersine çevirir.
+            val pushTransition: ContentTransform = if (motion.animationsEnabled) {
+                val enter = slideInHorizontally(
+                    animationSpec = motion.tweenSpec(RubyMotion.EKRAN),
+                ) { fullWidth -> fullWidth }
+                val exit = slideOutHorizontally(
+                    animationSpec = motion.tweenSpec(RubyMotion.EKRAN),
+                ) { fullWidth -> -(fullWidth * 0.25f).roundToInt() } +
+                    fadeOut(
+                        animationSpec = motion.tweenSpec(RubyMotion.EKRAN),
+                        targetAlpha = 0.4f,
+                    )
+                ContentTransform(
+                    targetContentEnter = enter,
+                    initialContentExit = exit,
+                    targetContentZIndex = 1f,
+                )
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
+            }
+
+            val popTransition: ContentTransform = if (motion.animationsEnabled) {
+                val enter = slideInHorizontally(
+                    animationSpec = motion.tweenSpec(RubyMotion.EKRAN),
+                ) { fullWidth -> -(fullWidth * 0.25f).roundToInt() } +
+                    fadeIn(
+                        animationSpec = motion.tweenSpec(RubyMotion.EKRAN),
+                        initialAlpha = 0.4f,
+                    )
+                val exit = slideOutHorizontally(
+                    animationSpec = motion.tweenSpec(RubyMotion.EKRAN),
+                ) { fullWidth -> fullWidth }
+                // Negative zIndex keeps the exiting sub-page sliding over the returning parent list.
+                // Negatif zIndex çıkan alt sayfayı geri gelen ana listenin üstünde tutar.
+                ContentTransform(
+                    targetContentEnter = enter,
+                    initialContentExit = exit,
+                    targetContentZIndex = -1f,
+                )
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
             }
 
             NavDisplay(
                 backStack = backStack,
-                onBack = {
-                    if (backStack.size > 1) {
-                        backStack.removeAt(backStack.lastIndex)
-                    }
-                },
+                onBack = ::popRoute,
+                transitionSpec = { pushTransition },
+                popTransitionSpec = { popTransition },
+                predictivePopTransitionSpec = { _ -> popTransition },
                 entryProvider = { route ->
                     when (route) {
                         RubyRoute.Home -> NavEntry(route) {
@@ -119,20 +204,13 @@ fun RubyRoot(
                                         }
                                     },
                                     onOpenSearch = { searchOpen = true },
-                                    onOpenSettings = {
-                                        if (backStack.lastOrNull() != RubyRoute.Settings) {
-                                            backStack.add(RubyRoute.Settings)
-                                        }
-                                    },
-                                    onOpenWallpaperStyle = {
-                                        if (backStack.lastOrNull() != RubyRoute.WallpaperStyle) {
-                                            backStack.add(RubyRoute.WallpaperStyle)
-                                        }
-                                    },
+                                    onOpenSettings = { pushRoute(RubyRoute.Settings) },
+                                    onOpenWallpaperStyle = { pushRoute(RubyRoute.WallpaperStyle) },
                                     onRequestDefaultHome = onRequestDefaultHome,
                                     homeResetSignal = homeResetSignal,
                                     refreshSystemSignal = refreshSystemSignal,
                                     onWallpaper = true,
+                                    openWidgetPickerSignal = openWidgetPickerSignal,
                                 )
 
                                 DrawerOverlay(
@@ -142,9 +220,7 @@ fun RubyRoot(
                                     onOpenSearch = { searchOpen = true },
                                     onOpenSettings = {
                                         drawerOpen = false
-                                        if (backStack.lastOrNull() != RubyRoute.Settings) {
-                                            backStack.add(RubyRoute.Settings)
-                                        }
+                                        pushRoute(RubyRoute.Settings)
                                     },
                                 )
 
@@ -157,31 +233,18 @@ fun RubyRoot(
 
                         RubyRoute.Settings -> NavEntry(route) {
                             SettingsScreen(
-                                onBack = {
-                                    if (backStack.size > 1) {
-                                        backStack.removeAt(backStack.lastIndex)
-                                    }
+                                onBack = ::popRoute,
+                                onOpenWallpaperStyle = { pushRoute(RubyRoute.WallpaperStyle) },
+                                onOpenGrid = { pushRoute(RubyRoute.GridSettings) },
+                                onOpenWidgets = {
+                                    popToHome()
+                                    openWidgetPickerSignal++
                                 },
-                                onOpenWallpaperStyle = {
-                                    if (backStack.lastOrNull() != RubyRoute.WallpaperStyle) {
-                                        backStack.add(RubyRoute.WallpaperStyle)
-                                    }
-                                },
-                                onOpenHiddenApps = {
-                                    if (backStack.lastOrNull() != RubyRoute.HiddenApps) {
-                                        backStack.add(RubyRoute.HiddenApps)
-                                    }
-                                },
-                                onOpenSearchSources = {
-                                    if (backStack.lastOrNull() != RubyRoute.SearchSources) {
-                                        backStack.add(RubyRoute.SearchSources)
-                                    }
-                                },
-                                onOpenWebSearchEngine = {
-                                    if (backStack.lastOrNull() != RubyRoute.WebSearchEngine) {
-                                        backStack.add(RubyRoute.WebSearchEngine)
-                                    }
-                                },
+                                onOpenHiddenApps = { pushRoute(RubyRoute.HiddenApps) },
+                                onOpenGestures = { pushRoute(RubyRoute.Gestures) },
+                                onOpenSearch = { pushRoute(RubyRoute.SearchSettings) },
+                                onOpenUpdates = { pushRoute(RubyRoute.Updates) },
+                                onOpenBackup = { pushRoute(RubyRoute.Backup) },
                                 onRequestDefaultHome = onRequestDefaultHome,
                                 refreshDefaultHomeSignal = refreshSystemSignal,
                             )
@@ -189,43 +252,36 @@ fun RubyRoot(
 
                         RubyRoute.WallpaperStyle -> NavEntry(route) {
                             WallpaperStyleScreen(
-                                onBack = {
-                                    if (backStack.size > 1) {
-                                        backStack.removeAt(backStack.lastIndex)
-                                    }
-                                },
+                                onBack = ::popRoute,
                                 refreshSignal = refreshSystemSignal,
                             )
                         }
 
+                        RubyRoute.GridSettings -> NavEntry(route) {
+                            GridSettingsScreen(onBack = ::popRoute)
+                        }
+
                         RubyRoute.HiddenApps -> NavEntry(route) {
-                            HiddenAppsScreen(
-                                onBack = {
-                                    if (backStack.size > 1) {
-                                        backStack.removeAt(backStack.lastIndex)
-                                    }
-                                },
+                            HiddenAppsScreen(onBack = ::popRoute)
+                        }
+
+                        RubyRoute.Gestures -> NavEntry(route) {
+                            GesturesScreen(
+                                onBack = ::popRoute,
+                                refreshSignal = refreshSystemSignal,
                             )
                         }
 
-                        RubyRoute.SearchSources -> NavEntry(route) {
-                            SearchSourcesScreen(
-                                onBack = {
-                                    if (backStack.size > 1) {
-                                        backStack.removeAt(backStack.lastIndex)
-                                    }
-                                },
-                            )
+                        RubyRoute.SearchSettings -> NavEntry(route) {
+                            SearchSettingsScreen(onBack = ::popRoute)
                         }
 
-                        RubyRoute.WebSearchEngine -> NavEntry(route) {
-                            WebSearchEngineScreen(
-                                onBack = {
-                                    if (backStack.size > 1) {
-                                        backStack.removeAt(backStack.lastIndex)
-                                    }
-                                },
-                            )
+                        RubyRoute.Updates -> NavEntry(route) {
+                            UpdatesScreen(onBack = ::popRoute)
+                        }
+
+                        RubyRoute.Backup -> NavEntry(route) {
+                            BackupScreen(onBack = ::popRoute)
                         }
                     }
                 },

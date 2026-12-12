@@ -2,4 +2,7 @@
 <!-- App strings (default English). / Uygulama metinleri (varsayılan İngilizce). -->
 <resources>
     <string name="app_name">RUBY</string>
+    <string name="notification_listener_label">RUBY media &amp; notification dots</string>
+    <string name="lock_service_label">RUBY screen lock</string>
+    <string name="lock_service_description">Used only to lock the screen when you double-tap the home screen. Reads nothing on screen.</string>
 </resources>

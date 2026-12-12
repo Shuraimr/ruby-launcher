@@ -7,8 +7,72 @@
     <string name="home_action_remove">Remove</string>
     <string name="home_action_disable">Disable</string>
     <string name="home_menu_wallpaper">Wallpaper &amp; color</string>
+    <string name="home_menu_add_widget">Add widget</string>
     <string name="home_menu_settings">Launcher settings</string>
     <string name="home_default_prompt_title">Make RUBY your default home screen</string>
     <string name="home_default_prompt_action">Set as default</string>
     <string name="home_folder_untitled">Folder</string>
+
+    <!-- Widget menus & picker / Widget menüleri ve seçici -->
+    <string name="widget_picker_title">Add widget</string>
+    <string name="widget_picker_section_ruby">RUBY</string>
+    <string name="widget_no_space">No free space on the home screen for this widget</string>
+    <string name="widget_action_remove">Remove</string>
+    <string name="widget_action_size_compact">Size: 4×1</string>
+    <string name="widget_action_size_large">Size: 4×2</string>
+    <string name="widget_action_allow">Allow</string>
+
+    <string name="widget_name_music">Music</string>
+    <string name="widget_name_music_compact">Music (compact)</string>
+    <string name="widget_name_agenda">Calendar</string>
+    <string name="widget_name_clock">Clock</string>
+    <string name="widget_name_battery">Battery</string>
+    <string name="widget_name_quick">Quick</string>
+    <string name="widget_name_contacts">Contacts</string>
+
+    <!-- Music widget / Müzik widget'ı -->
+    <string name="widget_music_permission_title">Music access needed</string>
+    <string name="widget_music_permission_body">Allow notification access to see and control playing music.</string>
+    <string name="widget_music_nothing_playing">Nothing playing</string>
+    <string name="widget_music_open_app">Open %1$s</string>
+    <string name="widget_music_output_speaker">Phone</string>
+    <string name="widget_music_previous">Previous track</string>
+    <string name="widget_music_play">Play</string>
+    <string name="widget_music_pause">Pause</string>
+    <string name="widget_music_next">Next track</string>
+    <string name="widget_music_shuffle">Shuffle</string>
+    <string name="widget_music_like">Like</string>
+
+    <!-- Calendar widget / Takvim widget'ı -->
+    <string name="widget_agenda_permission_title">Calendar access needed</string>
+    <string name="widget_agenda_permission_body">Allow calendar access to see upcoming events.</string>
+    <string name="widget_agenda_empty">No upcoming events</string>
+    <string name="widget_agenda_all_day">All day</string>
+    <string name="widget_agenda_in_minutes">in %1$d min</string>
+    <string name="widget_agenda_join">Join</string>
+
+    <!-- Clock widget / Saat widget'ı -->
+    <string name="widget_clock_content_desc">Analog clock</string>
+
+    <!-- Battery widget / Pil widget'ı -->
+    <string name="widget_battery_phone">Phone</string>
+    <string name="widget_battery_charging">Charging</string>
+    <string name="widget_battery_full">Full</string>
+    <string name="widget_battery_full_in_min">Full in %1$d min</string>
+    <string name="widget_battery_short_min">%1$d min</string>
+
+    <!-- Quick widget / Hızlı widget'ı -->
+    <string name="widget_quick_torch">Flashlight</string>
+    <string name="widget_quick_wifi">Wi-Fi</string>
+    <string name="widget_quick_bluetooth">Bluetooth</string>
+    <string name="widget_quick_dnd">Quiet</string>
+    <string name="widget_quick_on">On</string>
+    <string name="widget_quick_off">Off</string>
+    <string name="widget_quick_permission">Allow</string>
+
+    <!-- Contacts widget / Kişiler widget'ı -->
+    <string name="widget_contacts_permission_body">Allow contacts to see favorites</string>
+    <string name="widget_contacts_empty">No starred contacts yet</string>
+    <string name="widget_contacts_call">Call</string>
+    <string name="widget_contacts_message">Message</string>
 </resources>

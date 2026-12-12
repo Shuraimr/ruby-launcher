@@ -1,15 +1,18 @@
-// DrawerOverlay: full-screen opaque yuzey1 app drawer driven by AnchoredDraggable above the home screen.
-// DrawerOverlay: ana ekranın üstünde AnchoredDraggable ile parmağı takip eden opak yuzey1 tam ekran çekmece.
+// DrawerOverlay & stateless DrawerContent: opaque yuzey1 app drawer with smooth graphicsLayer reveal,
+// frequently used card, lightweight 86 dp grid cells, morphing bottom bar and 72 dp scrubber bubble.
+// DrawerOverlay ve durumsuz DrawerContent: akıcı graphicsLayer açılışlı opak yuzey1 uygulama çekmecesi,
+// sık kullanılanlar kartı, hafif 86 dp ızgara hücreleri, dönüşen alt çubuk ve 72 dp harf balonu.
 package com.shurai.ruby.feature.drawer.ui
 
 import android.graphics.Rect
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
-import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
@@ -26,18 +29,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -61,20 +67,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,13 +93,17 @@ import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.component.RubyChip
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.AppEntry
+import com.shurai.ruby.core.model.DrawerSort
+import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.feature.drawer.R
 import com.shurai.ruby.feature.drawer.vm.DrawerEvent
 import com.shurai.ruby.feature.drawer.vm.DrawerLetter
-import com.shurai.ruby.feature.drawer.vm.DrawerTab
-import com.shurai.ruby.feature.drawer.vm.DrawerViewModel
 import com.shurai.ruby.feature.drawer.vm.DrawerMenuAnchor
+import com.shurai.ruby.feature.drawer.vm.DrawerTab
+import com.shurai.ruby.feature.drawer.vm.DrawerUiState
+import com.shurai.ruby.feature.drawer.vm.DrawerViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -120,22 +134,19 @@ fun DrawerOverlay(
     if (!mounted) return
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = RubyTheme.colors
     val motion = RubyTheme.motion
-    val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
     val anchorState = controller.anchorState
     controller.animationsEnabled = motion.animationsEnabled
-    var activeScrubLetter by remember { mutableStateOf<String?>(null) }
     var hasReachedOpen by remember { mutableStateOf(false) }
     val currentIsOpen by rememberUpdatedState(isOpen)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     BackHandler(enabled = isOpen) {
-        if (state.appMenu != null) {
-            viewModel.onEvent(DrawerEvent.DismissAppMenu)
-        } else {
-            onDismiss()
+        when {
+            state.appMenu != null -> viewModel.onEvent(DrawerEvent.DismissAppMenu)
+            state.hiddenSheetOpen -> viewModel.onEvent(DrawerEvent.DismissHiddenSheet)
+            else -> onDismiss()
         }
     }
 
@@ -251,33 +262,16 @@ fun DrawerOverlay(
                     } else {
                         anchorState.snapTo(target)
                     }
-                    if (shouldClose) onDismiss()
+                    if (shouldClose) currentOnDismiss()
                 }
             }
         }
 
-        val visibleLetter by remember(state.itemLetters, activeScrubLetter) {
-            derivedStateOf {
-                activeScrubLetter ?: state.itemLetters.getOrNull(gridState.firstVisibleItemIndex)
-            }
-        }
-
+        // Keep drag & nested scroll on a stationary host so graphicsLayer translation never shifts touch deltas.
+        // Sürükleme ve nestedScroll sabit konakta durur; graphicsLayer kaydırması dokunma farklarını bozmaz.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // Read the offset in the layout phase only: dragging doesn't recompose the grid.
-                // Kaydırma yalnız yerleşim aşamasında okunur: sürükleme ızgarayı yeniden oluşturmaz.
-                .offset {
-                    val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
-                    IntOffset(0, o.roundToInt().coerceAtLeast(0))
-                }
-                // Fade in over the first part of the pull so the drawer doesn't appear as a hard slab.
-                // Çekişin ilk kısmında belirerek gelir; çekmece sert bir levha gibi çıkmaz.
-                .graphicsLayer {
-                    val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
-                    alpha = ((1f - o / heightPx) * 2.5f).coerceIn(0f, 1f)
-                }
-                .background(colors.yuzey1)
                 .anchoredDraggable(
                     state = anchorState,
                     orientation = Orientation.Vertical,
@@ -285,105 +279,292 @@ fun DrawerOverlay(
                 )
                 .nestedScroll(nestedScrollConnection),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                DrawerHeader(
-                    onOpenSettings = {
-                        onDismiss()
-                        onOpenSettings()
+            // Opaque yuzey1 sheet translated in draw phase only (no backdrop dim, no per-frame relayout).
+            // Opak yuzey1 katman yalnız çizim aşamasında kayar (arka plan karartma ve yeniden yerleşim yok).
+            DrawerContent(
+                state = state,
+                gridState = gridState,
+                onEvent = viewModel::onEvent,
+                onOpenSearch = onOpenSearch,
+                onOpenSettings = {
+                    onDismiss()
+                    onOpenSettings()
+                },
+                openProgress = {
+                    val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
+                    (1f - o / heightPx).coerceIn(0f, 1f)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val o = anchorState.offset.takeUnless { it.isNaN() } ?: heightPx
+                        translationY = o.coerceAtLeast(0f)
                     },
-                )
+            )
+        }
+    }
+}
+
+/**
+ * Stateless drawer UI: renders header, optional profile tabs and frequent card inside the grid so
+ * they scroll naturally, morphs the fixed-size bottom bar between search pill and drawer controls,
+ * and shows the alphabet scrubber bubble and overlays.
+ *
+ * Durumsuz çekmece arayüzü: başlık, isteğe bağlı profil sekmeleri ve sık kullanılanlar kartını
+ * içerikle kayması için ızgara içinde çizer; sabit boyutlu alt çubuğu arama hapı ile çekmece
+ * ayarları arasında dönüştürür ve harf balonu ile katmanları gösterir.
+ */
+@Composable
+fun DrawerContent(
+    state: DrawerUiState,
+    gridState: LazyGridState,
+    onEvent: (DrawerEvent) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    openProgress: () -> Float = { 1f },
+    initialScrubLetter: String? = null,
+) {
+    val colors = RubyTheme.colors
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val haptics = rememberRubyHaptics()
+
+    val statusTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val contentRevealPx = with(density) { CONTENT_REVEAL_SHIFT_DP.dp.toPx() }
+    val scrollThresholdPx = with(density) { SCROLL_MORPH_THRESHOLD_DP.dp.toPx() }
+    val directionThresholdPx = with(density) { SCROLL_DIRECTION_HYSTERESIS_DP.dp.toPx() }
+
+    val hasScrubber = state.letters.isNotEmpty()
+    val headerItemCount = 1 +
+        (if (state.hasWorkProfile) 1 else 0) +
+        (if (state.frequentApps.isNotEmpty()) 1 else 0)
+
+    // Initial state matches the starting scroll position so both scrolled screenshots and live drags align.
+    // Başlangıç durumu başlangıç kaydırma konumuyla eşleşir; hem kaydırılmış testler hem canlı kaydırma uyar.
+    var showSettingsBar by remember(gridState, scrollThresholdPx) {
+        mutableStateOf(
+            gridState.firstVisibleItemIndex > 0 ||
+                gridState.firstVisibleItemScrollOffset > scrollThresholdPx,
+        )
+    }
+
+    LaunchedEffect(gridState, scrollThresholdPx, directionThresholdPx) {
+        var prevIndex = gridState.firstVisibleItemIndex
+        var prevOffset = gridState.firstVisibleItemScrollOffset
+        var baselineSet = false
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                // The first emission is the settled layout position (the grid may realign a restored index to
+                // its row start); treat it as the baseline, not as an upward scroll.
+                // İlk değer yerleşmiş konumdur (ızgara geri yüklenen sırayı satır başına hizalayabilir);
+                // yukarı kaydırma sayılmaz, karşılaştırma tabanı olur.
+                if (!baselineSet) {
+                    baselineSet = true
+                    prevIndex = index
+                    prevOffset = offset
+                    if (index == 0 && offset <= scrollThresholdPx) showSettingsBar = false
+                    return@collect
+                }
+                if (index == 0 && offset <= scrollThresholdPx) {
+                    showSettingsBar = false
+                    prevIndex = index
+                    prevOffset = offset
+                } else if (index > prevIndex || (index == prevIndex && offset > prevOffset + directionThresholdPx)) {
+                    showSettingsBar = true
+                    prevIndex = index
+                    prevOffset = offset
+                } else if (index < prevIndex || (index == prevIndex && offset < prevOffset - directionThresholdPx)) {
+                    showSettingsBar = false
+                    prevIndex = index
+                    prevOffset = offset
+                }
+            }
+    }
+
+    var activeScrubLetter by remember(initialScrubLetter) { mutableStateOf(initialScrubLetter) }
+    var lastBubbleLetter by remember(initialScrubLetter) { mutableStateOf(initialScrubLetter) }
+    var scrubTouchYPx by remember(initialScrubLetter) { mutableStateOf<Float?>(null) }
+
+    val visibleLetter by remember(state.itemLetters, activeScrubLetter, headerItemCount) {
+        derivedStateOf {
+            activeScrubLetter ?: state.itemLetters.getOrNull(
+                (gridState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0),
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.yuzey1),
+    ) {
+        // Content glides 24 dp up and fades 0 -> 1 tied to openProgress in graphicsLayer (no recomposition).
+        // İçerik açılma ilerlemesine bağlı 24 dp yukarı ve 0 -> 1 saydamlıkla gelir (graphicsLayer'da okunur).
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = openProgress()
+                    translationY = (1f - p) * contentRevealPx
+                    alpha = p
+                },
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(state.gridColumns),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = statusTopDp + 4.dp,
+                    end = if (hasScrubber) 28.dp else 12.dp,
+                    bottom = 96.dp + navBottomDp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(
+                    key = "drawer_header",
+                    contentType = "drawer_header",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    DrawerHeader(onOpenSettings = onOpenSettings)
+                }
 
                 if (state.hasWorkProfile) {
-                    DrawerProfileTabs(
-                        selected = state.selectedTab,
-                        onSelect = { tab ->
-                            viewModel.onEvent(DrawerEvent.SelectTab(tab))
-                            scope.launch { gridState.scrollToItem(0) }
+                    item(
+                        key = "drawer_tabs",
+                        contentType = "drawer_tabs",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        DrawerProfileTabs(
+                            selected = state.selectedTab,
+                            onSelect = { tab ->
+                                onEvent(DrawerEvent.SelectTab(tab))
+                                scope.launch { gridState.scrollToItem(0) }
+                            },
+                        )
+                    }
+                }
+
+                if (state.frequentApps.isNotEmpty()) {
+                    item(
+                        key = "drawer_frequent",
+                        contentType = "drawer_frequent",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        FrequentAppsCard(
+                            apps = state.frequentApps,
+                            themedIcons = state.themedIcons,
+                            iconShape = state.iconShape,
+                            iconSize = state.iconSize.dp.dp,
+                            showLabels = state.showLabels,
+                            badgedPackages = state.badgedPackages,
+                            onAppClick = { entry, bounds ->
+                                onEvent(DrawerEvent.LaunchApp(entry.key, bounds))
+                            },
+                            onAppLongClick = { entry, anchor ->
+                                onEvent(DrawerEvent.OpenAppMenu(entry, anchor))
+                            },
+                        )
+                    }
+                }
+
+                items(
+                    items = state.apps,
+                    key = { it.key.id },
+                    contentType = { "drawer_app" },
+                ) { entry ->
+                    DrawerAppCell(
+                        entry = entry,
+                        themedIcons = state.themedIcons,
+                        iconShape = state.iconShape,
+                        iconSize = state.iconSize.dp.dp,
+                        showLabel = state.showLabels,
+                        isNew = entry.key.id in state.newAppIds,
+                        hasBadge = entry.key.packageName in state.badgedPackages,
+                        onClick = { bounds ->
+                            onEvent(DrawerEvent.LaunchApp(entry.key, bounds))
+                        },
+                        onLongClick = { anchor ->
+                            onEvent(DrawerEvent.OpenAppMenu(entry, anchor))
                         },
                     )
                 }
-
-                val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(state.gridColumns),
-                            state = gridState,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            contentPadding = PaddingValues(
-                                start = 12.dp,
-                                top = 8.dp,
-                                end = 0.dp,
-                                bottom = 96.dp + navBottomDp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                items = state.apps,
-                                key = { it.key.id },
-                                contentType = { "drawer_app" },
-                            ) { entry ->
-                                DrawerAppCell(
-                                    entry = entry,
-                                    themedIcons = state.themedIcons,
-                                    onClick = { bounds ->
-                                        viewModel.onEvent(DrawerEvent.LaunchApp(entry.key, bounds))
-                                    },
-                                    onLongClick = { anchor ->
-                                        viewModel.onEvent(DrawerEvent.OpenAppMenu(entry, anchor))
-                                    },
-                                )
-                            }
-                        }
-
-                        if (state.letters.isNotEmpty()) {
-                            AlphabetScrubber(
-                                letters = state.letters,
-                                activeLetter = visibleLetter,
-                                onSelectLetter = { letter ->
-                                    activeScrubLetter = letter.label
-                                    scope.launch { gridState.scrollToItem(letter.firstItemIndex) }
-                                },
-                                onScrubEnd = { activeScrubLetter = null },
-                                modifier = Modifier
-                                    .width(44.dp)
-                                    .fillMaxHeight()
-                                    .padding(bottom = 84.dp + navBottomDp),
-                            )
-                        }
-                    }
-
-                    // Search-only floating panel aligned to the exact same bottom spot as HomeScreen.
-                    // Ana ekrandaki panelle aynı alt konumda duran yalnız arama katlı yüzen panel.
-                    DrawerSearchPanel(
-                        voiceSearchAvailable = state.voiceSearchAvailable,
-                        onSearchClick = onOpenSearch,
-                        onVoiceClick = { viewModel.onEvent(DrawerEvent.LaunchVoiceSearch) },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
             }
 
-            state.appMenu?.let { menu ->
-                DrawerAppMenuOverlay(
-                    state = menu,
-                    themedIcons = state.themedIcons,
-                    canAddToHome = state.canAddToHome,
-                    onDismiss = { viewModel.onEvent(DrawerEvent.DismissAppMenu) },
-                    onShortcutClick = { shortcut -> viewModel.onEvent(DrawerEvent.LaunchShortcut(shortcut)) },
-                    onAppInfo = { key -> viewModel.onEvent(DrawerEvent.OpenAppInfo(key)) },
-                    onAddToHome = { key -> viewModel.onEvent(DrawerEvent.AddToHome(key)) },
-                    onUninstallOrDisable = { key, isSystem ->
-                        viewModel.onEvent(DrawerEvent.UninstallOrDisable(key, isSystem))
+            if (hasScrubber) {
+                AlphabetScrubberWithBubble(
+                    letters = state.letters,
+                    activeLetter = visibleLetter,
+                    scrubbing = activeScrubLetter != null,
+                    bubbleLetter = lastBubbleLetter,
+                    scrubTouchYPx = scrubTouchYPx,
+                    onSelectLetter = { letter ->
+                        activeScrubLetter = letter.label
+                        lastBubbleLetter = letter.label
+                        haptics.tick()
+                        scope.launch { gridState.scrollToItem(headerItemCount + letter.firstItemIndex) }
                     },
+                    onScrubMove = { touchY ->
+                        scrubTouchYPx = touchY
+                    },
+                    onScrubEnd = {
+                        activeScrubLetter = null
+                    },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(
+                            top = statusTopDp + 56.dp,
+                            bottom = 92.dp + navBottomDp,
+                        ),
                 )
             }
+        }
+
+        // Fixed-frame bottom panel morphing between search pill and drawer settings bar (200 ms crossfade).
+        // Arama hapı ile çekmece ayarları çubuğu arasında dönüşen sabit çerçeveli alt panel (200 ms çapraz geçiş).
+        DrawerBottomPanel(
+            showSettingsBar = showSettingsBar,
+            sort = state.sort,
+            gridColumns = state.gridColumns,
+            hiddenCount = state.hiddenApps.size,
+            voiceSearchAvailable = state.voiceSearchAvailable,
+            onOpenSearch = onOpenSearch,
+            onVoiceClick = { onEvent(DrawerEvent.LaunchVoiceSearch) },
+            onCycleSort = { onEvent(DrawerEvent.CycleSort) },
+            onCycleColumns = { onEvent(DrawerEvent.CycleColumns) },
+            onOpenHidden = { onEvent(DrawerEvent.OpenHiddenSheet) },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        state.appMenu?.let { menu ->
+            DrawerAppMenuOverlay(
+                state = menu,
+                themedIcons = state.themedIcons,
+                iconShape = state.iconShape,
+                iconSize = state.iconSize.dp.dp,
+                showLabels = state.showLabels,
+                canAddToHome = state.canAddToHome,
+                onDismiss = { onEvent(DrawerEvent.DismissAppMenu) },
+                onShortcutClick = { shortcut -> onEvent(DrawerEvent.LaunchShortcut(shortcut)) },
+                onAppInfo = { key -> onEvent(DrawerEvent.OpenAppInfo(key)) },
+                onAddToHome = { key -> onEvent(DrawerEvent.AddToHome(key)) },
+                onUninstallOrDisable = { key, isSystem ->
+                    onEvent(DrawerEvent.UninstallOrDisable(key, isSystem))
+                },
+            )
+        }
+
+        if (state.hiddenSheetOpen) {
+            DrawerHiddenAppsSheet(
+                hiddenApps = state.hiddenApps,
+                themedIcons = state.themedIcons,
+                iconShape = state.iconShape,
+                onUnhide = { appId -> onEvent(DrawerEvent.UnhideApp(appId)) },
+                onDismiss = { onEvent(DrawerEvent.DismissHiddenSheet) },
+            )
         }
     }
 }
@@ -396,9 +577,8 @@ private fun DrawerHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
             .height(52.dp)
-            .padding(start = 20.dp, end = 12.dp),
+            .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -437,197 +617,293 @@ private fun DrawerProfileTabs(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         RubyChip(
             label = stringResource(R.string.drawer_tab_personal),
             selected = selected == DrawerTab.PERSONAL,
             onClick = { onSelect(DrawerTab.PERSONAL) },
+            modifier = Modifier.heightIn(min = 44.dp),
         )
         RubyChip(
             label = stringResource(R.string.drawer_tab_work),
             selected = selected == DrawerTab.WORK,
             onClick = { onSelect(DrawerTab.WORK) },
-        )
-    }
-}
-
-@Composable
-private fun DrawerAppCell(
-    entry: AppEntry,
-    themedIcons: Boolean,
-    onClick: (Rect?) -> Unit,
-    onLongClick: (DrawerMenuAnchor) -> Unit,
-) {
-    var anchor by remember { mutableStateOf<DrawerMenuAnchor?>(null) }
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        AppIcon(
-            key = entry.key,
-            label = entry.label,
-            themed = themedIcons,
-            onClick = {
-                val rect = anchor?.let {
-                    Rect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
-                }
-                onClick(rect)
-            },
-            onLongClick = { anchor?.let(onLongClick) },
-            showLabel = true,
-            onWallpaper = false,
-            modifier = Modifier.onGloballyPositioned { coords ->
-                val rect = coords.boundsInRoot()
-                anchor = DrawerMenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
-            },
+            modifier = Modifier.heightIn(min = 44.dp),
         )
     }
 }
 
 /**
- * Right-edge alphabet scrubber showing only letters present in the list.
- * systemGestureExclusion prevents Android's edge-back gesture from intercepting scrubbing touches.
- *
- * Yalnızca listede bulunan harfleri gösteren sağ kenar harf kaydırıcı.
- * systemGestureExclusion, Android'in kenar geri hareketinin kaydırma dokunuşlarını yutmasını önler.
+ * yuzey2 rounded-24 card displaying up to 4 most-launched apps from the last 14 days.
+ * Son 14 günde en çok açılan en fazla 4 uygulamayı gösteren köşe 24 yuzey2 kartı.
  */
 @Composable
-private fun AlphabetScrubber(
-    letters: List<DrawerLetter>,
-    activeLetter: String?,
-    onSelectLetter: (DrawerLetter) -> Unit,
-    onScrubEnd: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun FrequentAppsCard(
+    apps: List<AppEntry>,
+    themedIcons: Boolean,
+    iconShape: IconShape,
+    iconSize: Dp,
+    showLabels: Boolean,
+    badgedPackages: Set<String>,
+    onAppClick: (AppEntry, Rect?) -> Unit,
+    onAppLongClick: (AppEntry, DrawerMenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
-    var columnHeightPx by remember { mutableStateOf(0) }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .systemGestureExclusion(),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.yuzey2)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
     ) {
-        val rowHeight = if (letters.isNotEmpty()) {
-            minOf(26.dp, maxHeight / letters.size)
-        } else {
-            26.dp
-        }
-        Column(
-            modifier = Modifier
-                .width(44.dp)
-                .onSizeChanged { columnHeightPx = it.height }
-                .pointerInput(letters, columnHeightPx) {
-                    if (letters.isEmpty() || columnHeightPx <= 0) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var lastIndex = -1
-                        fun dispatchForY(y: Float) {
-                            val idx = ((y / columnHeightPx.toFloat()) * letters.size)
-                                .toInt()
-                                .coerceIn(0, letters.lastIndex)
-                            if (idx != lastIndex) {
-                                lastIndex = idx
-                                onSelectLetter(letters[idx])
-                            }
-                        }
-                        down.consume()
-                        dispatchForY(down.position.y)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                onScrubEnd()
-                                break
-                            }
-                            change.consume()
-                            dispatchForY(change.position.y)
-                        }
-                    }
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Text(
+            text = stringResource(R.string.drawer_frequent_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.yazi2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            letters.forEach { letter ->
-                val isActive = letter.label == activeLetter
-                Box(
-                    modifier = Modifier
-                        .height(rowHeight)
-                        .width(28.dp)
-                        .clip(CircleShape)
-                        .background(if (isActive) colors.ton else colors.yuzey1.copy(alpha = 0f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = letter.label,
-                        fontSize = 11.sp,
-                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isActive) colors.tonUstu else colors.yazi2,
-                        maxLines = 1,
-                    )
+            for (slot in 0 until FREQUENT_SLOTS) {
+                val entry = apps.getOrNull(slot)
+                if (entry != null) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        DrawerAppCell(
+                            entry = entry,
+                            themedIcons = themedIcons,
+                            iconShape = iconShape,
+                            iconSize = iconSize,
+                            showLabel = showLabels,
+                            isNew = false,
+                            hasBadge = entry.key.packageName in badgedPackages,
+                            onClick = { bounds -> onAppClick(entry, bounds) },
+                            onLongClick = { anchor -> onAppLongClick(entry, anchor) },
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
+// Plain holder avoids SnapshotState writes during scroll; bounds are computed only on tap or long-press.
+// Düz tutucu kaydırma sırasında SnapshotState yazımından kaçınır; sınırlar yalnız dokununca/uzun basınca okunur.
+private class CoordinatesRef {
+    var value: LayoutCoordinates? = null
+}
+
+/**
+ * Fixed-height (86 dp) drawer cell: avoids onGloballyPositioned so 120 Hz scrolling stays allocation-free,
+ * reading LayoutCoordinates only when tapped (for clip-reveal bounds) or long-pressed (for menu anchor).
+ *
+ * Sabit yükseklikli (86 dp) çekmece hücresi: 120 Hz kaydırmada nesne üretmemek için onGloballyPositioned
+ * kullanmaz; LayoutCoordinates'i yalnız dokununca (açılış sınırları) ya da uzun basınca (menü çapası) okur.
+ */
 @Composable
-private fun DrawerSearchPanel(
-    voiceSearchAvailable: Boolean,
-    onSearchClick: () -> Unit,
-    onVoiceClick: () -> Unit,
+private fun DrawerAppCell(
+    entry: AppEntry,
+    themedIcons: Boolean,
+    iconShape: IconShape,
+    iconSize: Dp,
+    showLabel: Boolean,
+    isNew: Boolean,
+    hasBadge: Boolean,
+    onClick: (Rect?) -> Unit,
+    onLongClick: (DrawerMenuAnchor) -> Unit,
+) {
+    val coordsRef = remember { CoordinatesRef() }
+    val cellHeight = if (iconSize > 56.dp) 94.dp else CELL_HEIGHT_DP.dp
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(cellHeight),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        AppIcon(
+            key = entry.key,
+            label = entry.label,
+            themed = themedIcons,
+            onClick = {
+                val coords = coordsRef.value
+                val rect = if (coords != null && coords.isAttached) {
+                    val b = coords.boundsInRoot()
+                    Rect(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt())
+                } else {
+                    null
+                }
+                onClick(rect)
+            },
+            onLongClick = {
+                val coords = coordsRef.value
+                if (coords != null && coords.isAttached) {
+                    val b = coords.boundsInRoot()
+                    onLongClick(DrawerMenuAnchor(b.left, b.top, b.right, b.bottom))
+                }
+            },
+            showLabel = showLabel,
+            onWallpaper = false,
+            iconShape = iconShape,
+            iconSize = iconSize,
+            // Both new-app indicator and notification dot share the 10 dp top-right vurgu dot slot.
+            // Hem yeni uygulama göstergesi hem bildirim noktası sağ üstteki 10 dp vurgu nokta yerini paylaşır.
+            badge = isNew || hasBadge,
+            modifier = Modifier.onPlaced { coords -> coordsRef.value = coords },
+        )
+    }
+}
+
+/**
+ * Right-edge 44 dp touch alphabet scrubber paired with a 72 dp tonal teardrop bubble to the left of
+ * the finger. Jumps without animation and fades the bubble out in 120 ms on release.
+ *
+ * Sağ kenarda 44 dp dokunma alanlı harf kaydırıcı ve parmağın solunda 72 dp ton damla balonu.
+ * Animasyonsuz atlar ve bırakınca balon 120 ms'de söner.
+ */
+@Composable
+private fun AlphabetScrubberWithBubble(
+    letters: List<DrawerLetter>,
+    activeLetter: String?,
+    scrubbing: Boolean,
+    bubbleLetter: String?,
+    scrubTouchYPx: Float?,
+    onSelectLetter: (DrawerLetter) -> Unit,
+    onScrubMove: (Float) -> Unit,
+    onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = colors.yuzey2,
-        border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
-        shadowElevation = 6.dp,
+    val motion = RubyTheme.motion
+    val density = LocalDensity.current
+
+    val bubbleAlpha by animateFloatAsState(
+        targetValue = if (scrubbing) 1f else 0f,
+        animationSpec = if (scrubbing) snap() else motion.tweenSpec(BUBBLE_FADE_MS),
+        label = "drawer_scrubber_bubble",
+    )
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        Box(modifier = Modifier.padding(12.dp)) {
-            Row(
+        val rowHeight = if (letters.isNotEmpty()) {
+            minOf(24.dp, maxHeight / letters.size)
+        } else {
+            24.dp
+        }
+        val columnHeightDp = rowHeight * letters.size
+        val columnHeightPx = with(density) { columnHeightDp.toPx() }.coerceAtLeast(1f)
+        val bubbleSizePx = with(density) { BUBBLE_SIZE_DP.dp.toPx() }
+
+        // Inner box shares the exact vertical height of the letter column so finger Y maps 1:1 to bubble Y.
+        // İç kutu harf sütunuyla aynı dikey yüksekliği paylaşır; parmak Y'si doğrudan balon Y'sine eşlenir.
+        Box(
+            modifier = Modifier.height(columnHeightDp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            if (bubbleAlpha > 0.01f && bubbleLetter != null) {
+                val centerY = scrubTouchYPx ?: run {
+                    val idx = letters.indexOfFirst { it.label == bubbleLetter }.coerceAtLeast(0)
+                    ((idx + 0.5f) / letters.size.coerceAtLeast(1)) * columnHeightPx
+                }
+                val maxTop = (columnHeightPx - bubbleSizePx).coerceAtLeast(0f)
+                val topY = (centerY - bubbleSizePx * 0.5f).coerceIn(0f, maxTop)
+
+                Box(
+                    modifier = Modifier
+                        .padding(end = 52.dp)
+                        .graphicsLayer {
+                            translationY = topY
+                            alpha = bubbleAlpha
+                        }
+                        .size(BUBBLE_SIZE_DP.dp)
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = 36.dp,
+                                topEnd = 8.dp,
+                                bottomEnd = 36.dp,
+                                bottomStart = 36.dp,
+                            ),
+                        )
+                        .background(colors.ton),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = bubbleLetter,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.tonUstu,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // 44 dp touch target; systemGestureExclusion prevents Android's edge-back gesture from stealing scrubs.
+            // 44 dp dokunma alanı; systemGestureExclusion, Android kenar geri hareketinin kaydırmayı çalmasını önler.
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(CircleShape)
-                    .background(colors.yuzey3)
-                    .clickable(role = Role.Button, onClick = onSearchClick)
-                    .padding(start = 16.dp, end = if (voiceSearchAvailable) 4.dp else 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .width(44.dp)
+                    .height(columnHeightDp)
+                    .systemGestureExclusion()
+                    .pointerInput(letters, columnHeightPx) {
+                        if (letters.isEmpty() || columnHeightPx <= 0f) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var lastIndex = -1
+                            fun dispatchForY(y: Float) {
+                                val clampedY = y.coerceIn(0f, columnHeightPx)
+                                onScrubMove(clampedY)
+                                val idx = ((clampedY / columnHeightPx) * letters.size)
+                                    .toInt()
+                                    .coerceIn(0, letters.lastIndex)
+                                if (idx != lastIndex) {
+                                    lastIndex = idx
+                                    onSelectLetter(letters[idx])
+                                }
+                            }
+                            down.consume()
+                            dispatchForY(down.position.y)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    onScrubEnd()
+                                    break
+                                }
+                                change.consume()
+                                dispatchForY(change.position.y)
+                            }
+                        }
+                    },
+                horizontalAlignment = Alignment.End,
             ) {
-                Icon(
-                    imageVector = RubyIcons.Search,
-                    contentDescription = null,
-                    tint = colors.yazi2,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.drawer_search_placeholder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.yazi2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (voiceSearchAvailable) {
+                letters.forEach { letter ->
+                    val isActive = letter.label == activeLetter
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .padding(end = 4.dp)
+                            .height(rowHeight)
+                            .width(22.dp)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button, onClick = onVoiceClick),
+                            .background(if (isActive) colors.ton else colors.yuzey1.copy(alpha = 0f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = DrawerIcons.Mic,
-                            contentDescription = stringResource(R.string.drawer_voice_search),
-                            tint = colors.yazi2,
-                            modifier = Modifier.size(22.dp),
+                        Text(
+                            text = letter.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isActive) colors.tonUstu else colors.yazi2,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -636,5 +912,290 @@ private fun DrawerSearchPanel(
     }
 }
 
+/**
+ * Floating bottom panel whose surface width and height stay fixed while its inner content
+ * crossfades (200 ms, no AnimatedContent) between the search pill and the drawer settings bar.
+ *
+ * Dış yüzey genişliği ve yüksekliği sabit kalan yüzen alt panel; iç içerik arama hapı ile çekmece
+ * ayarları çubuğu arasında çapraz geçiş yapar (200 ms, AnimatedContent yok).
+ */
+@Composable
+private fun DrawerBottomPanel(
+    showSettingsBar: Boolean,
+    sort: DrawerSort,
+    gridColumns: Int,
+    hiddenCount: Int,
+    voiceSearchAvailable: Boolean,
+    onOpenSearch: () -> Unit,
+    onVoiceClick: () -> Unit,
+    onCycleSort: () -> Unit,
+    onCycleColumns: () -> Unit,
+    onOpenHidden: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val motion = RubyTheme.motion
+    val progress by animateFloatAsState(
+        targetValue = if (showSettingsBar) 1f else 0f,
+        animationSpec = motion.tweenSpec(BOTTOM_MORPH_MS),
+        label = "drawer_bottom_morph",
+    )
+
+    // Grid rows scroll behind the floating panel; a short fade into the drawer surface keeps icon slices from
+    // showing below and around it (functional scrim, not decoration).
+    // Izgara satırları yüzen panelin arkasından geçer; çekmece yüzeyine kısa bir geçiş, altında ve yanlarında
+    // yarım simge parçaları görünmesin diye (süs değil, işlevsel örtü).
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to colors.yuzey1.copy(alpha = 0f),
+                    0.3f to colors.yuzey1,
+                ),
+            )
+            .padding(top = 20.dp),
+    ) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = colors.yuzey2,
+        border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
+        shadowElevation = 6.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .height(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (progress < 0.99f) {
+                DrawerSearchPillContent(
+                    voiceSearchAvailable = voiceSearchAvailable,
+                    enabled = !showSettingsBar,
+                    onSearchClick = onOpenSearch,
+                    onVoiceClick = onVoiceClick,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = (1f - progress).coerceIn(0f, 1f) },
+                )
+            }
+
+            if (progress > 0.01f) {
+                DrawerSettingsBarContent(
+                    sort = sort,
+                    gridColumns = gridColumns,
+                    hiddenCount = hiddenCount,
+                    enabled = showSettingsBar,
+                    onOpenSearch = onOpenSearch,
+                    onCycleSort = onCycleSort,
+                    onCycleColumns = onCycleColumns,
+                    onOpenHidden = onOpenHidden,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = progress.coerceIn(0f, 1f) },
+                )
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun DrawerSearchPillContent(
+    voiceSearchAvailable: Boolean,
+    enabled: Boolean,
+    onSearchClick: () -> Unit,
+    onVoiceClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.yuzey3)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onSearchClick)
+            .padding(start = 16.dp, end = if (voiceSearchAvailable) 2.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = RubyIcons.Search,
+            contentDescription = null,
+            tint = colors.yazi2,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = stringResource(R.string.drawer_search_placeholder),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.yazi2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (voiceSearchAvailable) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onVoiceClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = DrawerIcons.Mic,
+                    contentDescription = stringResource(R.string.drawer_voice_search),
+                    tint = colors.yazi2,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerSettingsBarContent(
+    sort: DrawerSort,
+    gridColumns: Int,
+    hiddenCount: Int,
+    enabled: Boolean,
+    onOpenSearch: () -> Unit,
+    onCycleSort: () -> Unit,
+    onCycleColumns: () -> Unit,
+    onOpenHidden: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val sortLabel = stringResource(
+        when (sort) {
+            DrawerSort.AZ -> R.string.drawer_sort_az
+            DrawerSort.FREQUENT -> R.string.drawer_sort_frequent
+            DrawerSort.RECENT -> R.string.drawer_sort_recent
+        },
+    )
+    val sortCd = stringResource(R.string.drawer_sort_cd, sortLabel)
+    val columnsCd = stringResource(R.string.drawer_columns_cd, gridColumns)
+    val hiddenLabel = stringResource(R.string.drawer_hidden_pill, hiddenCount)
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 48 dp tonal search circle button. / 48 dp ton arama daire düğmesi.
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(colors.ton)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onOpenSearch),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = RubyIcons.Search,
+                contentDescription = stringResource(R.string.drawer_search_action),
+                tint = colors.tonUstu,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        // Sort pill: cycles A–Z -> Frequent -> Recent. / Sıralama hapı: A–Z -> Sık -> Yeni döngüsü.
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(44.dp)
+                .clip(CircleShape)
+                .background(colors.yuzey3)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onCycleSort)
+                .semantics { contentDescription = sortCd }
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = DrawerIcons.Sort,
+                contentDescription = null,
+                tint = colors.yazi2,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = sortLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Grid columns pill: toggles 4 / 5. / Sütun hapı: 4 / 5 arasında değiştirir.
+        Row(
+            modifier = Modifier
+                .widthIn(min = 56.dp)
+                .height(44.dp)
+                .clip(CircleShape)
+                .background(colors.yuzey3)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onCycleColumns)
+                .semantics { contentDescription = columnsCd }
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = RubyIcons.GridView,
+                contentDescription = null,
+                tint = colors.yazi2,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = gridColumns.toString(),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                color = colors.yazi,
+                maxLines = 1,
+            )
+        }
+
+        // Hidden apps pill: "Hidden N" / "Gizli N", opens bottom sheet. / Gizli uygulamalar hapı: alt sayfayı açar.
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(44.dp)
+                .clip(CircleShape)
+                .background(colors.yuzey3)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onOpenHidden)
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = RubyIcons.VisibilityOff,
+                contentDescription = null,
+                tint = colors.yazi2,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = hiddenLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 private const val CLOSE_FLING_VELOCITY = 650f
 private const val CLOSE_THRESHOLD = 0.25f
+private const val CONTENT_REVEAL_SHIFT_DP = 24f
+private const val SCROLL_MORPH_THRESHOLD_DP = 24
+private const val SCROLL_DIRECTION_HYSTERESIS_DP = 8
+private const val CELL_HEIGHT_DP = 86
+private const val FREQUENT_SLOTS = 4
+private const val BUBBLE_SIZE_DP = 72
+private const val BUBBLE_FADE_MS = 120
+private const val BOTTOM_MORPH_MS = 200

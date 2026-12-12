@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -58,11 +59,14 @@ import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
+import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.vm.AppMenuState
 import com.shurai.ruby.feature.home.vm.MenuPoint
 import com.shurai.ruby.feature.home.vm.OpenFolderState
 import com.shurai.ruby.feature.home.vm.ShortcutRow
+import com.shurai.ruby.feature.home.vm.WidgetMenuState
 import kotlin.math.roundToInt
 
 /**
@@ -76,6 +80,10 @@ import kotlin.math.roundToInt
 internal fun HomeAppMenuOverlay(
     state: AppMenuState,
     themedIcons: Boolean,
+    iconShape: IconShape,
+    iconSize: Dp,
+    showLabels: Boolean,
+    layoutLocked: Boolean,
     onWallpaper: Boolean,
     onDismiss: () -> Unit,
     onShortcutClick: (AppShortcut) -> Unit,
@@ -117,6 +125,7 @@ internal fun HomeAppMenuOverlay(
                     key = state.entry.key,
                     themed = themedIcons,
                     size = AppIconDefaults.IconSize,
+                    iconShape = iconShape,
                 )
             } else {
                 AppIcon(
@@ -124,8 +133,10 @@ internal fun HomeAppMenuOverlay(
                     label = state.entry.label,
                     themed = themedIcons,
                     onClick = onDismiss,
-                    showLabel = true,
+                    showLabel = showLabels,
                     onWallpaper = onWallpaper,
+                    iconShape = iconShape,
+                    iconSize = iconSize,
                 )
             }
         }
@@ -177,12 +188,14 @@ internal fun HomeAppMenuOverlay(
                         onClick = { onAppInfo(state.entry.key) },
                         modifier = Modifier.weight(1f),
                     )
-                    MenuFooterButton(
-                        icon = HomeIcons.RemoveFromHome,
-                        label = stringResource(R.string.home_action_remove),
-                        onClick = { onRemove(state.placedItemId) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (!layoutLocked) {
+                        MenuFooterButton(
+                            icon = HomeIcons.RemoveFromHome,
+                            label = stringResource(R.string.home_action_remove),
+                            onClick = { onRemove(state.placedItemId) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     MenuFooterButton(
                         icon = if (state.isSystemApp) HomeIcons.Disable else RubyIcons.Delete,
                         label = stringResource(
@@ -286,7 +299,9 @@ private fun MenuFooterButton(
 @Composable
 internal fun HomeEmptySpaceMenuOverlay(
     point: MenuPoint,
+    layoutLocked: Boolean,
     onDismiss: () -> Unit,
+    onAddWidget: () -> Unit,
     onWallpaper: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -311,7 +326,7 @@ internal fun HomeEmptySpaceMenuOverlay(
         val screenW = constraints.maxWidth
         val screenH = constraints.maxHeight
         val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
-        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 112.dp.roundToPx() }
+        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 164.dp.roundToPx() }
         val minY = statusTopPx + marginPx
         val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
         val menuX = (point.x.roundToInt() - effectiveW / 2)
@@ -334,6 +349,14 @@ internal fun HomeEmptySpaceMenuOverlay(
             shadowElevation = 6.dp,
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                if (!layoutLocked) {
+                    EmptyMenuRow(
+                        icon = RubyIcons.Widgets,
+                        label = stringResource(R.string.home_menu_add_widget),
+                        onClick = onAddWidget,
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = colors.kenar)
+                }
                 EmptyMenuRow(
                     icon = RubyIcons.Wallpaper,
                     label = stringResource(R.string.home_menu_wallpaper),
@@ -344,6 +367,100 @@ internal fun HomeEmptySpaceMenuOverlay(
                     icon = RubyIcons.Settings,
                     label = stringResource(R.string.home_menu_settings),
                     onClick = onSettings,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Long-press menu for a placed widget: Remove, plus size toggle (4×2 / 4×1) for Music widgets.
+ * Yerleştirilmiş widget uzun basma menüsü: Kaldır, Müzik widget'larında ek olarak boyut değişimi (4×2 / 4×1).
+ */
+@Composable
+internal fun HomeWidgetMenuOverlay(
+    state: WidgetMenuState,
+    onDismiss: () -> Unit,
+    onResize: (Long, WidgetKind) -> Unit,
+    onRemove: (Long) -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val density = LocalDensity.current
+    val statusTopPx = WindowInsets.statusBars.getTop(density)
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val gapPx = with(density) { 10.dp.roundToPx() }
+    val marginPx = with(density) { 12.dp.roundToPx() }
+    val menuWidthPx = with(density) { 220.dp.roundToPx() }
+    var menuSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val alternateMusicKind = when (state.kind) {
+        WidgetKind.MUSIC -> WidgetKind.MUSIC_COMPACT
+        WidgetKind.MUSIC_COMPACT -> WidgetKind.MUSIC
+        else -> null
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.zemin.copy(alpha = 0.55f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+    ) {
+        val screenW = constraints.maxWidth
+        val screenH = constraints.maxHeight
+        val anchorCenterX = ((state.anchor.left + state.anchor.right) * 0.5f).roundToInt()
+        val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
+        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 112.dp.roundToPx() }
+        val minY = statusTopPx + marginPx
+        val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
+        val aboveY = state.anchor.top.roundToInt() - gapPx - effectiveH
+        val belowY = state.anchor.bottom.roundToInt() + gapPx
+        val menuY = when {
+            belowY <= maxY -> belowY
+            aboveY >= minY -> aboveY
+            else -> ((state.anchor.top + state.anchor.bottom) * 0.5f - effectiveH / 2f)
+                .roundToInt()
+                .coerceIn(minY, maxY)
+        }
+        val menuX = (anchorCenterX - effectiveW / 2)
+            .coerceIn(marginPx, (screenW - marginPx - effectiveW).coerceAtLeast(marginPx))
+
+        Surface(
+            modifier = Modifier
+                .offset { IntOffset(menuX, menuY) }
+                .width(220.dp)
+                .onSizeChanged { menuSize = it }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(20.dp),
+            color = colors.yuzey2,
+            border = BorderStroke(1.dp, colors.kenar),
+            shadowElevation = 6.dp,
+        ) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                if (alternateMusicKind != null) {
+                    val labelRes = if (alternateMusicKind == WidgetKind.MUSIC_COMPACT) {
+                        R.string.widget_action_size_compact
+                    } else {
+                        R.string.widget_action_size_large
+                    }
+                    EmptyMenuRow(
+                        icon = RubyIcons.AspectRatio,
+                        label = stringResource(labelRes),
+                        onClick = { onResize(state.placedItemId, alternateMusicKind) },
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = colors.kenar)
+                }
+                EmptyMenuRow(
+                    icon = HomeIcons.RemoveFromHome,
+                    label = stringResource(R.string.widget_action_remove),
+                    onClick = { onRemove(state.placedItemId) },
                 )
             }
         }
@@ -390,6 +507,10 @@ private fun EmptyMenuRow(
 internal fun HomeFolderOverlay(
     folder: OpenFolderState,
     themedIcons: Boolean,
+    iconShape: IconShape,
+    iconSize: Dp,
+    showLabels: Boolean,
+    badgedPackages: Set<String>,
     onDismiss: () -> Unit,
     onAppClick: (AppKey) -> Unit,
 ) {
@@ -452,7 +573,11 @@ internal fun HomeFolderOverlay(
                                             label = entry.label,
                                             themed = themedIcons,
                                             onClick = { onAppClick(entry.key) },
+                                            showLabel = showLabels,
                                             onWallpaper = false,
+                                            iconShape = iconShape,
+                                            iconSize = iconSize,
+                                            badge = entry.key.packageName in badgedPackages,
                                         )
                                     }
                                 }

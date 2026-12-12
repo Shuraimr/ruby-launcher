@@ -20,8 +20,16 @@ val homeModule = module {
             appLauncher = get(),
             shortcutsSource = get(),
             systemActions = get(),
+            lockActionBridge = get(),
+            notificationBridge = get(),
             atAGlanceSource = get(),
             extras = get(),
+            musicSource = get(),
+            calendarSource = get(),
+            clockSource = get(),
+            batterySource = get(),
+            quickSource = get(),
+            contactsSource = get(),
         )
     }
 }

@@ -5,8 +5,19 @@
     <string name="drawer_settings">Launcher settings</string>
     <string name="drawer_tab_personal">Personal</string>
     <string name="drawer_tab_work">Work</string>
+    <string name="drawer_frequent_title">Frequently used</string>
     <string name="drawer_search_placeholder">Search apps, contacts, settings</string>
+    <string name="drawer_search_action">Search</string>
     <string name="drawer_voice_search">Voice search</string>
+    <string name="drawer_sort_az">A–Z</string>
+    <string name="drawer_sort_frequent">Frequent</string>
+    <string name="drawer_sort_recent">Recent</string>
+    <string name="drawer_sort_cd">Sort order: %1$s</string>
+    <string name="drawer_columns_cd">Grid columns: %1$d</string>
+    <string name="drawer_hidden_pill">Hidden %1$d</string>
+    <string name="drawer_hidden_sheet_title">Hidden apps</string>
+    <string name="drawer_hidden_empty">No hidden apps</string>
+    <string name="drawer_hidden_unhide">Show</string>
     <string name="drawer_action_add_home">Add to home</string>
     <string name="drawer_action_disable">Disable</string>
 </resources>

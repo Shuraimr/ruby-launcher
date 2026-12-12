@@ -1,36 +1,83 @@
-// SettingsViewModel: exposes launcher preferences, installed apps, wallpaper colors, default-home status and updater state.
-// SettingsViewModel: başlatıcı tercihlerini, uygulamaları, duvar kâğıdı renklerini, varsayılan ana ekranı ve güncelleyiciyi sunar.
+// SettingsViewModel: exposes launcher preferences, installed apps, placed widgets, wallpaper colors,
+// system permission states (default home, notification listener, accessibility lock), updater & backup state.
+// SettingsViewModel: başlatıcı tercihlerini, kurulu uygulamaları, yerleştirilmiş widget'ları, duvar kâğıdı
+// renklerini, sistem izin durumlarını (varsayılan ana ekran, bildirim dinleyici, erişilebilirlik), güncelleyici ve yedek durumunu sunar.
 package com.shurai.ruby.feature.settings.vm
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shurai.ruby.core.data.AppsRepository
+import com.shurai.ruby.core.data.BackupExportResult
+import com.shurai.ruby.core.data.BackupInspectResult
+import com.shurai.ruby.core.data.BackupRepository
+import com.shurai.ruby.core.data.BackupRestoreResult
+import com.shurai.ruby.core.data.HomeRepository
+import com.shurai.ruby.core.data.ParsedBackup
 import com.shurai.ruby.core.data.SettingsRepository
+import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
+import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.DrawerSort
+import com.shurai.ruby.core.model.HapticsLevel
+import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.SwipeDownAction
+import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.WebSearchEngine
+import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.platform.LockServiceComponent
 import com.shurai.ruby.core.platform.SystemActions
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.core.platform.WallpaperSource
+import com.shurai.ruby.core.platform.widget.NotificationListenerComponent
 import com.shurai.ruby.core.update.UpdateRepository
 import com.shurai.ruby.core.update.UpdateUiModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+@Immutable
+data class PendingRestoreSummary(
+    val appsCount: Int,
+    val widgetsCount: Int,
+    val skippedAppsCount: Int,
+)
+
+sealed interface BackupStatus {
+    data object Idle : BackupStatus
+    data object Exported : BackupStatus
+    data class Restored(val skippedAppsCount: Int) : BackupStatus
+    data object InvalidFile : BackupStatus
+    data class UnsupportedVersion(val version: Int) : BackupStatus
+    data object IoError : BackupStatus
+}
+
+@Immutable
+data class BackupUiState(
+    val busy: Boolean = false,
+    val status: BackupStatus = BackupStatus.Idle,
+    val pendingRestore: PendingRestoreSummary? = null,
+)
 
 @Immutable
 data class SettingsUiState(
     val settings: Settings = Settings(),
     val allApps: List<AppEntry> = emptyList(),
+    val placedWidgets: List<WidgetKind> = emptyList(),
     val systemWallpaperColors: SystemWallpaperColors = SystemWallpaperColors(),
     val isDefaultHome: Boolean = true,
+    val notificationListenerGranted: Boolean = false,
+    val lockServiceEnabled: Boolean = false,
     val versionName: String = "",
     val updateState: UpdateUiModel = UpdateUiModel.Idle,
     val includePrerelease: Boolean = true,
+    val backup: BackupUiState = BackupUiState(),
 ) {
     /** Count of currently installed apps marked hidden. / Gizli işaretli kurulu uygulama sayısı. */
     val hiddenInstalledCount: Int
@@ -39,10 +86,23 @@ data class SettingsUiState(
 
 sealed interface SettingsEvent {
     data class SetGridColumns(val columns: Int) : SettingsEvent
+    data class SetGridRows(val rows: Int) : SettingsEvent
     data class SetGlanceEnabled(val enabled: Boolean) : SettingsEvent
+    data class SetLayoutLocked(val locked: Boolean) : SettingsEvent
+    data class SetDrawerSort(val sort: DrawerSort) : SettingsEvent
+    data class SetDrawerFrequent(val enabled: Boolean) : SettingsEvent
     data class SetAppHidden(val appId: String, val hidden: Boolean) : SettingsEvent
+    data class SetSwipeUp(val action: SwipeUpAction) : SettingsEvent
+    data class SetSwipeDown(val action: SwipeDownAction) : SettingsEvent
+    data class SetDoubleTap(val action: DoubleTapAction) : SettingsEvent
     data class SetSearchProviderEnabled(val providerId: String, val enabled: Boolean) : SettingsEvent
     data class SetWebSearchEngine(val engine: WebSearchEngine) : SettingsEvent
+    data class SetNotificationDots(val enabled: Boolean) : SettingsEvent
+    data class SetAnimationSpeed(val speed: AnimationSpeed) : SettingsEvent
+    data class SetHaptics(val level: HapticsLevel) : SettingsEvent
+    data object OpenNotificationListenerSettings : SettingsEvent
+    data object OpenAccessibilitySettings : SettingsEvent
+    data class OpenUrl(val url: String) : SettingsEvent
     data object RefreshDefaultHome : SettingsEvent
     data object AutoCheckUpdates : SettingsEvent
     data object CheckForUpdates : SettingsEvent
@@ -50,49 +110,74 @@ sealed interface SettingsEvent {
     data object CancelUpdateDownload : SettingsEvent
     data object InstallUpdate : SettingsEvent
     data class SetIncludePrerelease(val enabled: Boolean) : SettingsEvent
+    data class ExportBackup(val uri: Uri) : SettingsEvent
+    data class InspectBackup(val uri: Uri) : SettingsEvent
+    data object ConfirmRestoreBackup : SettingsEvent
+    data object CancelRestoreBackup : SettingsEvent
 }
 
-private data class SystemAndUpdateState(
-    val isDefaultHome: Boolean,
-    val versionName: String,
-    val updateState: UpdateUiModel,
-    val includePrerelease: Boolean,
+private data class SystemFlags(
+    val isDefaultHome: Boolean = true,
+    val notificationListenerGranted: Boolean = false,
+    val lockServiceEnabled: Boolean = false,
+    val versionName: String = "",
+)
+
+private data class RepoBundle(
+    val settings: Settings,
+    val allApps: List<AppEntry>,
+    val placedWidgets: List<WidgetKind>,
+    val wallpaperColors: SystemWallpaperColors,
 )
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     appsRepository: AppsRepository,
+    homeRepository: HomeRepository,
     private val wallpaperSource: WallpaperSource,
     private val systemActions: SystemActions,
     private val updateRepository: UpdateRepository,
+    private val backupRepository: BackupRepository,
+    private val notificationListenerComponent: NotificationListenerComponent,
+    private val lockServiceComponent: LockServiceComponent,
 ) : ViewModel() {
 
-    private val isDefaultHome = MutableStateFlow(true)
-    private val versionName = MutableStateFlow("")
+    private val systemFlags = MutableStateFlow(SystemFlags())
+    private val backupUiState = MutableStateFlow(BackupUiState())
+    private var pendingParsedBackup: ParsedBackup? = null
 
-    private val systemAndUpdate = combine(
-        isDefaultHome,
-        versionName,
-        updateRepository.state,
-        updateRepository.includePrerelease,
-    ) { defaultHome, version, updateState, includePrerelease ->
-        SystemAndUpdateState(defaultHome, version, updateState, includePrerelease)
+    private val placedWidgetsFlow = homeRepository.layout.map { layout ->
+        layout.page(0).mapNotNull { (it.item as? HomeItem.Widget)?.kind }
+    }
+
+    private val repoBundle = combine(
+        settingsRepository.settings,
+        appsRepository.allApps,
+        placedWidgetsFlow,
+        wallpaperSource.colors,
+    ) { settings, apps, widgets, wallpaperColors ->
+        RepoBundle(settings, apps, widgets, wallpaperColors)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
-        settingsRepository.settings,
-        appsRepository.allApps,
-        wallpaperSource.colors,
-        systemAndUpdate,
-    ) { settings, apps, wallpaperColors, sys ->
+        repoBundle,
+        systemFlags,
+        updateRepository.state,
+        updateRepository.includePrerelease,
+        backupUiState,
+    ) { repo, sys, updateState, includePre, backup ->
         SettingsUiState(
-            settings = settings,
-            allApps = apps,
-            systemWallpaperColors = wallpaperColors,
+            settings = repo.settings,
+            allApps = repo.allApps,
+            placedWidgets = repo.placedWidgets,
+            systemWallpaperColors = repo.wallpaperColors,
             isDefaultHome = sys.isDefaultHome,
+            notificationListenerGranted = sys.notificationListenerGranted,
+            lockServiceEnabled = sys.lockServiceEnabled,
             versionName = sys.versionName,
-            updateState = sys.updateState,
-            includePrerelease = sys.includePrerelease,
+            updateState = updateState,
+            includePrerelease = includePre,
+            backup = backup,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -104,18 +189,48 @@ class SettingsViewModel(
         refreshSystemInfo()
     }
 
+    fun suggestedBackupFileName(): String = backupRepository.suggestedFileName()
+
     fun onEvent(event: SettingsEvent) {
         when (event) {
             is SettingsEvent.SetGridColumns -> viewModelScope.launch {
                 settingsRepository.setGridColumns(event.columns)
             }
 
+            is SettingsEvent.SetGridRows -> viewModelScope.launch {
+                settingsRepository.setGridRows(event.rows)
+            }
+
             is SettingsEvent.SetGlanceEnabled -> viewModelScope.launch {
                 settingsRepository.setGlanceEnabled(event.enabled)
             }
 
+            is SettingsEvent.SetLayoutLocked -> viewModelScope.launch {
+                settingsRepository.setLayoutLocked(event.locked)
+            }
+
+            is SettingsEvent.SetDrawerSort -> viewModelScope.launch {
+                settingsRepository.setDrawerSort(event.sort)
+            }
+
+            is SettingsEvent.SetDrawerFrequent -> viewModelScope.launch {
+                settingsRepository.setDrawerFrequent(event.enabled)
+            }
+
             is SettingsEvent.SetAppHidden -> viewModelScope.launch {
                 settingsRepository.setAppHidden(event.appId, event.hidden)
+            }
+
+            is SettingsEvent.SetSwipeUp -> viewModelScope.launch {
+                settingsRepository.setSwipeUp(event.action)
+            }
+
+            is SettingsEvent.SetSwipeDown -> viewModelScope.launch {
+                settingsRepository.setSwipeDown(event.action)
+            }
+
+            is SettingsEvent.SetDoubleTap -> viewModelScope.launch {
+                settingsRepository.setDoubleTap(event.action)
             }
 
             is SettingsEvent.SetSearchProviderEnabled -> viewModelScope.launch {
@@ -126,10 +241,34 @@ class SettingsViewModel(
                 settingsRepository.setWebSearchEngine(event.engine)
             }
 
-            SettingsEvent.RefreshDefaultHome -> viewModelScope.launch {
-                isDefaultHome.value = systemActions.isDefaultHome()
-                wallpaperSource.refreshColors()
+            is SettingsEvent.SetNotificationDots -> viewModelScope.launch {
+                settingsRepository.setNotificationDots(event.enabled)
+                if (event.enabled && !systemFlags.value.notificationListenerGranted) {
+                    systemActions.openNotificationListenerSettings(notificationListenerComponent.componentName)
+                }
             }
+
+            is SettingsEvent.SetAnimationSpeed -> viewModelScope.launch {
+                settingsRepository.setAnimationSpeed(event.speed)
+            }
+
+            is SettingsEvent.SetHaptics -> viewModelScope.launch {
+                settingsRepository.setHaptics(event.level)
+            }
+
+            SettingsEvent.OpenNotificationListenerSettings -> viewModelScope.launch {
+                systemActions.openNotificationListenerSettings(notificationListenerComponent.componentName)
+            }
+
+            SettingsEvent.OpenAccessibilitySettings -> viewModelScope.launch {
+                systemActions.openAccessibilitySettings()
+            }
+
+            is SettingsEvent.OpenUrl -> viewModelScope.launch {
+                systemActions.openUrl(event.url)
+            }
+
+            SettingsEvent.RefreshDefaultHome -> refreshSystemInfo(refreshWallpaper = true)
 
             SettingsEvent.AutoCheckUpdates -> updateRepository.check(force = false)
 
@@ -144,13 +283,111 @@ class SettingsViewModel(
             is SettingsEvent.SetIncludePrerelease -> viewModelScope.launch {
                 updateRepository.setIncludePrerelease(event.enabled)
             }
+
+            is SettingsEvent.ExportBackup -> exportBackup(event.uri)
+
+            is SettingsEvent.InspectBackup -> inspectBackup(event.uri)
+
+            SettingsEvent.ConfirmRestoreBackup -> confirmRestore()
+
+            SettingsEvent.CancelRestoreBackup -> {
+                pendingParsedBackup = null
+                backupUiState.value = backupUiState.value.copy(pendingRestore = null)
+            }
         }
     }
 
-    private fun refreshSystemInfo() {
+    private fun exportBackup(uri: Uri) {
+        if (backupUiState.value.busy) return
         viewModelScope.launch {
-            isDefaultHome.value = systemActions.isDefaultHome()
-            versionName.value = systemActions.versionName()
+            backupUiState.value = BackupUiState(busy = true)
+            val result = backupRepository.exportToUri(uri, systemFlags.value.versionName)
+            backupUiState.value = BackupUiState(
+                busy = false,
+                status = when (result) {
+                    BackupExportResult.Success -> BackupStatus.Exported
+                    BackupExportResult.WriteError -> BackupStatus.IoError
+                },
+            )
+        }
+    }
+
+    private fun inspectBackup(uri: Uri) {
+        if (backupUiState.value.busy) return
+        viewModelScope.launch {
+            backupUiState.value = BackupUiState(busy = true)
+            when (val result = backupRepository.inspectFromUri(uri)) {
+                is BackupInspectResult.Valid -> {
+                    pendingParsedBackup = result.backup
+                    backupUiState.value = BackupUiState(
+                        busy = false,
+                        pendingRestore = PendingRestoreSummary(
+                            appsCount = result.backup.installedMatchCount,
+                            widgetsCount = result.backup.widgets.size,
+                            skippedAppsCount = result.backup.skippedAppsCount,
+                        ),
+                    )
+                }
+
+                is BackupInspectResult.UnsupportedVersion -> {
+                    pendingParsedBackup = null
+                    backupUiState.value = BackupUiState(
+                        busy = false,
+                        status = BackupStatus.UnsupportedVersion(result.foundVersion),
+                    )
+                }
+
+                BackupInspectResult.InvalidFormat -> {
+                    pendingParsedBackup = null
+                    backupUiState.value = BackupUiState(
+                        busy = false,
+                        status = BackupStatus.InvalidFile,
+                    )
+                }
+
+                BackupInspectResult.ReadError -> {
+                    pendingParsedBackup = null
+                    backupUiState.value = BackupUiState(
+                        busy = false,
+                        status = BackupStatus.IoError,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun confirmRestore() {
+        val parsed = pendingParsedBackup ?: return
+        if (backupUiState.value.busy) return
+        viewModelScope.launch {
+            backupUiState.value = BackupUiState(busy = true)
+            val result = backupRepository.restore(parsed)
+            pendingParsedBackup = null
+            backupUiState.value = BackupUiState(
+                busy = false,
+                status = when (result) {
+                    is BackupRestoreResult.Success -> BackupStatus.Restored(result.skippedAppsCount)
+                    BackupRestoreResult.Failed -> BackupStatus.IoError
+                },
+            )
+        }
+    }
+
+    private fun refreshSystemInfo(refreshWallpaper: Boolean = false) {
+        viewModelScope.launch {
+            val defaultHome = systemActions.isDefaultHome()
+            val notifGranted = systemActions.isNotificationListenerEnabled(notificationListenerComponent.componentName)
+            val lockEnabled = systemActions.isAccessibilityServiceEnabled(lockServiceComponent.componentName)
+            val version = systemFlags.value.versionName.ifEmpty { systemActions.versionName() }
+            systemFlags.value = SystemFlags(
+                isDefaultHome = defaultHome,
+                notificationListenerGranted = notifGranted,
+                lockServiceEnabled = lockEnabled,
+                versionName = version,
+            )
+            if (refreshWallpaper) {
+                wallpaperSource.refreshColors()
+            }
         }
     }
 }

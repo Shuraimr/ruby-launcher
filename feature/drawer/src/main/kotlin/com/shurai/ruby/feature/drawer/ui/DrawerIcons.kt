@@ -28,6 +28,13 @@ internal object DrawerIcons {
                 "M12,20c-1.85,0 -3.55,-0.63 -4.9,-1.69L18.31,7.1C19.37,8.45 20,10.15 20,12c0,4.42 -3.58,8 -8,8z",
         )
     }
+
+    val Sort: ImageVector by lazy {
+        vector(
+            "Sort",
+            "M3,18h6v-2H3v2zM3,6v2h18V6H3zm0,7h12v-2H3v2z",
+        )
+    }
 }
 
 private fun vector(name: String, pathData: String): ImageVector =

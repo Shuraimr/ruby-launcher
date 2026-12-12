@@ -11,10 +11,13 @@ import com.shurai.ruby.core.data.HomeRepository
 import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.HomeItem
+import com.shurai.ruby.core.model.IconLabels
+import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
-import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.core.platform.WallpaperSource
@@ -42,6 +45,9 @@ sealed interface WallpaperStyleEvent {
     data class SetThemeMode(val mode: ThemeMode) : WallpaperStyleEvent
     data class SetThemedIcons(val enabled: Boolean) : WallpaperStyleEvent
     data class SetFont(val font: FontChoice) : WallpaperStyleEvent
+    data class SetIconShape(val shape: IconShape) : WallpaperStyleEvent
+    data class SetIconSize(val size: IconSize) : WallpaperStyleEvent
+    data class SetIconLabels(val labels: IconLabels) : WallpaperStyleEvent
     data class ApplyPickedPhoto(val uri: Uri) : WallpaperStyleEvent
     data object RefreshSystemState : WallpaperStyleEvent
 }
@@ -115,6 +121,18 @@ class WallpaperStyleViewModel(
 
             is WallpaperStyleEvent.SetThemedIcons -> viewModelScope.launch {
                 settingsRepository.setThemedIcons(event.enabled)
+            }
+
+            is WallpaperStyleEvent.SetIconShape -> viewModelScope.launch {
+                settingsRepository.setIconShape(event.shape)
+            }
+
+            is WallpaperStyleEvent.SetIconSize -> viewModelScope.launch {
+                settingsRepository.setIconSize(event.size)
+            }
+
+            is WallpaperStyleEvent.SetIconLabels -> viewModelScope.launch {
+                settingsRepository.setIconLabels(event.labels)
             }
 
             is WallpaperStyleEvent.ApplyPickedPhoto -> importPhoto(event.uri)

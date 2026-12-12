@@ -1,9 +1,12 @@
-// SettingsScreen: redesigned settings screen matching Figma 180:894 (hero card, Home screen, Search, Updates).
-// SettingsScreen: Figma 180:894 ile uyumlu yenilenmiş ayarlar ekranı (kahraman kart, Ana ekran, Arama, Güncellemeler).
+// SettingsScreen (ViewModel wrapper) + stateless SettingsContent matching Figma "Ayarlar v2" (188:1750)
+// and rubychat's Ben.svelte visual language.
+// SettingsScreen (ViewModel sarmalayıcı) + Figma "Ayarlar v2" (188:1750) ve rubychat Ben.svelte
+// dilinde durumsuz SettingsContent.
 package com.shurai.ruby.feature.settings.ui
 
-import com.shurai.ruby.core.model.WallpaperKind
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +20,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,21 +27,16 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,33 +49,51 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
+import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.DrawerSort
+import com.shurai.ruby.core.model.HapticsLevel
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
-import com.shurai.ruby.core.update.UpdateError
 import com.shurai.ruby.core.update.UpdateUiModel
 import com.shurai.ruby.feature.settings.R
 import com.shurai.ruby.feature.settings.vm.SettingsEvent
+import com.shurai.ruby.feature.settings.vm.SettingsUiState
 import com.shurai.ruby.feature.settings.vm.SettingsViewModel
 import org.koin.androidx.compose.koinViewModel
-import java.util.Locale
+
+private const val GITHUB_REPO_URL = "https://github.com/Shuraimr/ruby-launcher"
+private const val GITHUB_RELEASES_URL = "https://github.com/Shuraimr/ruby-launcher/releases"
+
+private enum class ActivePickerSheet {
+    DRAWER_SORT,
+    ANIMATION_SPEED,
+    HAPTICS,
+}
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenWallpaperStyle: () -> Unit,
+    onOpenGrid: () -> Unit,
+    onOpenWidgets: () -> Unit,
     onOpenHiddenApps: () -> Unit,
-    onOpenSearchSources: () -> Unit,
-    onOpenWebSearchEngine: () -> Unit,
+    onOpenGestures: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenUpdates: () -> Unit,
+    onOpenBackup: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     refreshDefaultHomeSignal: Int,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = RubyTheme.colors
 
     LaunchedEffect(Unit) {
         viewModel.onEvent(SettingsEvent.AutoCheckUpdates)
@@ -90,67 +105,116 @@ fun SettingsScreen(
         }
     }
 
-    Column(
+    SettingsContent(
+        state = state,
+        onEvent = viewModel::onEvent,
+        onBack = onBack,
+        onOpenWallpaperStyle = onOpenWallpaperStyle,
+        onOpenGrid = onOpenGrid,
+        onOpenWidgets = onOpenWidgets,
+        onOpenHiddenApps = onOpenHiddenApps,
+        onOpenGestures = onOpenGestures,
+        onOpenSearch = onOpenSearch,
+        onOpenUpdates = onOpenUpdates,
+        onOpenBackup = onOpenBackup,
+        onRequestDefaultHome = onRequestDefaultHome,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Pure stateless Settings v2 screen for direct preview and deterministic screenshot testing.
+ * Doğrudan önizleme ve kararlı ekran görüntüsü testleri için saf durumsuz Ayarlar v2 ekranı.
+ */
+@Composable
+fun SettingsContent(
+    state: SettingsUiState,
+    onEvent: (SettingsEvent) -> Unit,
+    onBack: () -> Unit = {},
+    onOpenWallpaperStyle: () -> Unit = {},
+    onOpenGrid: () -> Unit = {},
+    onOpenWidgets: () -> Unit = {},
+    onOpenHiddenApps: () -> Unit = {},
+    onOpenGestures: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenUpdates: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
+    onRequestDefaultHome: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val systemAnimEnabled = RubyTheme.systemAnimationsEnabled
+    val haptics = rememberRubyHaptics()
+    var activePicker by remember { mutableStateOf<ActivePickerSheet?>(null) }
+
+    BackHandler(enabled = activePicker != null) {
+        activePicker = null
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.yuzey1)
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .background(colors.yuzey1),
     ) {
-        SettingsTopBar(
-            title = stringResource(R.string.settings_title),
-            onBack = onBack,
-        )
-
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
         ) {
-            // 1. Hero card: Wallpaper & style (no group header). / Kahraman kart: Duvar kâğıdı ve stil (başlıksız).
-            WallpaperStyleHeroCard(
-                settings = state.settings,
-                systemWallpaperColors = state.systemWallpaperColors,
-                onClick = onOpenWallpaperStyle,
+            SettingsTopBar(
+                title = stringResource(R.string.settings_title),
+                onBack = onBack,
+                showDivider = scrollState.value > 0,
             )
 
-            // 2. Home screen group. / Ana ekran grubu.
-            Column {
-                SettingsGroupTitle(text = stringResource(R.string.settings_section_home))
-                SettingsGroupCard {
-                    if (!state.isDefaultHome) {
-                        SettingsRow(
-                            icon = RubyIcons.Home,
-                            iconTint = colors.vurgu,
-                            title = stringResource(R.string.settings_default_home),
-                            titleColor = colors.vurgu,
-                            subtitle = stringResource(R.string.settings_default_home_summary),
-                            onClick = onRequestDefaultHome,
-                            trailing = {
-                                Icon(
-                                    imageVector = RubyIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = colors.yazi2,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            },
-                        )
-                        SettingsRowDivider()
-                    }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                // 1. Hero card: Appearance (live preview 64×112 + two summary lines).
+                // 1. Görünüm kartı (canlı önizleme 64×112 + iki özet satırı).
+                AppearanceHeroCard(
+                    settings = state.settings,
+                    systemWallpaperColors = state.systemWallpaperColors,
+                    onClick = onOpenWallpaperStyle,
+                )
 
+                // 2. Home screen / Ana ekran
+                SettingsSection(title = stringResource(R.string.settings_section_home)) {
                     SettingsRow(
                         icon = RubyIcons.GridView,
                         title = stringResource(R.string.settings_grid),
-                        subtitle = stringResource(R.string.settings_grid_summary),
-                        trailing = {
-                            GridColumnsSegmentedSelector(
-                                selected = state.settings.gridColumns,
-                                onSelect = { viewModel.onEvent(SettingsEvent.SetGridColumns(it)) },
-                            )
-                        },
+                        subtitle = stringResource(
+                            R.string.settings_grid_value,
+                            state.settings.gridColumns,
+                            state.settings.gridRows,
+                        ),
+                        onClick = onOpenGrid,
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
+                    val widgetsSummary = if (state.placedWidgets.isEmpty()) {
+                        stringResource(R.string.settings_widgets_none)
+                    } else {
+                        val names = state.placedWidgets
+                            .map { stringResource(widgetKindLabelRes(it)) }
+                            .distinct()
+                            .joinToString(", ")
+                        stringResource(R.string.settings_widgets_summary, state.placedWidgets.size, names)
+                    }
+                    SettingsRow(
+                        icon = RubyIcons.Widgets,
+                        title = stringResource(R.string.settings_widgets),
+                        subtitle = widgetsSummary,
+                        onClick = onOpenWidgets,
+                        trailing = { SettingsChevron() },
                     )
                     SettingsRowDivider()
 
@@ -159,11 +223,52 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_glance),
                         subtitle = stringResource(R.string.settings_glance_summary),
                         role = Role.Switch,
-                        onClick = { viewModel.onEvent(SettingsEvent.SetGlanceEnabled(!state.settings.glanceEnabled)) },
+                        onClick = { onEvent(SettingsEvent.SetGlanceEnabled(!state.settings.glanceEnabled)) },
                         trailing = {
                             RubySwitch(
                                 checked = state.settings.glanceEnabled,
-                                onCheckedChange = { viewModel.onEvent(SettingsEvent.SetGlanceEnabled(it)) },
+                                onCheckedChange = { onEvent(SettingsEvent.SetGlanceEnabled(it)) },
+                            )
+                        },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.Lock,
+                        title = stringResource(R.string.settings_lock_layout),
+                        subtitle = stringResource(R.string.settings_lock_layout_summary),
+                        role = Role.Switch,
+                        onClick = { onEvent(SettingsEvent.SetLayoutLocked(!state.settings.layoutLocked)) },
+                        trailing = {
+                            RubySwitch(
+                                checked = state.settings.layoutLocked,
+                                onCheckedChange = { onEvent(SettingsEvent.SetLayoutLocked(it)) },
+                            )
+                        },
+                    )
+                }
+
+                // 3. Drawer / Çekmece
+                SettingsSection(title = stringResource(R.string.settings_section_drawer)) {
+                    SettingsRow(
+                        icon = RubyIcons.Sort,
+                        title = stringResource(R.string.settings_drawer_sort),
+                        subtitle = stringResource(drawerSortLabelRes(state.settings.drawerSort)),
+                        onClick = { activePicker = ActivePickerSheet.DRAWER_SORT },
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.Star,
+                        title = stringResource(R.string.settings_drawer_frequent),
+                        subtitle = stringResource(R.string.settings_drawer_frequent_summary),
+                        role = Role.Switch,
+                        onClick = { onEvent(SettingsEvent.SetDrawerFrequent(!state.settings.drawerFrequent)) },
+                        trailing = {
+                            RubySwitch(
+                                checked = state.settings.drawerFrequent,
+                                onCheckedChange = { onEvent(SettingsEvent.SetDrawerFrequent(it)) },
                             )
                         },
                     )
@@ -183,84 +288,211 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_hidden_apps),
                         subtitle = hiddenSummary,
                         onClick = onOpenHiddenApps,
+                        trailing = { SettingsChevron() },
+                    )
+                }
+
+                // 4. Search & notifications / Arama ve bildirimler
+                SettingsSection(title = stringResource(R.string.settings_section_search_notifications)) {
+                    val enabledSourcesCount = SearchProviderIds.ALL.count {
+                        it == SearchProviderIds.APPS || it !in state.settings.disabledSearchProviders
+                    }
+                    val engineLabel = stringResource(webSearchEngineLabelRes(state.settings.webSearchEngine))
+                    SettingsRow(
+                        icon = RubyIcons.Search,
+                        title = stringResource(R.string.settings_search),
+                        subtitle = stringResource(R.string.settings_search_summary, enabledSourcesCount, engineLabel),
+                        onClick = onOpenSearch,
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
+                    val notifDotsStatus = when {
+                        !state.settings.notificationDots -> RowStatus.NEUTRAL
+                        state.notificationListenerGranted -> RowStatus.OK
+                        else -> RowStatus.PENDING
+                    }
+                    val notifDotsSubtitle = when {
+                        !state.settings.notificationDots -> stringResource(R.string.settings_status_off)
+                        state.notificationListenerGranted -> stringResource(R.string.settings_status_on)
+                        else -> stringResource(R.string.settings_status_permission_needed)
+                    }
+                    SettingsRow(
+                        icon = RubyIcons.Notifications,
+                        title = stringResource(R.string.settings_notification_dots),
+                        subtitle = notifDotsSubtitle,
+                        status = notifDotsStatus,
+                        role = Role.Switch,
+                        onClick = {
+                            if (state.settings.notificationDots && !state.notificationListenerGranted) {
+                                onEvent(SettingsEvent.OpenNotificationListenerSettings)
+                            } else {
+                                onEvent(SettingsEvent.SetNotificationDots(!state.settings.notificationDots))
+                            }
+                        },
                         trailing = {
-                            Icon(
-                                imageVector = RubyIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = colors.yazi2,
-                                modifier = Modifier.size(24.dp),
+                            RubySwitch(
+                                checked = state.settings.notificationDots,
+                                onCheckedChange = { onEvent(SettingsEvent.SetNotificationDots(it)) },
                             )
                         },
                     )
                 }
-            }
 
-            // 3. Search group. / Arama grubu.
-            Column {
-                SettingsGroupTitle(text = stringResource(R.string.settings_section_search))
-                SettingsGroupCard {
-                    val enabledSources = SearchProviderIds.ALL
-                        .filter { it == SearchProviderIds.APPS || it !in state.settings.disabledSearchProviders }
-                        .map { stringResource(searchProviderLabelRes(it)) }
-                        .joinToString(", ")
-
+                // 5. Gestures & feel: one section, since a lone "Gestures" row under a "Gestures" header repeated itself.
+                // Hareketler ve his: tek bölüm; "Hareketler" başlığı altında tek "Hareketler" satırı kendini tekrarlıyordu.
+                SettingsSection(title = stringResource(R.string.settings_section_feel)) {
+                    val lockNeedsPerm = state.settings.doubleTap == DoubleTapAction.LOCK_SCREEN &&
+                        !state.lockServiceEnabled
+                    val gesturesSubtitle = if (lockNeedsPerm) {
+                        stringResource(R.string.settings_gestures_permission_needed)
+                    } else {
+                        stringResource(
+                            R.string.settings_gestures_summary,
+                            stringResource(swipeUpLabelRes(state.settings.swipeUp)),
+                            stringResource(swipeDownLabelRes(state.settings.swipeDown)),
+                        )
+                    }
                     SettingsRow(
-                        icon = RubyIcons.Search,
-                        title = stringResource(R.string.settings_search_sources),
-                        subtitle = enabledSources,
-                        onClick = onOpenSearchSources,
-                        trailing = {
-                            Icon(
-                                imageVector = RubyIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = colors.yazi2,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        },
+                        icon = RubyIcons.TouchApp,
+                        title = stringResource(R.string.settings_gestures),
+                        subtitle = gesturesSubtitle,
+                        status = if (lockNeedsPerm) RowStatus.PENDING else RowStatus.NEUTRAL,
+                        onClick = onOpenGestures,
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
+                    val animSubtitle = if (!systemAnimEnabled) {
+                        stringResource(R.string.settings_animation_system_off)
+                    } else {
+                        stringResource(animationSpeedLabelRes(state.settings.animationSpeed))
+                    }
+                    SettingsRow(
+                        icon = RubyIcons.Speed,
+                        title = stringResource(R.string.settings_animation_speed),
+                        subtitle = animSubtitle,
+                        onClick = { activePicker = ActivePickerSheet.ANIMATION_SPEED },
+                        trailing = { SettingsChevron() },
                     )
                     SettingsRowDivider()
 
                     SettingsRow(
-                        icon = RubyIcons.Public,
-                        title = stringResource(R.string.settings_web_search),
-                        subtitle = stringResource(webSearchEngineLabelRes(state.settings.webSearchEngine)),
-                        onClick = onOpenWebSearchEngine,
-                        trailing = {
-                            Icon(
-                                imageVector = RubyIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = colors.yazi2,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        },
+                        icon = RubyIcons.Vibration,
+                        title = stringResource(R.string.settings_haptics),
+                        subtitle = stringResource(hapticsLevelLabelRes(state.settings.haptics)),
+                        onClick = { activePicker = ActivePickerSheet.HAPTICS },
+                        trailing = { SettingsChevron() },
                     )
                 }
-            }
 
-            // 4. Updates group. / Güncellemeler grubu.
-            UpdatesSection(
-                versionName = state.versionName,
-                updateState = state.updateState,
-                includePrerelease = state.includePrerelease,
-                onCheck = { viewModel.onEvent(SettingsEvent.CheckForUpdates) },
-                onDownload = { viewModel.onEvent(SettingsEvent.DownloadUpdate) },
-                onCancelDownload = { viewModel.onEvent(SettingsEvent.CancelUpdateDownload) },
-                onInstall = { viewModel.onEvent(SettingsEvent.InstallUpdate) },
-                onIncludePrereleaseChange = { viewModel.onEvent(SettingsEvent.SetIncludePrerelease(it)) },
+                // 7. System / Sistem
+                SettingsSection(title = stringResource(R.string.settings_section_system)) {
+                    val (updateSubtitle, updateStatus) = updateRowSummary(state.updateState, state.versionName)
+                    SettingsRow(
+                        icon = RubyIcons.SystemUpdate,
+                        title = stringResource(R.string.settings_updates),
+                        subtitle = updateSubtitle,
+                        status = updateStatus,
+                        onClick = onOpenUpdates,
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.Backup,
+                        title = stringResource(R.string.settings_backup),
+                        subtitle = stringResource(R.string.settings_backup_summary),
+                        onClick = onOpenBackup,
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.Home,
+                        title = stringResource(R.string.settings_default_home),
+                        subtitle = stringResource(
+                            if (state.isDefaultHome) {
+                                R.string.settings_default_home_yes
+                            } else {
+                                R.string.settings_default_home_no
+                            },
+                        ),
+                        status = if (state.isDefaultHome) RowStatus.OK else RowStatus.NEUTRAL,
+                        onClick = onRequestDefaultHome,
+                        trailing = { SettingsChevron() },
+                    )
+                }
+
+                // 8. About card (rubychat Ben.svelte style) / Hakkında kartı
+                AboutRubyCard(
+                    versionName = state.versionName,
+                    onReleaseNotes = { onEvent(SettingsEvent.OpenUrl(GITHUB_RELEASES_URL)) },
+                    onGitHub = { onEvent(SettingsEvent.OpenUrl(GITHUB_REPO_URL)) },
+                )
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+
+        // In-tree radio picker sheets for 3-option settings. / 3 seçenekli ayarlar için ağaç içi radyo sayfaları.
+        when (activePicker) {
+            ActivePickerSheet.DRAWER_SORT -> SettingsPickerSheet(
+                title = stringResource(R.string.settings_drawer_sort),
+                options = DrawerSort.entries.map { sort ->
+                    RadioOption(value = sort, title = stringResource(drawerSortLabelRes(sort)))
+                },
+                selected = state.settings.drawerSort,
+                onSelect = { onEvent(SettingsEvent.SetDrawerSort(it)) },
+                onDismiss = { activePicker = null },
             )
 
-            Spacer(Modifier.height(12.dp))
+            ActivePickerSheet.ANIMATION_SPEED -> SettingsPickerSheet(
+                title = stringResource(R.string.settings_animation_speed),
+                options = AnimationSpeed.entries.map { speed ->
+                    RadioOption(
+                        value = speed,
+                        title = stringResource(animationSpeedLabelRes(speed)),
+                        subtitle = if (speed == AnimationSpeed.FAST) {
+                            stringResource(R.string.settings_animation_fast_sub)
+                        } else {
+                            null
+                        },
+                    )
+                },
+                selected = state.settings.animationSpeed,
+                onSelect = { onEvent(SettingsEvent.SetAnimationSpeed(it)) },
+                onDismiss = { activePicker = null },
+            )
+
+            ActivePickerSheet.HAPTICS -> SettingsPickerSheet(
+                title = stringResource(R.string.settings_haptics),
+                options = HapticsLevel.entries.map { level ->
+                    RadioOption(value = level, title = stringResource(hapticsLevelLabelRes(level)))
+                },
+                selected = state.settings.haptics,
+                onSelect = { level ->
+                    // Preview the chosen feedback intensity immediately so the user feels the change.
+                    // Kullanıcının farkı hemen hissetmesi için seçilen titreşim düzeyini anında dene.
+                    haptics.confirm(overrideLevel = level)
+                    onEvent(SettingsEvent.SetHaptics(level))
+                },
+                onDismiss = { activePicker = null },
+            )
+
+            null -> Unit
         }
     }
 }
 
 @Composable
-private fun WallpaperStyleHeroCard(
+private fun AppearanceHeroCard(
     settings: Settings,
     systemWallpaperColors: SystemWallpaperColors,
     onClick: () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
     val wallpaperLabel = stringResource(
         when (settings.wallpaperKind) {
             WallpaperKind.RUBY -> R.string.settings_wallpaper_summary_ruby
@@ -270,16 +502,31 @@ private fun WallpaperStyleHeroCard(
     )
     val colorLabel = stringResource(colorSchemeLabelRes(settings.colorScheme))
     val themeLabel = stringResource(themeModeLabelRes(settings.themeMode))
-    val summary = stringResource(R.string.settings_hero_summary, wallpaperLabel, colorLabel, themeLabel)
+    val primarySummary = stringResource(R.string.settings_hero_summary, wallpaperLabel, colorLabel, themeLabel)
+    val secondarySummary = stringResource(
+        R.string.settings_hero_summary_secondary,
+        stringResource(fontLabelRes(settings.font)),
+        stringResource(iconShapeHeroRes(settings.iconShape)),
+    )
+    val iconShape = settings.iconShape.toComposeShape()
 
-    SettingsGroupCard {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.yuzey2)
+            .clickable(role = Role.Button) {
+                haptics.tick()
+                onClick()
+            }
+            .padding(16.dp),
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 64×112 live preview showing wallpaper + mini icon strip in the chosen icon shape.
+            // Seçilen duvar kâğıdını ve simge şeklini gösteren 64×112 canlı önizleme.
             Box(
                 modifier = Modifier
                     .size(width = 64.dp, height = 112.dp)
@@ -292,217 +539,170 @@ private fun WallpaperStyleHeroCard(
                     systemWallpaperColors = systemWallpaperColors,
                     modifier = Modifier.fillMaxSize(),
                 )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 5.dp, vertical = 7.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.yuzey1.copy(alpha = 0.92f))
+                        .padding(horizontal = 4.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    repeat(4) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(iconShape)
+                                .background(if (settings.themedIcons) colors.ton else colors.vurgu),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.settings_wallpaper_style),
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.yazi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = summary,
+                    text = primarySummary,
                     fontSize = 13.sp,
                     color = colors.yazi2,
-                    maxLines = 2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = secondarySummary,
+                    fontSize = 13.sp,
+                    color = colors.yazi2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = RubyIcons.ChevronRight,
-                contentDescription = null,
-                tint = colors.yazi2,
-                modifier = Modifier.size(24.dp),
-            )
+            SettingsChevron()
         }
     }
 }
 
-/**
- * 4 | 5 segmented grid column picker: each visual segment is 48×36 dp inside a 48 dp touch height.
- * 4 | 5 bölmeli ızgara sütun seçici: her görsel bölme 48×36 dp, dokunma yüksekliği 48 dp.
- */
 @Composable
-private fun GridColumnsSegmentedSelector(
-    selected: Int,
-    onSelect: (Int) -> Unit,
+private fun AboutRubyCard(
+    versionName: String,
+    onReleaseNotes: () -> Unit,
+    onGitHub: () -> Unit,
 ) {
     val colors = RubyTheme.colors
-    Row(
-        modifier = Modifier
-            .height(48.dp)
-            .selectableGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Settings.GRID_COLUMN_OPTIONS.forEachIndexed { index, option ->
-            val isSelected = selected == option
-            val isFirst = index == 0
-            val isLast = index == Settings.GRID_COLUMN_OPTIONS.lastIndex
-            val shape = when {
-                isFirst -> RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
-                isLast -> RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
-                else -> RoundedCornerShape(0.dp)
-            }
-            Box(
-                modifier = Modifier
-                    .width(48.dp)
-                    .height(48.dp)
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(option) },
-                    ),
-                contentAlignment = Alignment.Center,
+    val haptics = rememberRubyHaptics()
+    val displayVersion = versionName.ifBlank { "0.2.0" }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsGroupTitle(text = stringResource(R.string.settings_section_about))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(colors.yuzey2)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // 48 dp mascot slot (currently renders the RUBY emblem inside a rounded yuzey1 tile).
+                // 48 dp maskot yeri (şimdilik yuzey1 kutusunda RUBY simgesini gösterir).
                 Box(
                     modifier = Modifier
-                        .size(width = 48.dp, height = 36.dp)
-                        .clip(shape)
-                        .background(if (isSelected) colors.ton else colors.yuzey3)
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) colors.ton else colors.kenar.copy(alpha = 0.6f),
-                            shape = shape,
-                        ),
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.yuzey1),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = RubyIcons.Diamond,
+                        contentDescription = null,
+                        tint = colors.vurgu,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_about_title, displayVersion),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.yazi,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_about_subtitle),
+                        fontSize = 13.sp,
+                        color = colors.yazi2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Tonal "Release notes" button. / Tonlu "Sürüm notları" düğmesi.
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(CircleShape)
+                        .background(colors.ton)
+                        .clickable(role = Role.Button) {
+                            haptics.tick()
+                            onReleaseNotes()
+                        }
+                        .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = option.toString(),
+                        text = stringResource(R.string.settings_about_release_notes),
                         fontSize = 14.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) colors.tonUstu else colors.yazi2,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.tonUstu,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
-    }
-}
 
-@Composable
-private fun UpdatesSection(
-    versionName: String,
-    updateState: UpdateUiModel,
-    includePrerelease: Boolean,
-    onCheck: () -> Unit,
-    onDownload: () -> Unit,
-    onCancelDownload: () -> Unit,
-    onInstall: () -> Unit,
-    onIncludePrereleaseChange: (Boolean) -> Unit,
-) {
-    val colors = RubyTheme.colors
-    val versionTitle = if (versionName.isNotEmpty()) {
-        stringResource(R.string.settings_version_value, versionName)
-    } else {
-        stringResource(R.string.settings_version)
-    }
-    val statusText = updateStatusText(updateState)
-    val emphasizeStatus = updateState is UpdateUiModel.Available || updateState is UpdateUiModel.Ready
-    val availableInfo = availableInfoOf(updateState)
-    val releaseNotes = availableInfo?.notes.orEmpty()
-
-    Column {
-        SettingsGroupTitle(text = stringResource(R.string.settings_section_updates))
-        SettingsGroupCard {
-            SettingsRow(
-                icon = RubyIcons.SystemUpdate,
-                title = versionTitle,
-                subtitle = statusText,
-                subtitleColor = if (emphasizeStatus) colors.vurgu else colors.yazi2,
-                trailing = {
-                    UpdateActionSlot(
-                        updateState = updateState,
-                        onCheck = onCheck,
-                        onDownload = onDownload,
-                        onCancelDownload = onCancelDownload,
-                        onInstall = onInstall,
-                    )
-                },
-            )
-
-            if (updateState is UpdateUiModel.Downloading) {
-                val percent = updateState.progressPercent
-                if (percent != null && !updateState.verifying) {
-                    LinearProgressIndicator(
-                        progress = { (percent / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
-                        color = colors.vurgu,
-                        trackColor = colors.yuzey3,
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
-                        color = colors.vurgu,
-                        trackColor = colors.yuzey3,
-                    )
-                }
-            }
-
-            SettingsRowDivider()
-            SettingsRow(
-                icon = null,
-                title = stringResource(R.string.settings_include_prerelease),
-                subtitle = stringResource(R.string.settings_include_prerelease_summary),
-                role = Role.Switch,
-                onClick = { onIncludePrereleaseChange(!includePrerelease) },
-                trailing = {
-                    RubySwitch(
-                        checked = includePrerelease,
-                        onCheckedChange = onIncludePrereleaseChange,
-                    )
-                },
-            )
-
-            if (releaseNotes.isNotBlank()) {
-                val releaseKey = availableInfo?.version?.toString().orEmpty()
-                var notesExpanded by rememberSaveable(releaseKey) { mutableStateOf(false) }
-
-                SettingsRowDivider()
-                Column(
+                // Outlined "GitHub" button. / Çizgili "GitHub" düğmesi.
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable(role = Role.Button) { notesExpanded = !notesExpanded }
-                        .padding(start = 56.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(CircleShape)
+                        .border(BorderStroke(1.dp, colors.kenar), CircleShape)
+                        .clickable(role = Role.Button) {
+                            haptics.tick()
+                            onGitHub()
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_update_whats_new),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.yazi,
-                        )
-                        Text(
-                            text = stringResource(
-                                if (notesExpanded) R.string.settings_update_hide else R.string.settings_update_show,
-                            ),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.vurgu,
-                        )
-                    }
-                    if (notesExpanded) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = releaseNotes,
-                            fontSize = 13.sp,
-                            color = colors.yazi2,
-                            maxLines = 8,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.settings_about_github),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.yazi,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -510,172 +710,34 @@ private fun UpdatesSection(
 }
 
 @Composable
-private fun UpdateActionSlot(
+private fun updateRowSummary(
     updateState: UpdateUiModel,
-    onCheck: () -> Unit,
-    onDownload: () -> Unit,
-    onCancelDownload: () -> Unit,
-    onInstall: () -> Unit,
-) {
-    val colors = RubyTheme.colors
-    when (updateState) {
-        UpdateUiModel.Idle,
-        UpdateUiModel.UpToDate,
-        -> UpdateActionButton(
-            label = stringResource(R.string.settings_update_action_check),
-            primary = false,
-            onClick = onCheck,
-        )
+    versionName: String,
+): Pair<String, RowStatus> = when (updateState) {
+    is UpdateUiModel.Available ->
+        stringResource(R.string.settings_update_row_available, updateState.version.toString()) to RowStatus.ACCENT
 
-        UpdateUiModel.Checking -> Box(
-            modifier = Modifier.size(44.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                color = colors.vurgu,
-                trackColor = colors.yuzey3,
-                strokeWidth = 2.5.dp,
-            )
+    is UpdateUiModel.Ready ->
+        stringResource(R.string.settings_update_row_ready, updateState.available.version.toString()) to RowStatus.ACCENT
+
+    is UpdateUiModel.Downloading -> {
+        val percent = updateState.progressPercent
+        val text = when {
+            updateState.verifying -> stringResource(R.string.settings_update_verifying)
+            percent != null -> stringResource(R.string.settings_update_downloading_percent, percent)
+            else -> stringResource(R.string.settings_update_downloading)
         }
-
-        is UpdateUiModel.Available -> UpdateActionButton(
-            label = downloadButtonLabel(updateState.sizeBytes),
-            primary = true,
-            onClick = onDownload,
-        )
-
-        is UpdateUiModel.Downloading -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Local copy: smart casts do not work on properties from another module.
-            // Yerel kopya: başka modüldeki özelliklerde akıllı tür dönüşümü çalışmaz.
-            val percent = updateState.progressPercent
-            if (percent != null && !updateState.verifying) {
-                Text(
-                    text = stringResource(R.string.settings_update_percent, percent),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.vurgu,
-                )
-            }
-            UpdateActionButton(
-                label = stringResource(R.string.settings_update_action_cancel),
-                primary = false,
-                onClick = onCancelDownload,
-            )
-        }
-
-        is UpdateUiModel.Ready -> UpdateActionButton(
-            label = stringResource(R.string.settings_update_action_install),
-            primary = true,
-            onClick = onInstall,
-        )
-
-        is UpdateUiModel.Error -> {
-            val previous = updateState.previousAvailable
-            if (previous != null) {
-                UpdateActionButton(
-                    label = downloadButtonLabel(previous.sizeBytes),
-                    primary = true,
-                    onClick = onDownload,
-                )
-            } else {
-                UpdateActionButton(
-                    label = stringResource(R.string.settings_update_action_check),
-                    primary = false,
-                    onClick = onCheck,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpdateActionButton(
-    label: String,
-    primary: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = RubyTheme.colors
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-            .clip(CircleShape)
-            .background(if (primary) colors.vurgu else colors.ton)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (primary) colors.vurguUstu else colors.tonUstu,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun downloadButtonLabel(sizeBytes: Long): String {
-    if (sizeBytes <= 0L) return stringResource(R.string.settings_update_action_download)
-    return stringResource(R.string.settings_update_action_download_size, formatDownloadSize(sizeBytes))
-}
-
-@Composable
-private fun formatDownloadSize(sizeBytes: Long): String {
-    if (sizeBytes < 1024L * 1024L) {
-        val kb = (sizeBytes / 1024L).coerceAtLeast(1L)
-        return stringResource(R.string.settings_update_size_kb, kb)
-    }
-    val mb = sizeBytes / (1024.0 * 1024.0)
-    val formatted = if (mb >= 10.0) {
-        String.format(Locale.getDefault(), "%.0f", mb)
-    } else {
-        String.format(Locale.getDefault(), "%.1f", mb)
-    }
-    return stringResource(R.string.settings_update_size_mb, formatted)
-}
-
-@Composable
-private fun updateStatusText(state: UpdateUiModel): String? = when (state) {
-    UpdateUiModel.Idle -> null
-    UpdateUiModel.Checking -> stringResource(R.string.settings_update_checking)
-    UpdateUiModel.UpToDate -> stringResource(R.string.settings_update_up_to_date)
-    is UpdateUiModel.Available -> stringResource(R.string.settings_update_available, state.version.toString())
-    is UpdateUiModel.Downloading -> when {
-        state.verifying -> stringResource(R.string.settings_update_verifying)
-        state.progressPercent != null -> stringResource(R.string.settings_update_downloading_percent, state.progressPercent ?: 0)
-        else -> stringResource(R.string.settings_update_downloading)
+        text to RowStatus.ACCENT
     }
 
-    is UpdateUiModel.Ready -> if (state.needsInstallPermission) {
-        stringResource(R.string.settings_update_needs_permission)
-    } else {
-        stringResource(R.string.settings_update_ready, state.available.version.toString())
+    UpdateUiModel.UpToDate -> {
+        val v = versionName.ifBlank { "0.2.0" }
+        stringResource(R.string.settings_update_row_up_to_date, v) to RowStatus.OK
     }
 
-    is UpdateUiModel.Error -> stringResource(R.string.settings_update_error, updateErrorText(state.reason))
-}
+    UpdateUiModel.Checking -> stringResource(R.string.settings_update_checking) to RowStatus.NEUTRAL
 
-@Composable
-private fun updateErrorText(reason: UpdateError): String = when (reason) {
-    UpdateError.Network -> stringResource(R.string.settings_update_error_network)
-    UpdateError.RateLimited -> stringResource(R.string.settings_update_error_rate_limited)
-    is UpdateError.Http -> stringResource(R.string.settings_update_error_http, reason.code)
-    UpdateError.InvalidResponse -> stringResource(R.string.settings_update_error_invalid_response)
-    UpdateError.MissingChecksum -> stringResource(R.string.settings_update_error_missing_checksum)
-    UpdateError.ChecksumMismatch -> stringResource(R.string.settings_update_error_checksum_mismatch)
-    UpdateError.UntrustedUrl -> stringResource(R.string.settings_update_error_untrusted_url)
-    UpdateError.Storage -> stringResource(R.string.settings_update_error_storage)
-    UpdateError.VersionUnknown -> stringResource(R.string.settings_update_error_version_unknown)
-    UpdateError.InstallerUnavailable -> stringResource(R.string.settings_update_error_installer_unavailable)
-}
+    is UpdateUiModel.Error -> stringResource(R.string.settings_update_error, updateErrorLabel(updateState.reason)) to RowStatus.PENDING
 
-private fun availableInfoOf(state: UpdateUiModel): UpdateUiModel.Available? = when (state) {
-    is UpdateUiModel.Available -> state
-    is UpdateUiModel.Downloading -> state.available
-    is UpdateUiModel.Ready -> state.available
-    is UpdateUiModel.Error -> state.previousAvailable
-    UpdateUiModel.Idle, UpdateUiModel.Checking, UpdateUiModel.UpToDate -> null
+    UpdateUiModel.Idle -> versionName.ifBlank { stringResource(R.string.settings_update_action_check) } to RowStatus.NEUTRAL
 }

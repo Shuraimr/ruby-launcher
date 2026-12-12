@@ -3,6 +3,7 @@
 plugins {
     alias(libs.plugins.ruby.android.application)
     alias(libs.plugins.ruby.android.compose)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -10,8 +11,14 @@ android {
 
     defaultConfig {
         applicationId = "com.shurai.ruby"
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.2.0"
+    }
+
+    // Robolectric needs merged resources to draw real screens in screenshot tests.
+    // Robolectric, ekran görüntüsü testlerinde gerçek ekranları çizmek için birleşik kaynaklara ihtiyaç duyar.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     buildTypes {
@@ -53,4 +60,12 @@ dependencies {
 
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

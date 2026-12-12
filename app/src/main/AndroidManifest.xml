@@ -8,9 +8,21 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Contact search; asked at runtime only when the user taps "Allow" in search. -->
-    <!-- Kişi araması; yalnız kullanıcı aramada "İzin ver"e dokununca çalışma anında istenir. -->
+    <!-- Contact search & Contacts widget; asked at runtime only when the user taps "Allow". -->
+    <!-- Kişi araması ve Kişiler widget'ı; yalnız kullanıcı "İzin ver"e dokununca çalışma anında istenir. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <!-- Calendar widget; asked at runtime only when the user taps "Allow" on the widget. -->
+    <!-- Takvim widget'ı; yalnız kullanıcı widget'ta "İzin ver"e dokununca çalışma anında istenir. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- Optional Bluetooth battery ring and device name in Battery/Quick widgets (runtime permission). -->
+    <!-- Pil ve Hızlı widget'larda isteğe bağlı Bluetooth pil halkası ve aygıt adı (çalışma anı izni). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Read-only Wi-Fi status for the Quick controls widget. / Hızlı denetimler widget'ında salt okunur Wi-Fi durumu. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Needed for swipe-down notification shade expansion. / Aşağı kaydırınca bildirim panelini açmak için. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
@@ -65,6 +77,16 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_CONTACTS" />
+        </intent>
+        <intent>
+            <action android:name="com.android.settings.panel.action.MEDIA_OUTPUT" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.panel.action.WIFI" />
+        </intent>
         <package android:name="com.android.settings" />
     </queries>
 
@@ -95,6 +117,33 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Notification access for Music widget media sessions, Contacts unread indicators and app notification dots. -->
+        <!-- Müzik widget'ı medya oturumları, Kişiler okunmamış göstergesi ve uygulama bildirim noktaları için bildirim erişimi. -->
+        <service
+            android:name=".RubyNotificationListener"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Minimal AccessibilityService solely for locking the screen on home double-tap (reads no content). -->
+        <!-- Yalnız ana ekrana çift dokununca ekranı kilitlemek için en küçük erişilebilirlik servisi (içerik okumaz). -->
+        <service
+            android:name=".RubyLockService"
+            android:exported="true"
+            android:label="@string/lock_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/lock_service_config" />
+        </service>
 
         <!-- Shares only cacheDir/updates with the package installer. / Yükleyiciyle yalnız cacheDir/updates paylaşılır. -->
         <provider
