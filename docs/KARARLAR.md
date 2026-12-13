@@ -59,6 +59,7 @@
 ## Dağıtım ve ortam
 
 - APK GitHub sürümlerinden dağıtılır, uygulama içi güncelleme rubychat'teki gibi çalışır. F-Droid ileride.
+- **Her push = yeni sürüm (kullanıcı, 2026-12-13):** `.github/workflows/surum.yml` main'e her push'ta (yalnız belge değişikliği hariç) test eder, release APK'yı aynı debug anahtarıyla imzalar (secret `RUBY_KEYSTORE_B64`) ve `v<VERSION>.<çalıştırma no>` ön sürümü yayımlar. Büyük adımda `VERSION` dosyası (major.minor) elle artırılır. Klavye de aynı düzeni kullanır.
 - Telefona yükleme yerel http sunucusundan indirerek yapılır. **`adb install`, `adb kill-server` ve `adb reconnect` yasak:** PC interneti telefonun USB paylaşımından geliyor.
 - Derleme kullanıcının onayıyla başlar, `nice -n 19 ionice -c3` ile çalışır, aynı anda tek derleme olur. Gradle: `Xmx1536m`, `workers.max=2`.
 - Geliştirme kabuğu `flake.nix` (JDK 21, Android SDK, Gradle). Eksik araç flake'e eklenir.

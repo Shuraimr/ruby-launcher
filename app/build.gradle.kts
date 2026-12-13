@@ -11,8 +11,12 @@ android {
 
     defaultConfig {
         applicationId = "com.shurai.ruby"
-        versionCode = 9
-        versionName = "0.4.0"
+        // CI passes -PrubyVersionCode / -PrubyVersionName on every push (.github/workflows/surum.yml);
+        // local builds keep these defaults.
+        // CI her push'ta -PrubyVersionCode / -PrubyVersionName verir (.github/workflows/surum.yml);
+        // yerel derlemeler bu varsayılanlarla kalır.
+        versionCode = (project.findProperty("rubyVersionCode") as String?)?.toInt() ?: 9
+        versionName = (project.findProperty("rubyVersionName") as String?) ?: "0.4.0"
     }
 
     // Robolectric needs merged resources to draw real screens in screenshot tests.
