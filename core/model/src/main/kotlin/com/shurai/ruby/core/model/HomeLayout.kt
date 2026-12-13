@@ -9,7 +9,11 @@ object HomeGrid {
     // 5 satır standart ekranlara rahat sığar (5×86 dp + 4×12 dp = 478 dp); alttaki iki başparmak
     // uygulama satırının üstünde widget'lara yer açar ve yüzen dock paneliyle çakışmaz.
     const val ROWS = 5
-    const val DOCK_SIZE = 4
+    // Dock v5 (option A, user choice 2026-12-13): capless row of 5 apps. Old 4-slot layouts stay valid
+    // (slots 0..3 keep their apps), slot 4 simply starts empty, so no data migration is needed.
+    // Dock v5 (A seçeneği, kullanıcı seçimi 2026-12-13): kapsız 5 uygulamalık satır. Eski 4 yuvalı
+    // düzenler geçerli kalır (0..3 yuvaları uygulamalarını korur), 4. yuva boş başlar; veri taşıması gerekmez.
+    const val DOCK_SIZE = 5
     const val COLUMNS_DEFAULT = 4
 }
 

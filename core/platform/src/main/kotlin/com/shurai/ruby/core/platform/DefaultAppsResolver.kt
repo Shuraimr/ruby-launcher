@@ -24,6 +24,7 @@ class DefaultAppsResolver(context: Context) {
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING),
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER),
             Intent(MediaStore.ACTION_IMAGE_CAPTURE),
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY),
         ).mapNotNull(::resolvePackage).distinct()
     }
 

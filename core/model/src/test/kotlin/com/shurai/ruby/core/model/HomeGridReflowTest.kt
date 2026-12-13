@@ -145,6 +145,7 @@ class HomeGridReflowTest {
             GridOccupant(2L, HomeCell(HomeCell.DOCK_PAGE, 1, 0)),
             GridOccupant(3L, HomeCell(HomeCell.DOCK_PAGE, 2, 0)),
             GridOccupant(4L, HomeCell(HomeCell.DOCK_PAGE, 3, 0)),
+            GridOccupant(6L, HomeCell(HomeCell.DOCK_PAGE, 4, 0)),
             GridOccupant(5L, HomeCell(0, 0, 4)),
         )
 

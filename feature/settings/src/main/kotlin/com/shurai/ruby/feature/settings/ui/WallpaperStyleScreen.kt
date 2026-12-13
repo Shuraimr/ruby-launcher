@@ -75,6 +75,7 @@ import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.FontChoice
+import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
@@ -740,7 +741,7 @@ private fun LiveHomePreviewPhone(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (dockKeys.isNotEmpty()) {
-                            dockKeys.take(4).forEach { key ->
+                            dockKeys.take(HomeGrid.DOCK_SIZE).forEach { key ->
                                 AppIconBadge(
                                     key = key,
                                     style = iconStyle,
@@ -751,7 +752,7 @@ private fun LiveHomePreviewPhone(
                             }
                         } else {
                             val badgeShape = iconShape.toComposeShape(iconCornerPercent)
-                            repeat(4) {
+                            repeat(HomeGrid.DOCK_SIZE) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)

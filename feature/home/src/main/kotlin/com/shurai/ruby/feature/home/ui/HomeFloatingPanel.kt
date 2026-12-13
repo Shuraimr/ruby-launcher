@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -42,7 +41,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
-import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.HomeGrid
@@ -54,14 +52,15 @@ import com.shurai.ruby.feature.home.vm.MenuAnchor
 import kotlin.math.roundToInt
 
 /**
- * Floating dock panel, style B "surface tray" (user choice 2026-12-13, Figma Dock 207:56):
- * 12 dp side margins, 8 dp above navigation bar, yuzey1 at 92% so the wallpaper barely shows,
- * 32 dp radius, no border and no shadow: the tone difference alone separates it.
+ * Dock v5, option A "capless five" (user choice 2026-12-13, Figma Dock 207:56): no container at all,
+ * five 60 dp icons sit straight on the wallpaper, 20 dp side margins, 12 dp above the navigation bar.
+ * The user found the tinted tray flat and dull; without it the icons and wallpaper carry the look.
  *
- * Yüzen dock paneli, B "yüzey kabı" (kullanıcı seçimi 2026-12-13, Figma Dock 207:56):
- * kenarlardan 12 dp içeride, gezinme çubuğunun 8 dp üstünde, duvar kâğıdı hafifçe görünsün diye
- * %92 yuzey1, 32 dp köşe; çizgi ve gölge yok, ayrımı yalnız ton farkı yapar.
+ * Dock v5, A "kapsız beşli" (kullanıcı seçimi 2026-12-13, Figma Dock 207:56): hiçbir kap yok, beş
+ * 60 dp simge doğrudan duvar kâğıdının üstünde, kenarlardan 20 dp, gezinme çubuğunun 12 dp üstünde.
+ * Kullanıcı renkli kabı düz ve sönük buldu; kap olmadan görünümü simgeler ve duvar kâğıdı taşır.
  */
+private val DockIconSize = 60.dp
 @Composable
 internal fun HomeFloatingPanel(
     dockItems: List<HomeGridSlot.App>,
@@ -75,7 +74,6 @@ internal fun HomeFloatingPanel(
     dragState: HomeDragUiState? = null,
     onDockBoundsChanged: (ComposeRect) -> Unit = {},
 ) {
-    val colors = RubyTheme.colors
     val motion = RubyTheme.motion
     val isDraggingApp = dragState != null && dragState.widgetResize == null && dragState.item is DraggedItem.App
     val showDockTier = dockItems.isNotEmpty() || isDraggingApp
@@ -89,25 +87,22 @@ internal fun HomeFloatingPanel(
         return
     }
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-        shape = RubyTheme.corners.shape(32.dp),
-        color = colors.yuzey1.copy(alpha = 0.92f),
+            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
     ) {
-        Box(modifier = Modifier.padding(12.dp)) {
+        run {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(AppIconDefaults.IconSize)
-                    .padding(horizontal = 6.dp)
+                    .height(DockIconSize)
                     .onGloballyPositioned { onDockBoundsChanged(it.boundsInRoot()) },
             ) {
                     val density = LocalDensity.current
                     val slotWidthPx = with(density) { (maxWidth / HomeGrid.DOCK_SIZE).toPx() }
-                    val iconSizePx = with(density) { AppIconDefaults.IconSize.toPx() }
+                    val iconSizePx = with(density) { DockIconSize.toPx() }
 
                     // Show dashed origin/target dock slot outlines while dragging an app.
                     // Uygulama sürüklenirken başlangıç ve hedef dock yuvalarında kesik çerçeve göster.
@@ -120,7 +115,7 @@ internal fun HomeFloatingPanel(
                                 cornerRadius = 22.dp,
                                 modifier = Modifier
                                     .offset { IntOffset(ox, 0) }
-                                    .size(AppIconDefaults.IconSize),
+                                    .size(DockIconSize),
                             )
                         }
                         val target = dragState.targetCell
@@ -131,7 +126,7 @@ internal fun HomeFloatingPanel(
                                 cornerRadius = 22.dp,
                                 modifier = Modifier
                                     .offset { IntOffset(tx, 0) }
-                                    .size(AppIconDefaults.IconSize),
+                                    .size(DockIconSize),
                             )
                         }
                     }
@@ -141,7 +136,7 @@ internal fun HomeFloatingPanel(
                     if (!isDraggingApp && dockItems.size < HomeGrid.DOCK_SIZE) {
                         Row(
                             modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             dockItems.forEach { slot ->
@@ -215,7 +210,7 @@ private fun DockIconItem(
 
     Box(
         modifier = Modifier
-            .size(AppIconDefaults.IconSize)
+            .size(DockIconSize)
             .onGloballyPositioned { coords ->
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
@@ -240,7 +235,7 @@ private fun DockIconItem(
             style = iconStyle,
             cornerPercent = iconCornerPercent,
             iconShape = iconShape,
-            size = AppIconDefaults.IconSize,
+            size = DockIconSize,
             badge = hasBadge,
         )
     }

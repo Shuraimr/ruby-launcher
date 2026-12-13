@@ -37,8 +37,8 @@
 
 ## Dock (2026-12-13)
 
-- Dock 4 uygulama (kullanıcı kararı); 4 sütunlu ızgarayla hizalı. Eski Figma panelindeki 5'li dock geçersiz.
-- Dock baştan Material tarzında yeniden tasarlanacak; önce Figma, onay, sonra kod. Seçenek panosu `193:2582` (A kapsız, B yüzey kabı, C Expressive araç çubuğu), seçim bekliyor.
+- **Güncel: Dock v5 = A "kapsız beşli" (kullanıcı, 2026-12-13; pano `243:3675`).** Kap yok, 5 etiketsiz 60 dp simge doğrudan duvar kâğıdında, kenarlardan 20 dp; Ara hapı üstünde. Eski 4'lü düzenler geçerli kalır, 5. yuva boş başlar. Aşağıdaki eski dock kararları (4'lü, B yüzey kabı) geçersiz.
+- (eski) Dock 4 uygulama; seçenek panosu `193:2582`.
 
 ## Arama (2026-12-13, kullanıcı)
 
@@ -88,7 +88,7 @@
 - **Tek kaynak (2026-12-13, kullanıcı):** Dosya `Bf4YZWhL8XfzEUx6H5ErfY`, sayfa "30 · RUBY · tek kaynak (tüm ekranlar)" (`206:2`), kullanıcı onayladı (2026-12-13). Her UI değişikliği önce burada çizilir, onaydan sonra kodlanır; kodla Figma ayrışırsa ikisi eşitlenir, tek eksik ya da uyumsuzluk kalmaz. Aşağıdaki eski sayfa ve panolar (174:2, 193:2582, 194:2792, 197:3028, 200:3444) yalnız geçmiş.
   - B1 Simgeler (`ikon/<Ad>`, koddaki Material yolları), B2 Bileşenler (Simge set 207:29, Arama hapı 207:54, Dock 207:56, Ayar satırı 207:133, Üst çubuk 207:135, Segment 207:141, Çip 207:154, Kaydırıcı kartı 207:156, widget'lar, klasörler, Klavye 213:1166), değişkenler koleksiyonu 174:3 (Koyu 174:0 / Açık 174:1, koddaki RubyColors ile aynı).
   - Ekranlar `209:50`: E01–E08 ana ekran, E10–E13 çekmece, E14–E17 arama, E20–E27 ayarlar, alt satırda açık tema kopyaları (E01L…E24L).
-- **Dock = B "yüzey kabı" (kullanıcı, 2026-12-13):** 4 etiketsiz simge, %92 yuzey1, 32 köşe, çizgi ve gölge yok.
+- **Dock = A "kapsız beşli" (kullanıcı, 2026-12-13, B'nin yerine):** 5 etiketsiz 60 dp simge, kap yok.
 - Arama yüzeyinde bölüm başlıkları cümle düzeninde (Ayarlar'daki grup başlıklarıyla aynı ses), BÜYÜK HARF değil.
 
 - **Güncel tasarım (2026-12-12, onaylı):** rubychat dilinde baştan çizildi. Dosya `Bf4YZWhL8XfzEUx6H5ErfY`, sayfa "29 · RUBY başlatıcı (rubychat dili)" (`174:2`): bilgi mimarisi `178:894`, ana ekran `176:36`, çekmece `177:132`, arama `177:396`, simgeye uzun basma `177:596`, boş alana uzun basma `177:703`. Ana ekran tek sayfa; dock + arama tek yüzen panelde; dock etiketsiz. Aşağıdaki eski taslaklar geçersiz.
