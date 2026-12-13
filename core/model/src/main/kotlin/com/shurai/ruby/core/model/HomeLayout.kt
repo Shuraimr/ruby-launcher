@@ -18,8 +18,22 @@ object HomeGrid {
 }
 
 /**
- * Built-in RUBY widgets and their fixed grid spans (columns × rows).
- * Yerleşik RUBY widget'ları ve sabit ızgara boyutları (sütun × satır).
+ * Inclusive (min..max) column and row span limits for a widget kind.
+ * Bir widget türü için (en az..en çok) sütun ve satır sınırları.
+ */
+data class WidgetSpanBounds(
+    val minX: Int,
+    val maxX: Int,
+    val minY: Int,
+    val maxY: Int,
+) {
+    /** True when the widget supports at least two distinct sizes. / En az iki farklı boyutu destekliyorsa true. */
+    val isResizable: Boolean get() = maxX > minX || maxY > minY
+}
+
+/**
+ * Built-in RUBY widgets and their default grid spans (columns × rows).
+ * Yerleşik RUBY widget'ları ve varsayılan ızgara boyutları (sütun × satır).
  */
 enum class WidgetKind(val spanX: Int, val spanY: Int) {
     MUSIC(4, 2),
@@ -32,13 +46,40 @@ enum class WidgetKind(val spanX: Int, val spanY: Int) {
     ;
 
     /**
+     * Min/max span bounds used by corner-handle resizing and settings validation.
+     * Köşe tutamacı boyutlandırma ve ayar doğrulamasında kullanılan en küçük/en büyük boyut sınırları.
+     */
+    fun spanBounds(): WidgetSpanBounds = when (this) {
+        CLOCK -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 1, maxY = 2)
+        BATTERY -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 1, maxY = 2)
+        MUSIC, MUSIC_COMPACT -> WidgetSpanBounds(minX = 4, maxX = 4, minY = 1, maxY = 2)
+        AGENDA -> WidgetSpanBounds(minX = 4, maxX = 4, minY = 2, maxY = 3)
+        QUICK, CONTACTS -> WidgetSpanBounds(minX = spanX, maxX = spanX, minY = spanY, maxY = spanY)
+    }
+
+    /**
+     * Resolves the canonical [WidgetKind] for a resized span (Music 4×1 uses [MUSIC_COMPACT], 4×2 uses [MUSIC]).
+     * Yeniden boyutlandırılan alan için geçerli [WidgetKind] değerini döner (Müzik 4×1 [MUSIC_COMPACT], 4×2 [MUSIC]).
+     */
+    fun targetKindForSpan(spanX: Int, spanY: Int): WidgetKind = when (this) {
+        MUSIC, MUSIC_COMPACT -> if (spanY <= 1) MUSIC_COMPACT else MUSIC
+        else -> this
+    }
+
+    /**
      * Supported (spanX, spanY) sizes for widgets that can be resized; empty means fixed size.
      * Boyutlandırılabilen widget'ların desteklediği (spanX, spanY) boyutları; boşsa sabit boyutludur.
      */
-    fun supportedSpans(): List<Pair<Int, Int>> = when (this) {
-        MUSIC, MUSIC_COMPACT -> listOf(4 to 1, 4 to 2)
-        AGENDA -> listOf(4 to 2, 4 to 3)
-        else -> emptyList()
+    fun supportedSpans(): List<Pair<Int, Int>> {
+        val bounds = spanBounds()
+        if (!bounds.isResizable) return emptyList()
+        return buildList {
+            for (x in bounds.minX..bounds.maxX) {
+                for (y in bounds.minY..bounds.maxY) {
+                    add(x to y)
+                }
+            }
+        }
     }
 }
 
@@ -71,6 +112,7 @@ sealed interface HomeItem {
         val kind: WidgetKind,
         override val spanX: Int = kind.spanX,
         override val spanY: Int = kind.spanY,
+        val options: Map<String, String> = emptyMap(),
     ) : HomeItem
 }
 

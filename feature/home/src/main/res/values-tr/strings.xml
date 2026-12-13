@@ -42,6 +42,10 @@
     <string name="widget_picker_section_ruby">RUBY</string>
     <string name="widget_no_space">Ana ekranda bu widget için boş yer yok</string>
     <string name="widget_action_remove">Kaldır</string>
+    <string name="widget_action_configure">Ayarla</string>
+    <string name="widget_size_compact_label">%1$d×%2$d</string>
+    <string name="widget_settings_style">Stil</string>
+    <string name="widget_settings_none">Bu widget için ayar yok</string>
     <string name="widget_action_size_compact">Boyut: 4×1</string>
     <string name="widget_action_size_large">Boyut: 4×2</string>
     <string name="widget_action_allow">İzin ver</string>
@@ -66,6 +70,11 @@
     <string name="widget_music_next">Sonraki parça</string>
     <string name="widget_music_shuffle">Karıştır</string>
     <string name="widget_music_like">Beğen</string>
+    <string name="widget_music_recent_label">Son çalınan · %1$s</string>
+    <string name="widget_music_recent_unknown">Son çalınan</string>
+    <string name="widget_music_style_large">Büyük (4×2)</string>
+    <string name="widget_music_style_compact">Kompakt (4×1)</string>
+    <string name="widget_music_art_background">Kapak renginden zemin</string>
 
     <!-- Takvim widget'ı -->
     <string name="widget_agenda_permission_title">Takvim izni gerekli</string>
@@ -77,6 +86,18 @@
 
     <!-- Saat widget'ı -->
     <string name="widget_clock_content_desc">Analog saat</string>
+    <string name="widget_clock_style_cookie">Çerez</string>
+    <string name="widget_clock_style_digital">Dijital</string>
+    <string name="widget_clock_style_word">Yazı</string>
+    <string name="widget_clock_show_date">Tarihi göster</string>
+    <string name="widget_clock_24h">24 saat</string>
+    <string name="widget_clock_color">Renk</string>
+    <string name="widget_clock_color_accent">Vurgu</string>
+    <string name="widget_clock_color_text">Yazı</string>
+    <string name="widget_clock_color_wallpaper">Duvar kâğıdından</string>
+    <string name="widget_clock_preview_word">Saat yedi</string>
+    <string name="widget_clock_preview_date">13 Ekim Perşembe</string>
+    <string name="widget_clock_preview_weekday">PERŞ</string>
 
     <!-- Pil widget'ı -->
     <string name="widget_battery_phone">Telefon</string>
@@ -84,6 +105,9 @@
     <string name="widget_battery_full">Tam dolu</string>
     <string name="widget_battery_full_in_min">%1$d dk\u2019da dolar</string>
     <string name="widget_battery_short_min">%1$d dk</string>
+    <string name="widget_battery_style_card">Kart</string>
+    <string name="widget_battery_style_ring">Halka</string>
+    <string name="widget_battery_show_percent">Yüzde göster</string>
 
     <!-- Hızlı widget'ı -->
     <string name="widget_quick_torch">Fener</string>

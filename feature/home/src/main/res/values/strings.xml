@@ -42,6 +42,10 @@
     <string name="widget_picker_section_ruby">RUBY</string>
     <string name="widget_no_space">No free space on the home screen for this widget</string>
     <string name="widget_action_remove">Remove</string>
+    <string name="widget_action_configure">Configure</string>
+    <string name="widget_size_compact_label">%1$d×%2$d</string>
+    <string name="widget_settings_style">Style</string>
+    <string name="widget_settings_none">No settings for this widget</string>
     <string name="widget_action_size_compact">Size: 4×1</string>
     <string name="widget_action_size_large">Size: 4×2</string>
     <string name="widget_action_allow">Allow</string>
@@ -66,6 +70,11 @@
     <string name="widget_music_next">Next track</string>
     <string name="widget_music_shuffle">Shuffle</string>
     <string name="widget_music_like">Like</string>
+    <string name="widget_music_recent_label">Recently played · %1$s</string>
+    <string name="widget_music_recent_unknown">Recently played</string>
+    <string name="widget_music_style_large">Large (4×2)</string>
+    <string name="widget_music_style_compact">Compact (4×1)</string>
+    <string name="widget_music_art_background">Background from cover art</string>
 
     <!-- Calendar widget / Takvim widget'ı -->
     <string name="widget_agenda_permission_title">Calendar access needed</string>
@@ -77,6 +86,18 @@
 
     <!-- Clock widget / Saat widget'ı -->
     <string name="widget_clock_content_desc">Analog clock</string>
+    <string name="widget_clock_style_cookie">Cookie</string>
+    <string name="widget_clock_style_digital">Digital</string>
+    <string name="widget_clock_style_word">Text</string>
+    <string name="widget_clock_show_date">Show date</string>
+    <string name="widget_clock_24h">24-hour clock</string>
+    <string name="widget_clock_color">Color</string>
+    <string name="widget_clock_color_accent">Accent</string>
+    <string name="widget_clock_color_text">Text</string>
+    <string name="widget_clock_color_wallpaper">From wallpaper</string>
+    <string name="widget_clock_preview_word">Seven o\u2019clock</string>
+    <string name="widget_clock_preview_date">Thu, Oct 13</string>
+    <string name="widget_clock_preview_weekday">THU</string>
 
     <!-- Battery widget / Pil widget'ı -->
     <string name="widget_battery_phone">Phone</string>
@@ -84,6 +105,9 @@
     <string name="widget_battery_full">Full</string>
     <string name="widget_battery_full_in_min">Full in %1$d min</string>
     <string name="widget_battery_short_min">%1$d min</string>
+    <string name="widget_battery_style_card">Card</string>
+    <string name="widget_battery_style_ring">Ring</string>
+    <string name="widget_battery_show_percent">Show percentage</string>
 
     <!-- Quick widget / Hızlı widget'ı -->
     <string name="widget_quick_torch">Flashlight</string>

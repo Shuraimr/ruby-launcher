@@ -349,6 +349,30 @@ fun WallpaperStyleContent(
                         color = if (state.photoFailed) colors.yazi else colors.yazi2,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
                     )
+                    Spacer(Modifier.height(12.dp))
+                    SettingsGroupCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        SettingsRow(
+                            icon = null,
+                            title = stringResource(R.string.settings_sync_system_wallpaper),
+                            subtitle = stringResource(R.string.settings_sync_system_wallpaper_sub),
+                            role = Role.Switch,
+                            onClick = {
+                                onEvent(
+                                    WallpaperStyleEvent.SetSyncSystemWallpaper(
+                                        !state.settings.syncSystemWallpaper,
+                                    ),
+                                )
+                            },
+                            trailing = {
+                                RubySwitch(
+                                    checked = state.settings.syncSystemWallpaper,
+                                    onCheckedChange = { checked ->
+                                        onEvent(WallpaperStyleEvent.SetSyncSystemWallpaper(checked))
+                                    },
+                                )
+                            },
+                        )
+                    }
                 }
 
                 // Auto-palette from wallpaper (W2 top). / Duvar kâğıdından otomatik tema (W2 üst).

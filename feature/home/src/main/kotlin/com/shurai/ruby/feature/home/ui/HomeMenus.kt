@@ -1,10 +1,10 @@
 // Home screen overlays using 05a's RubyScrim + RubyAnimatedPopup:
-// app long-press menu (icon lifted ×1.1 above scrim), widget menu (with 2 dp ton highlight & resize
-// handle), folder menu (rename, Small/Large size segment, remove), and D3 scrimless open folder.
+// app long-press menu (icon lifted ×1.1 above scrim), folder menu (rename, Small/Large size
+// segment, remove), and D3/F3 open folder. (Widgets now use G1 in-place edit chrome in HomeScreen.)
 //
 // 05a'nın RubyScrim + RubyAnimatedPopup bileşenleriyle ana ekran katmanları:
-// uygulama menüsü (simge ×1.1 kalkar), widget menüsü (2 dp ton çerçeve ve boyut tutamacı),
-// klasör menüsü (yeniden adlandır, Küçük/Büyük boyut segmenti, kaldır) ve D3 perdesiz açık klasör.
+// uygulama menüsü (simge ×1.1 kalkar), klasör menüsü (yeniden adlandır, Küçük/Büyük boyut segmenti,
+// kaldır) ve D3/F3 açık klasör. (Widget'lar artık HomeScreen içinde G1 yerinde düzenleme kullanır.)
 package com.shurai.ruby.feature.home.ui
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -94,15 +94,12 @@ import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
-import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.vm.AppMenuState
 import com.shurai.ruby.feature.home.vm.FolderMenuState
 import com.shurai.ruby.feature.home.vm.MenuAnchor
 import com.shurai.ruby.feature.home.vm.OpenFolderState
 import com.shurai.ruby.feature.home.vm.ShortcutRow
-import com.shurai.ruby.feature.home.vm.WidgetMenuState
-import com.shurai.ruby.feature.home.widget.WidgetDimensions
 import kotlin.math.roundToInt
 
 /**
@@ -353,139 +350,6 @@ private fun MenuFooterButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-/**
- * Long-press menu for a placed widget: highlights the widget with a 2 dp `ton` border + bottom
- * 40×6 dp `ton` resize handle (for resizable Music & Calendar widgets) and shows size/remove actions.
- *
- * Yerleştirilmiş widget uzun basma menüsü: widget'ı 2 dp `ton` çerçeve ve boyutlandırılabilenlerde
- * alt 40×6 dp `ton` tutamaçla vurgular; boyut ve kaldır eylemlerini gösterir.
- */
-@Composable
-internal fun HomeWidgetMenuOverlay(
-    visible: Boolean,
-    state: WidgetMenuState,
-    onDismiss: () -> Unit,
-    onExitFinished: () -> Unit,
-    onResize: (Long, WidgetKind, Int, Int) -> Unit,
-    onStartHandleResize: (Offset) -> Unit,
-    onRemove: (Long) -> Unit,
-) {
-    val colors = RubyTheme.colors
-    val density = LocalDensity.current
-    val statusTopPx = WindowInsets.statusBars.getTop(density)
-    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val gapPx = with(density) { 14.dp.roundToPx() }
-    val marginPx = with(density) { 12.dp.roundToPx() }
-    val menuWidthPx = with(density) { 220.dp.roundToPx() }
-    var menuSize by remember { mutableStateOf(IntSize.Zero) }
-
-    val resizable = state.kind.supportedSpans().isNotEmpty()
-    val resizeOption: Triple<Int, WidgetKind, Pair<Int, Int>>? = when (state.kind) {
-        WidgetKind.MUSIC -> Triple(R.string.widget_action_size_compact, WidgetKind.MUSIC_COMPACT, 4 to 1)
-        WidgetKind.MUSIC_COMPACT -> Triple(R.string.widget_action_size_large, WidgetKind.MUSIC, 4 to 2)
-        WidgetKind.AGENDA -> if (state.spanY >= 3) {
-            Triple(R.string.widget_action_size_agenda_2, WidgetKind.AGENDA, 4 to 2)
-        } else {
-            Triple(R.string.widget_action_size_agenda_3, WidgetKind.AGENDA, 4 to 3)
-        }
-
-        else -> null
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val screenW = constraints.maxWidth
-        val screenH = constraints.maxHeight
-        val anchorCenterX = ((state.anchor.left + state.anchor.right) * 0.5f).roundToInt()
-        val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
-        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 112.dp.roundToPx() }
-        val minY = statusTopPx + marginPx
-        val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
-        val aboveY = state.anchor.top.roundToInt() - gapPx - effectiveH
-        val belowY = state.anchor.bottom.roundToInt() + gapPx + if (resizable) with(density) { 18.dp.roundToPx() } else 0
-        val opensBelow = belowY <= maxY || aboveY < minY
-        val menuY = when {
-            belowY <= maxY -> belowY
-            aboveY >= minY -> aboveY
-            else -> ((state.anchor.top + state.anchor.bottom) * 0.5f - effectiveH / 2f)
-                .roundToInt()
-                .coerceIn(minY, maxY)
-        }
-        val menuX = (anchorCenterX - effectiveW / 2)
-            .coerceIn(marginPx, (screenW - marginPx - effectiveW).coerceAtLeast(marginPx))
-
-        RubyScrim(visible = visible, onClick = onDismiss, alpha = 0.5f)
-
-        // 2 dp ton highlight outline + bottom 40×6 dp resize handle over the selected widget.
-        // Seçili widget üstünde 2 dp ton çerçeve ve alt kenarda 40×6 dp boyut tutamacı.
-        if (visible) {
-            val anchorW = with(density) { (state.anchor.right - state.anchor.left).coerceAtLeast(0f).toDp() }
-            val anchorH = with(density) { (state.anchor.bottom - state.anchor.top).coerceAtLeast(0f).toDp() }
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(state.anchor.left.roundToInt(), state.anchor.top.roundToInt()) }
-                    .size(width = anchorW, height = anchorH)
-                    .border(2.dp, colors.ton, RubyTheme.corners.shape(WidgetDimensions.CornerRadius)),
-            )
-            if (resizable) {
-                val handleX = anchorCenterX - with(density) { 36.dp.roundToPx() }
-                val handleY = state.anchor.bottom.roundToInt() - with(density) { 22.dp.roundToPx() }
-                Box(modifier = Modifier.offset { IntOffset(handleX, handleY) }) {
-                    WidgetResizeHandle(
-                        spanX = state.spanX,
-                        spanY = state.spanY,
-                        showBadge = false,
-                        valid = true,
-                        onStartResize = onStartHandleResize,
-                    )
-                }
-            }
-        }
-
-        val pivotX = ((anchorCenterX - menuX).toFloat() / effectiveW.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
-        Box(modifier = Modifier.offset { IntOffset(menuX, menuY) }) {
-            RubyAnimatedPopup(
-                visible = visible,
-                transformOrigin = TransformOrigin(pivotX, if (opensBelow) 0f else 1f),
-                onExitFinished = onExitFinished,
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .width(220.dp)
-                        .onSizeChanged { menuSize = it }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                    shape = RubyTheme.corners.shape(20.dp),
-                    color = colors.yuzey2,
-                    border = BorderStroke(1.dp, colors.kenar),
-                    shadowElevation = 6.dp,
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        if (resizeOption != null) {
-                            val (labelRes, targetKind, targetSpan) = resizeOption
-                            EmptyMenuRow(
-                                icon = RubyIcons.AspectRatio,
-                                label = stringResource(labelRes),
-                                onClick = {
-                                    onResize(state.placedItemId, targetKind, targetSpan.first, targetSpan.second)
-                                },
-                            )
-                            HorizontalDivider(thickness = 1.dp, color = colors.kenar)
-                        }
-                        EmptyMenuRow(
-                            icon = RubyIcons.RemoveFromHome,
-                            label = stringResource(R.string.widget_action_remove),
-                            onClick = { onRemove(state.placedItemId) },
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

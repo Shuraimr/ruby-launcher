@@ -110,3 +110,8 @@
 - Üç yeni yön (kategori kutuları, ifadeli liste, canlı stüdyo; pano silindi) reddedildi: "orijinali daha iyi". Ayarlar bugünkü yapısında kalır (`188:1750` dili).
 - Yalnız simge kısmı alınır: stil kartları (her stilde gerçek simge önizlemesi) + köşe kaydırıcısı (Kare ↔ Daire, değer çipi). Mevcut "Simgeler" bölümüne girer (görev 06a zaten böyle).
 - "Daha güzel yap" isteğinde neon, parlama, gradyan, renkli kategori daireleri yok; var olanı inceltmek.
+
+## Sistem duvar kâğıdı eşitleme (2026-12-14, kullanıcı)
+
+- **Güncel:** Duvar kâğıdı ve stil sayfasında "Sistem duvar kâğıdını da aynı yap" anahtarı varsayılan olarak **açık** gelir (`syncSystemWallpaper = true`). Açıkken ve RUBY duvar kâğıdı türü `RUBY` (kristal) ya da `PHOTO` iken, RUBY'de görünen görüntü (konum, yakınlaştırma, bulanıklık, karartma ve doygunluk uygulanmış hâli) `WallpaperManager.FLAG_SYSTEM` ile yalnızca ana ekran sistem duvar kâğıdına yazılır; kilit ekranına dokunulmaz.
+  **Neden:** HyperOS'ta son uygulamalar ekranı root olmadan değiştirilemiyor ve arkasında sistem duvar kâğıdı göründüğü için RUBY'den çıkılmış hissi oluşuyordu. Bu karar eski "RUBY sistem duvar kâğıdını değiştirmez" kuralının yerini alır. Anahtar kapatıldığında ya da `SYSTEM` duvar kâğıdı seçiliyken sistem duvar kâğıdına yazılmaz.

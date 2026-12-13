@@ -62,6 +62,7 @@ sealed interface WallpaperStyleEvent {
     data class SetThemePalette(val palette: ThemePalette) : WallpaperStyleEvent
     data class SetCatppuccinFlavor(val flavor: CatppuccinFlavor) : WallpaperStyleEvent
     data class SetAutoPaletteFromWallpaper(val enabled: Boolean) : WallpaperStyleEvent
+    data class SetSyncSystemWallpaper(val enabled: Boolean) : WallpaperStyleEvent
     data class SaveWallpaperAdjustments(val adjustments: WallpaperAdjustments) : WallpaperStyleEvent
     data class SetThemeMode(val mode: ThemeMode) : WallpaperStyleEvent
     data class SetIconStyle(val style: IconStyle) : WallpaperStyleEvent
@@ -165,6 +166,10 @@ class WallpaperStyleViewModel(
                 if (event.enabled) {
                     analyzeCurrentWallpaper(applyIfAutoEnabled = true)
                 }
+            }
+
+            is WallpaperStyleEvent.SetSyncSystemWallpaper -> viewModelScope.launch {
+                settingsRepository.setSyncSystemWallpaper(event.enabled)
             }
 
             is WallpaperStyleEvent.SaveWallpaperAdjustments -> viewModelScope.launch {

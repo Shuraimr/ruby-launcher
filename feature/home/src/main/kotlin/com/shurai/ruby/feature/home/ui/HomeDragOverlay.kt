@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -45,8 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,6 +59,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -301,57 +305,320 @@ internal fun FolderDropHintPill(
 }
 
 /**
- * Bottom 40×6 dp `ton` widget resize handle inside a 44 dp touch target, plus optional "4 × 2" badge.
- * 44 dp dokunma alanı içinde alt kenardaki 40×6 dp `ton` boyut tutamacı ve isteğe bağlı "4 × 2" hapı.
+ * In-place G1/G2 widget editing frame: 8 dp outset rounded outline (30 dp corner, 2 dp stroke,
+ * 6% fill), top-left action pill (Remove / Settings / "2×2") when idle, bottom-right thick arc
+ * resize handle (5 dp round-cap stroke, >= 48 dp touch target), and live "4×2" accent badge while
+ * actively resizing.
+ *
+ * Yerinde G1/G2 widget düzenleme çerçevesi: widget'tan 8 dp dışarıda çerçeve (30 dp köşe, 2 dp
+ * kenar, %6 dolgu), boşta sol üst eylem hapı (Kaldır / Ayarla / "2×2"), sağ altta kalın yay
+ * tutamacı (5 dp yuvarlak uç, >= 48 dp dokunma alanı) ve boyutlandırırken "4×2" vurgu etiketi.
  */
 @Composable
-internal fun WidgetResizeHandle(
+internal fun WidgetEditFrameChrome(
     spanX: Int,
     spanY: Int,
-    showBadge: Boolean,
+    isResizing: Boolean,
     valid: Boolean,
+    resizable: Boolean,
+    layoutLocked: Boolean,
+    onRemove: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onStartResize: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val motion = RubyTheme.motion
+    val cornerRadius = RubyTheme.corners.dp(30.dp)
+    var appeared by remember { mutableStateOf(!motion.animationsEnabled) }
+    LaunchedEffect(Unit) { appeared = true }
+    val entryScale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.96f,
+        animationSpec = motion.springSpec(),
+        label = "widgetEditFrameScale",
+    )
+    val entryAlpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = motion.springSpec(),
+        label = "widgetEditFrameAlpha",
+    )
+
+    val borderColor = when {
+        isResizing && valid -> colors.vurgu
+        isResizing && !valid -> colors.uyari
+        else -> colors.yazi.copy(alpha = 0.85f)
+    }
+    val fillColor = colors.yazi.copy(alpha = 0.06f)
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            scaleX = entryScale
+            scaleY = entryScale
+            alpha = entryAlpha
+        },
+    ) {
+        // Outer rounded frame (30 dp corner, 2 dp stroke, 6% fill).
+        // Dış yuvarlak çerçeve (30 dp köşe, 2 dp çizgi, %6 dolgu).
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radiusPx = cornerRadius.toPx()
+            val strokePx = 2.dp.toPx()
+            val inset = strokePx / 2f
+            val rectSize = Size(
+                width = (size.width - strokePx).coerceAtLeast(0f),
+                height = (size.height - strokePx).coerceAtLeast(0f),
+            )
+            drawRoundRect(
+                color = fillColor,
+                topLeft = Offset(inset, inset),
+                size = rectSize,
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+            )
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(inset, inset),
+                size = rectSize,
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+                style = Stroke(width = strokePx),
+            )
+        }
+
+        // Top-left floating pill: Remove (kritik Close), thin divider, Settings (Ayarla), "2×2".
+        // Hidden while actively dragging the resize handle so the preview stays uncluttered.
+        // Sol üstteki hap: Kaldır (kritik Close), ince ayraç, Ayarla, "2×2". Boyutlandırırken gizlenir.
+        if (!isResizing) {
+            WidgetEditActionPill(
+                spanX = spanX,
+                spanY = spanY,
+                layoutLocked = layoutLocked,
+                onRemove = onRemove,
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = 0.dp, y = (-48).dp),
+            )
+        }
+
+        // Bottom-right thick arc resize handle (5 dp round cap, >= 48 dp touch target).
+        // Sağ alt köşede kalın yay tutamacı (5 dp yuvarlak uç, >= 48 dp dokunma alanı).
+        if (!layoutLocked && resizable) {
+            WidgetCornerArcHandle(
+                active = isResizing,
+                cornerRadius = cornerRadius,
+                onStartResize = onStartResize,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 12.dp, y = 12.dp),
+            )
+        }
+
+        // Live "4×2" accent pill beside the handle while resizing (G2).
+        // Boyutlandırırken tutamacın yanında görünen "4×2" vurgu etiketi (G2).
+        if (isResizing) {
+            WidgetSizeBadge(
+                spanX = spanX,
+                spanY = spanY,
+                valid = valid,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = (-16).dp, y = 34.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Dashed grid-cell guide drawn under a resizing widget (G2): each covered cell has 18 dp corner,
+ * `vurgu` 10% fill and 1.5 dp dashed `vurgu` 55% stroke (or `uyari` when it cannot fit).
+ *
+ * Boyutlandırılan widget'ın kapsadığı ızgara hücrelerini gösteren kesik çizgili kılavuz (G2):
+ * her hücre 18 dp köşe, `vurgu` %10 dolgu ve 1,5 dp `vurgu` %55 kesik çizgi (sığmıyorsa `uyari`).
+ */
+@Composable
+internal fun WidgetResizeCellsOverlay(
+    spanX: Int,
+    spanY: Int,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    colGap: Dp,
+    rowGap: Dp,
+    valid: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val cornerRadius = RubyTheme.corners.dp(18.dp)
+    val baseColor = if (valid) colors.vurgu else colors.uyari
+    val strokeColor = baseColor.copy(alpha = 0.55f)
+    val fillColor = baseColor.copy(alpha = 0.10f)
+
+    Box(modifier = modifier) {
+        for (dy in 0 until spanY) {
+            for (dx in 0 until spanX) {
+                val left = (cellWidth + colGap) * dx
+                val top = (cellHeight + rowGap) * dy
+                Canvas(
+                    modifier = Modifier
+                        .offset(x = left, y = top)
+                        .size(width = cellWidth, height = cellHeight),
+                ) {
+                    val radiusPx = cornerRadius.toPx()
+                    val strokePx = 1.5.dp.toPx()
+                    val inset = strokePx / 2f
+                    val rectSize = Size(
+                        width = (size.width - strokePx).coerceAtLeast(0f),
+                        height = (size.height - strokePx).coerceAtLeast(0f),
+                    )
+                    drawRoundRect(
+                        color = fillColor,
+                        topLeft = Offset(inset, inset),
+                        size = rectSize,
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        color = strokeColor,
+                        topLeft = Offset(inset, inset),
+                        size = rectSize,
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = Stroke(
+                            width = strokePx,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetEditActionPill(
+    spanX: Int,
+    spanY: Int,
+    layoutLocked: Boolean,
+    onRemove: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val pill = RubyTheme.corners.pill
+    Surface(
+        modifier = modifier.height(40.dp),
+        shape = pill,
+        color = colors.yuzey2.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, colors.yazi.copy(alpha = 0.18f)),
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!layoutLocked) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = RubyIcons.Close,
+                        contentDescription = stringResource(R.string.widget_action_remove),
+                        tint = colors.kritik,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(colors.yazi.copy(alpha = 0.16f)),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onOpenSettings),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = RubyIcons.Settings,
+                    contentDescription = stringResource(R.string.widget_action_configure),
+                    tint = colors.yazi,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (!layoutLocked) {
+                Text(
+                    text = stringResource(R.string.widget_size_compact_label, spanX, spanY),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.yazi.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 2.dp, end = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Thick curved bottom-right arc handle (5 dp round-cap stroke) inside a 48 dp touch target.
+ * 48 dp dokunma alanı içinde sağ alt köşeye oturan kalın yay biçimli tutamaç (5 dp yuvarlak uç).
+ */
+@Composable
+private fun WidgetCornerArcHandle(
+    active: Boolean,
+    cornerRadius: Dp,
     onStartResize: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
     var handleTopLeft by remember { mutableStateOf(Offset.Zero) }
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (showBadge) {
-            WidgetSizeBadge(spanX = spanX, spanY = spanY, valid = valid)
-            Spacer(Modifier.height(4.dp))
-        }
-
-        Box(
-            modifier = Modifier
-                .size(width = 72.dp, height = 44.dp)
-                .onGloballyPositioned { coords ->
-                    val rect = coords.boundsInRoot()
-                    handleTopLeft = Offset(rect.left, rect.top)
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                handleTopLeft = Offset(rect.left, rect.top)
+            }
+            .pointerInput(onStartResize) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    down.consume()
+                    onStartResize(handleTopLeft + down.position)
                 }
-                .pointerInput(onStartResize) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        down.consume()
-                        onStartResize(handleTopLeft + down.position)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 40.dp, height = 6.dp)
-                    .clip(RubyTheme.corners.pill)
-                    .background(if (valid) colors.ton else colors.uyari),
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 5.dp.toPx()
+            // Align the arc cleanly onto the bottom-right corner of the 30 dp outer frame.
+            // Yayı 30 dp dış çerçevenin sağ alt köşesine hizala.
+            val arcRadius = cornerRadius.toPx().coerceIn(14.dp.toPx(), 26.dp.toPx())
+            val outerEdgeX = size.width - 12.dp.toPx()
+            val outerEdgeY = size.height - 12.dp.toPx()
+            if (active) {
+                drawCircle(
+                    color = colors.yazi.copy(alpha = 0.22f),
+                    radius = 20.dp.toPx(),
+                    center = Offset(outerEdgeX - 4.dp.toPx(), outerEdgeY - 4.dp.toPx()),
+                )
+            }
+            drawArc(
+                color = colors.yazi,
+                startAngle = 10f,
+                sweepAngle = 70f,
+                useCenter = false,
+                topLeft = Offset(outerEdgeX - arcRadius * 2f, outerEdgeY - arcRadius * 2f),
+                size = Size(arcRadius * 2f, arcRadius * 2f),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
         }
     }
 }
 
-/** "4 × 2" size badge shown while resizing. / Boyutlandırırken görünen "4 × 2" hapı. */
+/** "4×2" size badge shown beside the corner handle while resizing (G2). / Boyutlandırırken görünen "4×2" etiketi (G2). */
 @Composable
 internal fun WidgetSizeBadge(
     spanX: Int,
@@ -363,16 +630,16 @@ internal fun WidgetSizeBadge(
     Surface(
         modifier = modifier,
         shape = RubyTheme.corners.pill,
-        color = if (valid) colors.ton else colors.uyari,
+        color = if (valid) colors.vurgu else colors.uyari,
         shadowElevation = 4.dp,
     ) {
         Text(
-            text = stringResource(R.string.widget_resize_badge, spanX, spanY),
-            fontSize = 12.sp,
+            text = stringResource(R.string.widget_size_compact_label, spanX, spanY),
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (valid) colors.tonUstu else colors.zemin,
+            color = if (valid) colors.vurguUstu else colors.zemin,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
         )
     }
 }

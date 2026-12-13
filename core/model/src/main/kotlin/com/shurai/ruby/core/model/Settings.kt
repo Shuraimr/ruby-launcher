@@ -232,6 +232,8 @@ data class Settings(
     val wallpaperScrollMode: WallpaperScrollMode = WallpaperScrollMode.PARALLAX,
     /** Automatically adds +35% dim (capped at 80%) in dark theme. / Koyu temada karartmaya +%35 ekler (üst sınır 80). */
     val wallpaperAutoDimDark: Boolean = true,
+    /** Mirrors RUBY's crystal/photo wallpaper to the Android system wallpaper (home only) so Recents matches RUBY. / Son uygulamalar ekranı RUBY gibi görünsün diye sistem duvar kâğıdını eşitler. */
+    val syncSystemWallpaper: Boolean = true,
     val iconShape: IconShape = IconShape.ROUNDED,
     val iconSize: IconSize = IconSize.MEDIUM,
     val labels: IconLabels = IconLabels.SHOW,

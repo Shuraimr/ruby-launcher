@@ -52,7 +52,12 @@ import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
+import com.shurai.ruby.core.model.BatteryStyle
+import com.shurai.ruby.core.model.BatteryWidgetOptions
 import com.shurai.ruby.core.model.CatppuccinFlavor
+import com.shurai.ruby.core.model.ClockColorMode
+import com.shurai.ruby.core.model.ClockStyle
+import com.shurai.ruby.core.model.ClockWidgetOptions
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.FontChoice
@@ -68,6 +73,7 @@ import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WallpaperScrollMode
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.model.toOptionsMap
 import com.shurai.ruby.core.platform.FilePermissionState
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.core.platform.widget.extractAlbumArtColors
@@ -132,6 +138,7 @@ import com.shurai.ruby.feature.home.widget.StarredContactUi
 import com.shurai.ruby.feature.home.widget.WidgetDimensions
 import com.shurai.ruby.feature.home.widget.WidgetPickerSheetBody
 import com.shurai.ruby.feature.home.widget.WidgetPickerSheetContent
+import com.shurai.ruby.feature.home.widget.WidgetSettingsSheetBody
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Test
@@ -1787,6 +1794,236 @@ class EkranGoruntusuTest {
                 }
             }
         }
+    }
+
+    // 10 (v8 G1–G4): Widget editing frame (97), corner-handle resize to 4×2 (98), recently-played
+    // Music widget (99), Clock settings bottom sheet (100), Digital 4×2 clock (101), Spoken Word
+    // clock (102), and Ring battery style (103).
+    //
+    // 10 (v8 G1–G4): Widget düzenleme çerçevesi (97), 4×2 boyutlandırma (98), son çalınan müzik (99),
+    // Saat ayarları alt sayfası (100), 4×2 dijital saat (101), yazı saat (102) ve halka pil (103).
+    @Test
+    fun widgetDuzenlemeVeMuzikV8() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val baseWidgets = fakeAllWidgetsState()
+        val styledHome = fakeHomeUiState().copy(
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+        )
+
+        // 97: G1 — In-place widget edit frame around 2×2 Clock (8 dp outset, top-left pill, corner arc handle, others 30%).
+        captureHomeShot(
+            name = "97-widget-duzenleme",
+            state = styledHome.copy(editingWidgetId = 100L),
+            widgets = baseWidgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 98: G2 — Corner-handle resizing Clock to 4×2 target (dashed vurgu cells, vurgu frame, "4×2" badge).
+        val resizeTo4x2 = HomeDragUiState(
+            item = DraggedItem.Widget(100L, WidgetKind.CLOCK, spanX = 2, spanY = 2),
+            originCell = HomeCell(0, 0, 0),
+            pointerPosition = Offset(980f, 760f),
+            targetCell = HomeCell(0, 0, 0),
+            isTargetValid = true,
+            widgetResize = WidgetResizeUiState(
+                placedItemId = 100L,
+                kind = WidgetKind.CLOCK,
+                cell = HomeCell(0, 0, 0),
+                spanX = 2,
+                previewSpanY = 2,
+                fits = true,
+                previewSpanX = 4,
+            ),
+        )
+        captureHomeShot(
+            name = "98-widget-boyutlandirma",
+            state = styledHome.copy(editingWidgetId = 100L),
+            widgets = baseWidgets,
+            iconLoader = iconLoader,
+            dark = true,
+            dragState = resizeTo4x2,
+        )
+
+        // 99: G3 — Music widget showing persisted last-played track (75% art, "Son çalınan · Spotify", no progress bar, Play).
+        val recentMusicWidgets = baseWidgets.copy(
+            music = baseWidgets.music.copy(
+                hasActiveTrack = false,
+                isRecent = true,
+                isPlaying = false,
+                sourceAppLabel = "Spotify",
+            ),
+        )
+        captureHomeShot(
+            name = "99-muzik-son-calinan",
+            state = styledHome,
+            widgets = recentMusicWidgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 100: G4 — Clock settings bottom sheet (Cookie / Digital / Word preview cards, switches, color pills).
+        val digitalClockSlot = HomeGridSlot.Widget(
+            placedItemId = 100L,
+            kind = WidgetKind.CLOCK,
+            x = 0,
+            y = 0,
+            spanX = 2,
+            spanY = 2,
+            options = ClockWidgetOptions(
+                style = ClockStyle.DIGITAL,
+                showDate = true,
+                use24Hour = true,
+                colorMode = ClockColorMode.ACCENT,
+            ).toOptionsMap(),
+        )
+        captureRoboImage("build/outputs/roborazzi/100-saat-ayarlari.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = styledHome,
+                            widgetStates = baseWidgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                        )
+                        RubyBottomSheetFrame(openProgress = 1f) {
+                            WidgetSettingsSheetBody(
+                                slot = digitalClockSlot,
+                                systemIs24Hour = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 101: Digital Clock 4×2 on home screen.
+        val digitalClockPage = listOf(
+            HomeGridSlot.Widget(
+                placedItemId = 100L,
+                kind = WidgetKind.CLOCK,
+                x = 0,
+                y = 0,
+                spanX = 4,
+                spanY = 2,
+                options = ClockWidgetOptions(
+                    style = ClockStyle.DIGITAL,
+                    showDate = true,
+                    use24Hour = true,
+                    colorMode = ClockColorMode.ACCENT,
+                ).toOptionsMap(),
+            ),
+            HomeGridSlot.Widget(102L, WidgetKind.MUSIC, x = 0, y = 2, spanX = 4, spanY = 2),
+        ) + styledHome.gridItems.filterIsInstance<HomeGridSlot.App>()
+        val digitalWidgets = baseWidgets.copy(
+            clock = ClockWidgetState(
+                hour = 7,
+                minute = 0,
+                dayLabel = "Per 13",
+                dayOfMonth = 13,
+                weekdayShort = "PERŞ",
+                monthName = "Ekim",
+                fullDateLabel = "13 Ekim Perşembe",
+                is24HourSystem = true,
+            ),
+        )
+        captureHomeShot(
+            name = "101-dijital-saat-4x2",
+            state = styledHome.copy(gridItems = digitalClockPage, pages = listOf(digitalClockPage)),
+            widgets = digitalWidgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 102: Spoken Word Clock ("Yediyi on geçiyor" + "13 Ekim Perşembe") on home screen.
+        val wordClockPage = listOf(
+            HomeGridSlot.Widget(
+                placedItemId = 100L,
+                kind = WidgetKind.CLOCK,
+                x = 0,
+                y = 0,
+                spanX = 4,
+                spanY = 2,
+                options = ClockWidgetOptions(
+                    style = ClockStyle.WORD,
+                    showDate = true,
+                    colorMode = ClockColorMode.TEXT,
+                ).toOptionsMap(),
+            ),
+            HomeGridSlot.Widget(102L, WidgetKind.MUSIC, x = 0, y = 2, spanX = 4, spanY = 2),
+        ) + styledHome.gridItems.filterIsInstance<HomeGridSlot.App>()
+        val wordWidgets = baseWidgets.copy(
+            clock = ClockWidgetState(
+                hour = 7,
+                minute = 10,
+                dayLabel = "Per 13",
+                dayOfMonth = 13,
+                weekdayShort = "PERŞ",
+                monthName = "Ekim",
+                fullDateLabel = "13 Ekim Perşembe",
+                is24HourSystem = true,
+            ),
+        )
+        captureHomeShot(
+            name = "102-yazi-saat",
+            state = styledHome.copy(gridItems = wordClockPage, pages = listOf(wordClockPage)),
+            widgets = wordWidgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 103: Ring style Battery widget on home screen.
+        val ringBatteryPage = styledHome.gridItems.map { slot ->
+            if (slot is HomeGridSlot.Widget && slot.kind == WidgetKind.BATTERY) {
+                slot.copy(
+                    options = BatteryWidgetOptions(
+                        style = BatteryStyle.RING,
+                        showPercent = true,
+                    ).toOptionsMap(),
+                )
+            } else {
+                slot
+            }
+        }
+        captureHomeShot(
+            name = "103-halka-pil",
+            state = styledHome.copy(gridItems = ringBatteryPage, pages = listOf(ringBatteryPage)),
+            widgets = baseWidgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+    }
+
+    // 104: Narrow 360 dp screen with Battery ("Telefon · 36 dk") + 5-button Music widget; no clipping.
+    // 104: Dar 360 dp ekranda Pil ("Telefon · 36 dk") ve 5 düğmeli Müzik widget'ı; taşma olmamalı.
+    @Test
+    @Config(sdk = [36], qualifiers = "tr-w360dp-h800dp-xxhdpi", application = Application::class)
+    fun darEkranMuzikVePilV8() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState().copy(
+            battery = BatteryWidgetState(
+                phoneLevel = 78,
+                isCharging = true,
+                chargeRemainingMinutes = 36,
+                bluetoothDevice = BluetoothBatteryUi(name = "Buds Pro", level = 64),
+            ),
+        )
+        val narrowHome = fakeHomeUiState().copy(
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+        )
+        captureHomeShot(
+            name = "104-dar-ekran-muzik-pil",
+            state = narrowHome,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
     }
 
     private fun fakeSearchFiles(): List<SearchResult.FileItem> = listOf(

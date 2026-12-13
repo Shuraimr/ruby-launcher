@@ -34,6 +34,8 @@ data class HomeItemEntity(
     val widgetKind: String? = null,
     @ColumnInfo(defaultValue = "1") val spanX: Int = 1,
     @ColumnInfo(defaultValue = "1") val spanY: Int = 1,
+    /** JSON-encoded per-widget options map; null uses widget defaults. / JSON kodlu widget ayarları; null varsayılanları kullanır. */
+    val widgetOptions: String? = null,
 ) {
     companion object {
         const val TYPE_APP = "APP"

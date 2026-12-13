@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [HomeItemEntity::class, FolderEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class RubyDatabase : RoomDatabase() {
@@ -30,9 +30,19 @@ abstract class RubyDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds JSON-encoded per-widget customization options; existing widgets default to null.
+         * Widget başına JSON ayar sütununu ekler; mevcut widget'lar null (varsayılan) kalır.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE home_items ADD COLUMN widgetOptions TEXT")
+            }
+        }
+
         fun create(context: Context): RubyDatabase =
             Room.databaseBuilder(context, RubyDatabase::class.java, "ruby.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

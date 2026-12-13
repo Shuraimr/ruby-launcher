@@ -30,6 +30,10 @@
     <!-- Needed for the Uninstall action in app long-press menus. / Uzun basma menüsündeki Kaldır eylemi için. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Mirrors RUBY's wallpaper to the system home wallpaper so Recents matches RUBY (normal permission, G5). -->
+    <!-- Son uygulamalar ekranı RUBY gibi görünsün diye sistem duvar kâğıdını eşitler (normal izin, G5). -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <!-- File search on Android 13+ (MediaStore images/video/audio); asked at runtime only when the user taps Allow. -->
     <!-- Android 13+ dosya araması (MediaStore görsel/video/ses); yalnız kullanıcı "İzin ver"e dokununca çalışma anında istenir. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -112,6 +116,14 @@
         </intent>
         <intent>
             <action android:name="android.settings.panel.action.WIFI" />
+        </intent>
+        <!-- Music widget G3: resolve MediaBrowserService & media button receivers to resume playback without opening the app. -->
+        <!-- Müzik widget'ı G3: uygulamayı açmadan devam ettirmek için MediaBrowserService ve medya düğmesi alıcılarını çöz. -->
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
         </intent>
         <package android:name="com.android.settings" />
     </queries>

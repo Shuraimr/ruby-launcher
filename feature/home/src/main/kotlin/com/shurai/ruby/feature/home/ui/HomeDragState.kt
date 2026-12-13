@@ -24,6 +24,7 @@ import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.model.HomeGridReflow
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.model.WidgetResizeMath
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
 import com.shurai.ruby.feature.home.vm.HomeUiState
 import kotlinx.coroutines.CoroutineScope
@@ -87,8 +88,11 @@ data class FolderDropHint(
 )
 
 /**
- * Widget resize handle state while dragging the bottom 40×6 dp handle (Music 4×2↔4×1, Agenda 4×2↔4×3).
- * Alt kenardaki 40×6 dp boyut tutamacı sürüklenirkenki widget boyutlandırma durumu.
+ * Live corner-handle widget resize state: tracks finger-following frame dimensions, snapped grid
+ * span, last valid span fallback, and reflow offsets for displaced neighbors.
+ *
+ * Köşe tutamacıyla canlı widget boyutlandırma durumu: parmağı izleyen çerçeve boyutunu, yuvarlanan
+ * ızgara hücresini, son geçerli boyut yedeğini ve kayan komşuların konumlarını tutar.
  */
 @Immutable
 data class WidgetResizeUiState(
@@ -98,6 +102,12 @@ data class WidgetResizeUiState(
     val spanX: Int,
     val previewSpanY: Int,
     val fits: Boolean,
+    val previewSpanX: Int = spanX,
+    val liveWidthPx: Float? = null,
+    val liveHeightPx: Float? = null,
+    val lastValidSpanX: Int = spanX,
+    val lastValidSpanY: Int = previewSpanY,
+    val reflowMoves: Map<Long, HomeCell> = emptyMap(),
 )
 
 /**
@@ -162,6 +172,7 @@ sealed interface DragCommitAction {
         val targetKind: WidgetKind,
         val spanX: Int,
         val spanY: Int,
+        val allowRelocateOrigin: Boolean = false,
     ) : DragCommitAction
 }
 
@@ -200,6 +211,10 @@ class HomeDragController internal constructor(
     // Live geometry & layout snapshot bound by HomeContent on each layout pass.
     // HomeContent tarafından her yerleşim geçişinde güncellenen canlı geometri ve durum.
     internal var gridBounds: Rect = Rect.Zero
+    internal var cellWidthPx: Float = 0f
+    internal var cellHeightPx: Float = 0f
+    internal var colGapPx: Float = 0f
+    internal var rowGapPx: Float = 0f
     internal var dockBounds: Rect = Rect.Zero
     internal var removePillBounds: Rect = Rect.Zero
     internal var uninstallPillBounds: Rect = Rect.Zero
@@ -220,8 +235,9 @@ class HomeDragController internal constructor(
     private var lastHoverCell: HomeCell? = null
     private var lastHoverInInner60: Boolean = false
     private var activeEdgeDirection: Int = 0
-    private var resizeStartPointerY: Float = 0f
-    private var resizeStartSpanY: Int = 2
+    private var resizeStartPointer: Offset = Offset.Zero
+    private var resizeStartWidthPx: Float = 0f
+    private var resizeStartHeightPx: Float = 0f
 
     /**
      * Arms a long-pressed item so moving 8 dp without lifting seamlessly closes the menu and begins dragging.
@@ -595,11 +611,13 @@ class HomeDragController internal constructor(
 
     internal fun startWidgetResize(slot: HomeGridSlot.Widget, page: Int, startPointer: Offset) {
         if (homeState.layoutLocked) return
-        if (slot.kind.supportedSpans().isEmpty()) return
+        if (!slot.kind.spanBounds().isResizable) return
         cancelTimers()
-        onDismissMenusForDrag()
-        resizeStartPointerY = startPointer.y
-        resizeStartSpanY = slot.spanY
+        val cellW = effectiveCellWidthPx()
+        val cellH = effectiveCellHeightPx()
+        resizeStartPointer = startPointer
+        resizeStartWidthPx = cellW * slot.spanX + colGapPx * (slot.spanX - 1)
+        resizeStartHeightPx = cellH * slot.spanY + rowGapPx * (slot.spanY - 1)
         val cell = HomeCell(page, slot.x, slot.y)
         uiState = HomeDragUiState(
             item = DraggedItem.Widget(slot.placedItemId, slot.kind, slot.spanX, slot.spanY),
@@ -614,6 +632,11 @@ class HomeDragController internal constructor(
                 spanX = slot.spanX,
                 previewSpanY = slot.spanY,
                 fits = true,
+                previewSpanX = slot.spanX,
+                liveWidthPx = resizeStartWidthPx,
+                liveHeightPx = resizeStartHeightPx,
+                lastValidSpanX = slot.spanX,
+                lastValidSpanY = slot.spanY,
             ),
         )
         onHapticTick()
@@ -622,22 +645,73 @@ class HomeDragController internal constructor(
     internal fun updateWidgetResize(pointerPosition: Offset) {
         val current = uiState ?: return
         val resize = current.widgetResize ?: return
-        val supportedY = resize.kind.supportedSpans().map { it.second }.distinct().sorted()
-        if (supportedY.isEmpty()) return
+        val bounds = resize.kind.spanBounds()
+        if (!bounds.isResizable) return
 
-        val rowHeightPx = (gridBounds.height / homeState.gridRows.coerceAtLeast(1)).coerceAtLeast(1f)
-        val deltaRows = ((pointerPosition.y - resizeStartPointerY) / rowHeightPx).roundToInt()
-        val desiredY = (resizeStartSpanY + deltaRows).coerceIn(supportedY.first(), supportedY.last())
-        val snappedY = supportedY.minByOrNull { kotlin.math.abs(it - desiredY) } ?: resize.previewSpanY
+        val cellW = effectiveCellWidthPx()
+        val cellH = effectiveCellHeightPx()
+        val availX = (homeState.gridColumns - resize.cell.x).coerceAtLeast(1)
+        val availY = (homeState.gridRows - resize.cell.y).coerceAtLeast(1)
+        val minSpanX = bounds.minX.coerceAtMost(availX)
+        val maxSpanX = bounds.maxX.coerceAtMost(availX).coerceAtLeast(minSpanX)
+        val minSpanY = bounds.minY.coerceAtMost(availY)
+        val maxSpanY = bounds.maxY.coerceAtMost(availY).coerceAtLeast(minSpanY)
 
-        if (snappedY != resize.previewSpanY) {
+        val minWidthPx = cellW * minSpanX + colGapPx * (minSpanX - 1)
+        val maxWidthPx = cellW * maxSpanX + colGapPx * (maxSpanX - 1)
+        val minHeightPx = cellH * minSpanY + rowGapPx * (minSpanY - 1)
+        val maxHeightPx = cellH * maxSpanY + rowGapPx * (maxSpanY - 1)
+
+        val rawW = (resizeStartWidthPx + (pointerPosition.x - resizeStartPointer.x))
+            .coerceIn(minWidthPx, maxWidthPx)
+        val rawH = (resizeStartHeightPx + (pointerPosition.y - resizeStartPointer.y))
+            .coerceIn(minHeightPx, maxHeightPx)
+
+        val (snappedX, snappedY) = WidgetResizeMath.snapSpanFromPixels(
+            kind = resize.kind,
+            widthPx = rawW,
+            heightPx = rawH,
+            cellWidthPx = cellW,
+            cellHeightPx = cellH,
+            colGapPx = colGapPx,
+            rowGapPx = rowGapPx,
+            gridColumns = homeState.gridColumns,
+            gridRows = homeState.gridRows,
+            originX = resize.cell.x,
+            originY = resize.cell.y,
+        )
+
+        if (snappedX != resize.previewSpanX || snappedY != resize.previewSpanY) {
             onHapticTick()
         }
-        val fits = widgetResizeFits(homeState, resize.placedItemId, resize.cell, resize.spanX, snappedY)
+
+        val plan = WidgetResizeMath.computeResizePlan(
+            occupants = buildOccupants(homeState),
+            columns = homeState.gridColumns,
+            rows = homeState.gridRows,
+            widgetId = resize.placedItemId,
+            originCell = resize.cell,
+            targetSpanX = snappedX,
+            targetSpanY = snappedY,
+            allowRelocateOrigin = false,
+        )
+        val nextValidX = if (plan.fits) snappedX else resize.lastValidSpanX
+        val nextValidY = if (plan.fits) snappedY else resize.lastValidSpanY
+
         uiState = current.copy(
             pointerPosition = pointerPosition,
-            isTargetValid = fits,
-            widgetResize = resize.copy(previewSpanY = snappedY, fits = fits),
+            isTargetValid = plan.fits,
+            reflowOffsets = if (plan.fits) plan.reflowMoves else emptyMap(),
+            widgetResize = resize.copy(
+                previewSpanX = snappedX,
+                previewSpanY = snappedY,
+                fits = plan.fits,
+                liveWidthPx = rawW,
+                liveHeightPx = rawH,
+                lastValidSpanX = nextValidX,
+                lastValidSpanY = nextValidY,
+                reflowMoves = if (plan.fits) plan.reflowMoves else emptyMap(),
+            ),
         )
     }
 
@@ -646,20 +720,30 @@ class HomeDragController internal constructor(
         val resize = current.widgetResize ?: return
         uiState = null
         onHapticConfirm()
-        if (!resize.fits) return
-        val targetKind = when (resize.kind) {
-            WidgetKind.MUSIC, WidgetKind.MUSIC_COMPACT ->
-                if (resize.previewSpanY <= 1) WidgetKind.MUSIC_COMPACT else WidgetKind.MUSIC
-            else -> resize.kind
-        }
+        val finalSpanX = if (resize.fits) resize.previewSpanX else resize.lastValidSpanX
+        val finalSpanY = if (resize.fits) resize.previewSpanY else resize.lastValidSpanY
+        val targetKind = resize.kind.targetKindForSpan(finalSpanX, finalSpanY)
         onCommit(
             DragCommitAction.ResizeWidget(
                 placedItemId = resize.placedItemId,
                 targetKind = targetKind,
-                spanX = resize.spanX,
-                spanY = resize.previewSpanY,
+                spanX = finalSpanX,
+                spanY = finalSpanY,
+                allowRelocateOrigin = false,
             ),
         )
+    }
+
+    private fun effectiveCellWidthPx(): Float {
+        if (cellWidthPx > 1f) return cellWidthPx
+        val cols = homeState.gridColumns.coerceAtLeast(1)
+        return ((gridBounds.width - colGapPx * (cols - 1)) / cols).coerceAtLeast(1f)
+    }
+
+    private fun effectiveCellHeightPx(): Float {
+        if (cellHeightPx > 1f) return cellHeightPx
+        val rows = homeState.gridRows.coerceAtLeast(1)
+        return ((gridBounds.height - rowGapPx * (rows - 1)) / rows).coerceAtLeast(1f)
     }
 
     private fun cancelTimers() {
@@ -789,39 +873,6 @@ class HomeDragController internal constructor(
             }
         }
         return list
-    }
-
-    private fun widgetResizeFits(
-        state: HomeUiState,
-        widgetId: Long,
-        cell: HomeCell,
-        spanX: Int,
-        spanY: Int,
-    ): Boolean {
-        val columns = state.gridColumns
-        val rows = state.gridRows
-        if (spanX > columns || spanY > rows) return false
-        val others = state.pages.getOrNull(cell.page).orEmpty().filterNot { it.placedItemId == widgetId }
-        val occupied = HashSet<Pair<Int, Int>>()
-        for (o in others) {
-            for (dx in 0 until o.spanX) {
-                for (dy in 0 until o.spanY) {
-                    occupied += (o.x + dx) to (o.y + dy)
-                }
-            }
-        }
-        fun fitsAtY(y: Int): Boolean {
-            if (y < 0 || y + spanY > rows) return false
-            for (dx in 0 until spanX) {
-                for (dy in 0 until spanY) {
-                    if ((cell.x + dx) to (y + dy) in occupied) return false
-                }
-            }
-            return true
-        }
-        if (fitsAtY(cell.y)) return true
-        val shiftedUpY = (rows - spanY).coerceAtLeast(0)
-        return shiftedUpY < cell.y && fitsAtY(shiftedUpY)
     }
 
     private companion object {

@@ -45,6 +45,7 @@ import com.shurai.ruby.core.platform.widget.QuickWidgetSource
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.home.platform.HomeAtAGlanceSource
 import androidx.compose.ui.graphics.asImageBitmap
+import com.shurai.ruby.core.designsystem.theme.WallpaperColorMatcher
 import com.shurai.ruby.core.platform.AppSystemExtras
 import com.shurai.ruby.feature.home.widget.AgendaAction
 import com.shurai.ruby.feature.home.widget.AgendaWidgetState
@@ -124,6 +125,7 @@ sealed interface HomeGridSlot {
         override val y: Int,
         override val spanX: Int = kind.spanX,
         override val spanY: Int = kind.spanY,
+        val options: Map<String, String> = emptyMap(),
     ) : HomeGridSlot
 }
 
@@ -136,15 +138,6 @@ data class AppMenuState(
     val shortcuts: List<ShortcutRow> = emptyList(),
     val isSystemApp: Boolean = false,
     val fromFolderId: Long? = null,
-)
-
-@Immutable
-data class WidgetMenuState(
-    val placedItemId: Long,
-    val kind: WidgetKind,
-    val anchor: MenuAnchor,
-    val spanX: Int = kind.spanX,
-    val spanY: Int = kind.spanY,
 )
 
 @Immutable
@@ -191,7 +184,12 @@ data class HomeUiState(
     val recentAppsOpen: Boolean = false,
     val recentApps: List<AppEntry> = emptyList(),
     val appMenu: AppMenuState? = null,
-    val widgetMenu: WidgetMenuState? = null,
+    /** Widget currently showing the in-place G1 edit frame / resize handle. / Yerinde G1 düzenleme çerçevesi açık widget. */
+    val editingWidgetId: Long? = null,
+    /** Widget whose G4 settings bottom sheet is currently open. / G4 ayar alt sayfası açık widget. */
+    val widgetSettingsId: Long? = null,
+    /** Most vibrant ARGB color extracted from the current wallpaper (task 09), used by Clock's "From wallpaper" color mode. / Duvar kâğıdından çıkarılan en canlı ARGB renk. */
+    val wallpaperVibrantArgb: Int? = null,
     val folderMenu: FolderMenuState? = null,
     val openFolder: OpenFolderState? = null,
     val folderAddPickerForId: Long? = null,
@@ -204,7 +202,8 @@ data class HomeUiState(
     /** True when a modal overlay blocks page swipes and widget interactions. / Sayfa kaydırmayı ve widget etkileşimini kapatan katman açıkken true. */
     val hasBlockingOverlay: Boolean
         get() = appMenu != null ||
-            widgetMenu != null ||
+            editingWidgetId != null ||
+            widgetSettingsId != null ||
             folderMenu != null ||
             openFolder != null ||
             folderAddPickerForId != null ||
@@ -238,20 +237,19 @@ sealed interface HomeEvent {
         val fromFolderId: Long? = null,
     ) : HomeEvent
     data object DismissAppMenu : HomeEvent
-    data class OpenWidgetMenu(
-        val placedItemId: Long,
-        val kind: WidgetKind,
-        val anchor: MenuAnchor,
-        val spanX: Int = kind.spanX,
-        val spanY: Int = kind.spanY,
-    ) : HomeEvent
-    data object DismissWidgetMenu : HomeEvent
+    data class EnterWidgetEdit(val placedItemId: Long) : HomeEvent
+    data object DismissWidgetEdit : HomeEvent
+    data class OpenWidgetSettings(val placedItemId: Long) : HomeEvent
+    data object DismissWidgetSettings : HomeEvent
+    data class UpdateWidgetOptions(val placedItemId: Long, val options: Map<String, String>) : HomeEvent
     data class ResizeWidget(val placedItemId: Long, val targetKind: WidgetKind) : HomeEvent
     data class ResizeWidgetSpan(
         val placedItemId: Long,
         val targetKind: WidgetKind,
         val spanX: Int,
         val spanY: Int,
+        val allowRelocateOrigin: Boolean = true,
+        val keepEditing: Boolean = false,
     ) : HomeEvent
     data class RemoveWidget(val placedItemId: Long, val animate: Boolean) : HomeEvent
     data class LaunchShortcut(val shortcut: AppShortcut) : HomeEvent
@@ -318,7 +316,8 @@ private data class HomeOverlayState(
     val selectedItemIds: Set<Long> = emptySet(),
     val recentAppsOpen: Boolean = false,
     val appMenu: AppMenuState? = null,
-    val widgetMenu: WidgetMenuState? = null,
+    val editingWidgetId: Long? = null,
+    val widgetSettingsId: Long? = null,
     val folderMenu: FolderMenuState? = null,
     val openFolderId: Long? = null,
     val openFolderAnchor: MenuAnchor? = null,
@@ -572,26 +571,36 @@ class HomeViewModel(
                 overlays.value = overlays.value.copy(appMenu = null)
             }
 
-            is HomeEvent.OpenWidgetMenu -> {
-                if (uiState.value.layoutLocked) return
+            is HomeEvent.EnterWidgetEdit -> {
                 menuLoadJob?.cancel()
                 overlays.value = clearTransientOverlays().copy(
-                    widgetMenu = WidgetMenuState(
-                        placedItemId = event.placedItemId,
-                        kind = event.kind,
-                        anchor = event.anchor,
-                        spanX = event.spanX,
-                        spanY = event.spanY,
-                    ),
+                    editingWidgetId = event.placedItemId,
                 )
             }
 
-            HomeEvent.DismissWidgetMenu -> {
-                overlays.value = overlays.value.copy(widgetMenu = null)
+            HomeEvent.DismissWidgetEdit -> {
+                overlays.value = overlays.value.copy(editingWidgetId = null)
+            }
+
+            is HomeEvent.OpenWidgetSettings -> {
+                menuLoadJob?.cancel()
+                overlays.value = overlays.value.copy(
+                    editingWidgetId = null,
+                    widgetSettingsId = event.placedItemId,
+                )
+            }
+
+            HomeEvent.DismissWidgetSettings -> {
+                overlays.value = overlays.value.copy(widgetSettingsId = null)
+            }
+
+            is HomeEvent.UpdateWidgetOptions -> {
+                viewModelScope.launch {
+                    homeRepository.updateWidgetOptions(event.placedItemId, event.options)
+                }
             }
 
             is HomeEvent.ResizeWidget -> {
-                overlays.value = overlays.value.copy(widgetMenu = null)
                 viewModelScope.launch {
                     val ok = homeRepository.resizeWidget(event.placedItemId, event.targetKind)
                     if (!ok) showNoSpaceBanner()
@@ -599,20 +608,26 @@ class HomeViewModel(
             }
 
             is HomeEvent.ResizeWidgetSpan -> {
-                overlays.value = overlays.value.copy(widgetMenu = null)
+                if (!event.keepEditing) {
+                    overlays.value = overlays.value.copy(editingWidgetId = null)
+                }
                 viewModelScope.launch {
                     val ok = homeRepository.resizeWidgetSpan(
                         itemId = event.placedItemId,
                         targetKind = event.targetKind,
                         targetSpanX = event.spanX,
                         targetSpanY = event.spanY,
+                        allowRelocateOrigin = event.allowRelocateOrigin,
                     )
                     if (!ok) showNoSpaceBanner()
                 }
             }
 
             is HomeEvent.RemoveWidget -> {
-                overlays.value = overlays.value.copy(widgetMenu = null)
+                overlays.value = overlays.value.copy(
+                    editingWidgetId = null,
+                    widgetSettingsId = null,
+                )
                 viewModelScope.launch {
                     if (event.animate) {
                         overlays.value = overlays.value.copy(
@@ -1026,6 +1041,7 @@ class HomeViewModel(
                             y = y,
                             spanX = sx,
                             spanY = sy,
+                            options = item.options,
                         )
                     }
                 }
@@ -1092,6 +1108,9 @@ class HomeViewModel(
             limit = RECENT_APPS_LIMIT,
         )
 
+        val wallpaperVibrantArgb = settings.extractedWallpaperColors
+            .maxByOrNull { argb -> WallpaperColorMatcher.argbToOkLab(argb).chroma }
+
         return HomeUiState(
             atAGlance = atAGlance,
             // Hide at-a-glance when the Clock widget is on page 0 to avoid repeating date/alarm.
@@ -1118,7 +1137,9 @@ class HomeViewModel(
             recentAppsOpen = overlay.recentAppsOpen,
             recentApps = recentApps,
             appMenu = overlay.appMenu,
-            widgetMenu = overlay.widgetMenu,
+            editingWidgetId = overlay.editingWidgetId?.takeIf { it in currentWidgetIds },
+            widgetSettingsId = overlay.widgetSettingsId?.takeIf { it in currentWidgetIds },
+            wallpaperVibrantArgb = wallpaperVibrantArgb,
             folderMenu = overlay.folderMenu,
             openFolder = openFolder,
             folderAddPickerForId = activeFolderPickerId,

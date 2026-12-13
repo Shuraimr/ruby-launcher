@@ -53,8 +53,10 @@
     <string name="settings_wallpaper_current_system">Şu anki sistem</string>
     <string name="settings_wallpaper_my_photos">Fotoğraflarım</string>
     <string name="settings_wallpaper_change_photo_cd">Fotoğrafı değiştir</string>
-    <string name="settings_wallpaper_scope_note">Yalnızca RUBY\'de görünür; seçili duvar kâğıdına dokunarak ince ayar yap.</string>
+    <string name="settings_wallpaper_scope_note">Seçili duvar kâğıdına dokunarak ince ayar yap.</string>
     <string name="settings_wallpaper_photo_failed">Bu fotoğraf açılamadı. Başka bir fotoğraf dene.</string>
+    <string name="settings_sync_system_wallpaper">Sistem duvar kâğıdını da aynı yap</string>
+    <string name="settings_sync_system_wallpaper_sub">Son uygulamalar ekranı RUBY gibi görünsün</string>
 
     <!-- Duvar kâğıdı ayarları alt sayfası (W1) -->
     <string name="settings_wallpaper_adjust_title">Duvar kâğıdı ayarları</string>

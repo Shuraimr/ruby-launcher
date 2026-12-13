@@ -17,6 +17,14 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
 - [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
 
+## v0.4.8: widget düzenleme, widget stilleri, son çalınan müzik, sistem duvar kâğıdı (görev 10, 2026-12-14, telefonda doğrulanmadı)
+- [ ] Widget'a basılı tut → çerçeve + hap (Kaldır / Ayarla / boyut); tutamaçla boyutlandırma ve komşuların kayması
+- [ ] Saat stilleri (Çerez / Dijital / Yazı), pil halkası, ayarların yeniden başlatınca kalması (Room 2→3 göçü: eski düzen korunuyor mu)
+- [ ] Müzik: parça değişince widget güncelleniyor mu (SimpMusic); çalmıyorken son çalınan; Oynat ile devam (HyperOS arka plan kısıtı: MediaBrowser → MEDIA_BUTTON → uygulamayı aç sırası)
+- [ ] Sistem duvar kâğıdı RUBY ile aynı (yalnız FLAG_SYSTEM, kilit ekranı değişmiyor); otomatik palet döngüye girmiyor
+- [ ] Ara'ya basılı tut menüsü (v0.4.7 düzeltmesi) telefonda açılıyor mu
+- Not: HyperOS 3'te üçüncü parti launcher ile tam ekran hareketleri ve son uygulamalar ekranı root olmadan değiştirilemiyor (`force_fsg_nav_bar` denendi, çalışmadı, geri alındı).
+
 ## Sonraki geliştirme: v0.5 (plan, 2026-12-13)
 Sıra kullanıcının onayıyla kesinleşir. Her madde önce Figma (`206:2`), onay, sonra brif ve kod. Her push otomatik sürüm olur.
 1. [ ] **Dock v5 = A (seçildi 2026-12-13, Figma tek kaynağa işlendi, kodlandı, telefonda doğrulanmadı):** kullanıcı mevcut dock'u beğenmedi (düz kutu Material değil, az uygulama, sönük). Seçenek panosu Figma `243:3675` (A kapsız 5'li, B Expressive araç çubuğu + FAB, C kapsız 5'li + altta arama çubuğu). Seçimden sonra tek kaynağa işlenip kodlanacak; dock 4 → 5 uygulama, yedek/taşıma dahil.

@@ -38,7 +38,7 @@ private const val DESIGN_H = 915f
  * Etkin tema token'larından türetilen faset paleti; kristal duvar kâğıdı her renk şemasını izler
  * (Tela, Yakut, Gece, Lavanta, Kehribar, Dinamik).
  */
-private data class WallpaperPalette(
+internal data class WallpaperPalette(
     val base: Color,
     val glow: Color,
     val glowAlpha: Float,
@@ -59,7 +59,7 @@ private data class WallpaperPalette(
     }
 }
 
-private fun paletteFor(dark: Boolean, colors: RubyColors, saturationPercent: Int): WallpaperPalette {
+internal fun paletteFor(dark: Boolean, colors: RubyColors, saturationPercent: Int): WallpaperPalette {
     val basePalette = if (dark) {
         WallpaperPalette(
             base = colors.zemin,

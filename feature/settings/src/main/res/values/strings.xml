@@ -53,8 +53,10 @@
     <string name="settings_wallpaper_current_system">Current system</string>
     <string name="settings_wallpaper_my_photos">My photos</string>
     <string name="settings_wallpaper_change_photo_cd">Change photo</string>
-    <string name="settings_wallpaper_scope_note">Shown only in RUBY; tap the selected wallpaper to adjust.</string>
+    <string name="settings_wallpaper_scope_note">Tap the selected wallpaper to adjust.</string>
     <string name="settings_wallpaper_photo_failed">Couldn\'t open this photo. Try another one.</string>
+    <string name="settings_sync_system_wallpaper">Match system wallpaper too</string>
+    <string name="settings_sync_system_wallpaper_sub">Make the recents screen look like RUBY</string>
 
     <!-- Wallpaper adjust sub-page (W1) / Duvar kâğıdı ayarları alt sayfası (W1) -->
     <string name="settings_wallpaper_adjust_title">Wallpaper settings</string>

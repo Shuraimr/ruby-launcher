@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,13 @@ class WallpaperSource(private val context: Context) {
     private val wallpaperManager = WallpaperManager.getInstance(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _colors = MutableStateFlow(SystemWallpaperColors())
+    private val syncLock = Any()
+
+    @Volatile
+    private var lastSelfWriteElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastSyncedInputHash: String? = null
 
     val colors: StateFlow<SystemWallpaperColors> = _colors.asStateFlow()
 
@@ -54,17 +62,58 @@ class WallpaperSource(private val context: Context) {
         // Read initial colors and register the listener off the main thread.
         // İlk renkleri okuma ve dinleyici kaydı ana iş parçacığı dışında yapılır.
         scope.launch {
+            lastSyncedInputHash = readPersistedSyncHash()
             _colors.value = readColorsLocked()
             runCatching {
                 wallpaperManager.addOnColorsChangedListener(
                     { wallpaperColors, which ->
                         if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                            // Ignore color-change callbacks caused by RUBY's own FLAG_SYSTEM sync write
+                            // so auto-palette matching never enters a feedback loop (G5).
+                            // RUBY'nin kendi sistem duvar kâğıdı yazımının tetiklediği geri çağrıları
+                            // yok say; otomatik palet eşleyicisi döngüye girmesin (G5).
+                            val elapsedSinceSelfWrite = SystemClock.elapsedRealtime() - lastSelfWriteElapsedMs
+                            if (lastSelfWriteElapsedMs > 0L && elapsedSinceSelfWrite in 0L..SELF_WRITE_IGNORE_WINDOW_MS) {
+                                return@addOnColorsChangedListener
+                            }
                             _colors.value = wallpaperColors.toSystemColors()
                         }
                     },
                     Handler(Looper.getMainLooper()),
                 )
             }
+        }
+    }
+
+    /** True when [inputHash] matches the last bitmap RUBY already wrote to the system wallpaper. / Aynı içerik zaten yazıldıysa true. */
+    fun isAlreadySynced(inputHash: String): Boolean {
+        val current = lastSyncedInputHash ?: readPersistedSyncHash().also { lastSyncedInputHash = it }
+        return current == inputHash
+    }
+
+    /**
+     * Writes [bitmap] to the system home wallpaper only (`FLAG_SYSTEM`, never touches lock screen),
+     * skipping duplicate writes via [inputHash] and guarding [colors] against self-trigger loops (G5).
+     *
+     * [bitmap]'i yalnızca ana ekran sistem duvar kâğıdına (`FLAG_SYSTEM`, kilit ekranına dokunmadan)
+     * yazar; [inputHash] ile aynı içeriği tekrar yazmaz ve döngüyü engeller (G5).
+     */
+    suspend fun applySystemWallpaperBitmap(bitmap: Bitmap, inputHash: String): Boolean = withContext(Dispatchers.IO) {
+        synchronized(syncLock) {
+            if (isAlreadySynced(inputHash)) return@synchronized false
+            lastSelfWriteElapsedMs = SystemClock.elapsedRealtime()
+            val applied = runCatching {
+                wallpaperManager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+                true
+            }.getOrDefault(false)
+            if (applied) {
+                // Refresh timestamp after setBitmap returns because OnColorsChangedListener fires asynchronously.
+                // OnColorsChangedListener asenkron geldiği için yazım sonrası zaman damgasını yenile.
+                lastSelfWriteElapsedMs = SystemClock.elapsedRealtime()
+                lastSyncedInputHash = inputHash
+                writePersistedSyncHash(inputHash)
+            }
+            applied
         }
     }
 
@@ -203,7 +252,7 @@ class WallpaperSource(private val context: Context) {
         )
     }
 
-    private fun screenDimensions(): Pair<Int, Int> {
+    fun screenDimensions(): Pair<Int, Int> {
         val bounds = runCatching {
             context.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.bounds
         }.getOrNull()
@@ -295,7 +344,22 @@ class WallpaperSource(private val context: Context) {
         return Bitmap.createScaledBitmap(source, maxW, maxH, true)
     }
 
+    private fun readPersistedSyncHash(): String? = runCatching {
+        val file = File(context.filesDir, SYNC_HASH_PATH)
+        if (!file.exists()) null else file.readText(Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    private fun writePersistedSyncHash(hash: String) {
+        runCatching {
+            val file = File(context.filesDir, SYNC_HASH_PATH)
+            file.parentFile?.mkdirs()
+            file.writeText(hash, Charsets.UTF_8)
+        }
+    }
+
     private companion object {
         const val JPEG_QUALITY = 92
+        const val SYNC_HASH_PATH = "wallpaper/last_sync_hash.txt"
+        const val SELF_WRITE_IGNORE_WINDOW_MS = 5_000L
     }
 }

@@ -26,6 +26,8 @@ import java.util.Locale
 data class MusicWidgetState(
     val hasPermission: Boolean = false,
     val hasActiveTrack: Boolean = false,
+    /** True when showing the persisted last-played track while no session is active (G3). / Etkin oturum yokken son çalınan parça gösteriliyorsa true (G3). */
+    val isRecent: Boolean = false,
     val title: String = "",
     val artist: String = "",
     val album: String = "",
@@ -102,6 +104,11 @@ data class ClockWidgetState(
     val minute: Int = 10,
     val dayLabel: String = "",
     val nextAlarmText: String? = null,
+    val dayOfMonth: Int = 12,
+    val weekdayShort: String = "CMT",
+    val monthName: String = "Aralık",
+    val fullDateLabel: String = "12 Aralık Cumartesi",
+    val is24HourSystem: Boolean = true,
 )
 
 sealed interface ClockAction {
@@ -183,6 +190,7 @@ data class HomeWidgetsUiState(
 fun MusicSnapshot.toUiState(): MusicWidgetState = MusicWidgetState(
     hasPermission = hasPermission,
     hasActiveTrack = hasActiveTrack,
+    isRecent = isRecent,
     title = title,
     artist = artist,
     album = album,
@@ -245,6 +253,11 @@ fun ClockSnapshot.toUiState(): ClockWidgetState = ClockWidgetState(
     minute = minute,
     dayLabel = dayLabel,
     nextAlarmText = nextAlarmText,
+    dayOfMonth = dayOfMonth,
+    weekdayShort = weekdayShort,
+    monthName = monthName,
+    fullDateLabel = fullDateLabel,
+    is24HourSystem = is24HourSystem,
 )
 
 fun BatterySnapshot.toUiState(): BatteryWidgetState = BatteryWidgetState(

@@ -1,11 +1,15 @@
 // Live media session source for the Music widgets (4x2 and 4x1).
-// Listens to MediaSessionManager and AudioManager ONLY while subscribed (WhileSubscribed(5000)).
+// Listens to MediaSessionManager and AudioManager ONLY while subscribed (WhileSubscribed(5000)),
+// persists the last-played track to filesDir for offline display (G3), and resumes playback via
+// MediaBrowser (EXTRA_RECENT) -> ACTION_MEDIA_BUTTON -> launch app + wait for session.
 //
 // Müzik widget'ları (4x2 ve 4x1) için canlı medya oturumu kaynağı.
-// Yalnız abonesi varken (WhileSubscribed(5000)) MediaSessionManager ve AudioManager'ı dinler.
+// Yalnız abonesi varken (WhileSubscribed(5000)) dinler, son çalınan parçayı filesDir'de saklar (G3)
+// ve MediaBrowser (EXTRA_RECENT) -> ACTION_MEDIA_BUTTON -> uygulamayı açıp oynat sırasıyla sürdürür.
 package com.shurai.ruby.core.platform.widget
 
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -16,13 +20,20 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.Rating
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.service.media.MediaBrowserService
+import android.view.KeyEvent
+import com.shurai.ruby.core.model.MusicResumeActions
+import com.shurai.ruby.core.model.MusicResumeCoordinator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +49,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 data class AudioOutputInfo(
@@ -48,6 +60,8 @@ data class AudioOutputInfo(
 data class MusicSnapshot(
     val hasPermission: Boolean = false,
     val hasActiveTrack: Boolean = false,
+    /** True when showing the persisted last-played track with no live session (G3). / Etkin oturum yokken son çalınan gösteriliyorsa true (G3). */
+    val isRecent: Boolean = false,
     val title: String = "",
     val artist: String = "",
     val album: String = "",
@@ -73,6 +87,7 @@ class MusicWidgetSource(
     private val mediaSessionManager = context.getSystemService(MediaSessionManager::class.java)
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val notificationManager = context.getSystemService(NotificationManager::class.java)
+    private val recentStore = RecentMusicStore(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshTriggers = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -94,32 +109,55 @@ class MusicWidgetSource(
     @Volatile
     private var lastLikeCustomAction: String? = null
 
+    @Volatile
+    private var lastTrackKey: String? = null
+
+    @Volatile
+    private var lastTrackChangedElapsedMs: Long = 0L
+
     private var cachedArtHash: Int = 0
     private var cachedArtwork: Bitmap? = null
     private var cachedArtColors: AlbumArtColors? = null
 
     /**
      * Emits music state while a Music widget (or the widget picker) is visible.
-     * Müzik widget'ı (veya widget seçici) görünürken müzik durumunu yayar.
+     * Runs snapshot emission and progress ticks inside the callbackFlow's own ProducerScope so
+     * WhileSubscribed resubscriptions never leak or write to a closed channel (Bug 1).
+     *
+     * Müzik widget'ı görünürken müzik durumunu yayar. Anlık görüntü üretimi ve ilerleme sayacı
+     * callbackFlow'un kendi kapsamında çalışır; yeniden abonelikte kapanmış kanala yazılmaz (Hata 1).
      */
     val state: StateFlow<MusicSnapshot> = callbackFlow {
         val mainHandler = Handler(Looper.getMainLooper())
         var registeredListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
         var currentController: MediaController? = null
+        var emitJob: Job? = null
         var progressJob: Job? = null
 
-        fun emitSnapshot() {
-            scope.launch {
-                val snap = buildSnapshot(currentController)
+        fun emitSnapshot(resetProgressOnTrackChange: Boolean = false) {
+            emitJob?.cancel()
+            emitJob = launch(Dispatchers.IO) {
+                val snap = buildSnapshot(currentController, resetProgressOnTrackChange)
                 trySend(snap)
                 progressJob?.cancel()
                 if (snap.hasPermission && snap.hasActiveTrack && snap.isPlaying && snap.durationMs > 0L) {
-                    // Discrete 1-second progress steps while playing: avoids continuous idle animations.
-                    // Oynatırken 1 saniyelik adımlarla ilerler: sürekli boşta animasyondan kaçınır.
-                    progressJob = launch {
+                    // Discrete 1-second progress steps while playing; re-verifies track identity every tick
+                    // so a missed metadata callback never keeps the widget stuck on the previous song.
+                    // Oynatırken 1 saniyelik adımlarla ilerler; her adımda parça kimliğini doğrular.
+                    val expectedKey = trackIdentityKey(snap.sourcePackage, snap.title, snap.artist, snap.album)
+                    progressJob = launch(Dispatchers.IO) {
                         while (isActive) {
                             delay(1_000L)
                             val ctrl = currentController ?: break
+                            val liveMeta = ctrl.metadata
+                            val liveTitle = readMetaTitle(liveMeta)
+                            val liveArtist = readMetaArtist(liveMeta)
+                            val liveAlbum = liveMeta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+                            val liveKey = trackIdentityKey(ctrl.packageName, liveTitle, liveArtist, liveAlbum)
+                            if (liveKey != expectedKey) {
+                                emitSnapshot(resetProgressOnTrackChange = true)
+                                break
+                            }
                             val pb = ctrl.playbackState ?: break
                             if (pb.state != PlaybackState.STATE_PLAYING) break
                             val updatedPos = computePositionMs(pb, snap.durationMs)
@@ -132,18 +170,23 @@ class MusicWidgetSource(
 
         val controllerCallback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) = emitSnapshot()
-            override fun onMetadataChanged(metadata: MediaMetadata?) = emitSnapshot()
-            override fun onExtrasChanged(extras: android.os.Bundle?) = emitSnapshot()
+            override fun onMetadataChanged(metadata: MediaMetadata?) = emitSnapshot(resetProgressOnTrackChange = true)
+            override fun onExtrasChanged(extras: Bundle?) = emitSnapshot()
             override fun onSessionDestroyed() {
                 currentController = null
                 activeController = null
+                progressJob?.cancel()
                 emitSnapshot()
             }
         }
 
         fun selectController(controllers: List<MediaController>?) {
             val picked = pickController(controllers.orEmpty())
-            if (picked?.sessionToken != currentController?.sessionToken) {
+            val needsRebind = picked == null ||
+                currentController == null ||
+                picked.sessionToken != currentController?.sessionToken ||
+                picked !== currentController
+            if (needsRebind) {
                 currentController?.let { runCatching { it.unregisterCallback(controllerCallback) } }
                 currentController = picked
                 activeController = picked
@@ -167,6 +210,7 @@ class MusicWidgetSource(
                 currentController?.let { runCatching { it.unregisterCallback(controllerCallback) } }
                 currentController = null
                 activeController = null
+                emitJob?.cancel()
                 progressJob?.cancel()
                 trySend(MusicSnapshot(hasPermission = false))
                 return
@@ -195,6 +239,8 @@ class MusicWidgetSource(
             selectController(sessions)
         }
 
+        // Always read live sessions fresh whenever a subscription starts.
+        // Abonelik her başladığında güncel oturumları taze oku.
         attachSessionsIfAllowed()
 
         val refreshJob = launch {
@@ -205,8 +251,11 @@ class MusicWidgetSource(
 
         awaitClose {
             refreshJob.cancel()
+            emitJob?.cancel()
             progressJob?.cancel()
             currentController?.let { runCatching { it.unregisterCallback(controllerCallback) } }
+            currentController = null
+            activeController = null
             registeredListener?.let { listener ->
                 runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(listener) }
             }
@@ -224,46 +273,53 @@ class MusicWidgetSource(
     }.getOrDefault(false)
 
     suspend fun playPause() = withContext(Dispatchers.IO) {
-        val controller = activeController ?: return@withContext
-        val pb = controller.playbackState
-        runCatching {
-            if (pb?.state == PlaybackState.STATE_PLAYING || pb?.state == PlaybackState.STATE_BUFFERING) {
-                controller.transportControls.pause()
-            } else {
-                controller.transportControls.play()
+        val controller = resolveLiveController()
+        val hasTrack = controller != null && readMetaTitle(controller.metadata).isNotBlank()
+        if (controller != null && hasTrack) {
+            val pb = controller.playbackState
+            runCatching {
+                if (pb?.state == PlaybackState.STATE_PLAYING || pb?.state == PlaybackState.STATE_BUFFERING) {
+                    controller.transportControls.pause()
+                } else {
+                    controller.transportControls.play()
+                }
             }
+            return@withContext
         }
-        Unit
+
+        // No active session/track -> resume last played package using G3 3-step coordinator.
+        // Etkin oturum/parça yok -> G3 3 adımlı akışla son çalınan paketten devam ettir.
+        val targetPkg = controller?.packageName
+            ?: lastSourcePackage
+            ?: recentStore.load().first?.sourcePackage
+        MusicResumeCoordinator.resume(targetPkg, androidResumeActions)
+        refresh()
     }
 
     suspend fun next() = withContext(Dispatchers.IO) {
-        runCatching { activeController?.transportControls?.skipToNext() }
+        runCatching { resolveLiveController()?.transportControls?.skipToNext() }
         Unit
     }
 
     suspend fun previous() = withContext(Dispatchers.IO) {
-        runCatching { activeController?.transportControls?.skipToPrevious() }
+        runCatching { resolveLiveController()?.transportControls?.skipToPrevious() }
         Unit
     }
 
     suspend fun seekTo(positionMs: Long) = withContext(Dispatchers.IO) {
-        runCatching { activeController?.transportControls?.seekTo(positionMs.coerceAtLeast(0L)) }
+        runCatching { resolveLiveController()?.transportControls?.seekTo(positionMs.coerceAtLeast(0L)) }
         Unit
     }
 
     suspend fun toggleShuffle() = withContext(Dispatchers.IO) {
-        val controller = activeController ?: return@withContext
+        val controller = resolveLiveController() ?: return@withContext
         val action = lastShuffleCustomAction ?: return@withContext
-        // Framework MediaController.TransportControls does not expose setShuffleMode (that lives in
-        // androidx.media); trigger the player's own custom action when exposed in PlaybackState.
-        // Çerçeve MediaController.TransportControls'da setShuffleMode yok (androidx.media'da);
-        // oynatıcı PlaybackState içinde özel eylem veriyorsa onu tetikleriz.
         runCatching { controller.transportControls.sendCustomAction(action, null) }
         Unit
     }
 
     suspend fun toggleLike() = withContext(Dispatchers.IO) {
-        val controller = activeController ?: return@withContext
+        val controller = resolveLiveController() ?: return@withContext
         val action = lastLikeCustomAction
         runCatching {
             if (action != null) {
@@ -277,7 +333,10 @@ class MusicWidgetSource(
     }
 
     suspend fun openSourceApp() = withContext(Dispatchers.IO) {
-        val pkg = activeController?.packageName ?: lastSourcePackage ?: return@withContext
+        val pkg = resolveLiveController()?.packageName
+            ?: lastSourcePackage
+            ?: recentStore.load().first?.sourcePackage
+            ?: return@withContext
         runCatching {
             val intent = context.packageManager.getLaunchIntentForPackage(pkg)
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -288,7 +347,7 @@ class MusicWidgetSource(
     }
 
     suspend fun openOutputSwitcher() = withContext(Dispatchers.IO) {
-        val pkg = activeController?.packageName ?: lastSourcePackage
+        val pkg = resolveLiveController()?.packageName ?: lastSourcePackage
         val mediaPanel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT").apply {
             if (pkg != null) putExtra("com.android.settings.panel.extra.PACKAGE_NAME", pkg)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -329,6 +388,183 @@ class MusicWidgetSource(
         Unit
     }
 
+    private val androidResumeActions = object : MusicResumeActions {
+        override suspend fun tryMediaBrowserPlay(packageName: String): Boolean =
+            resumeViaMediaBrowser(packageName)
+
+        override suspend fun tryMediaButtonPlay(packageName: String): Boolean =
+            resumeViaMediaButton(packageName)
+
+        override suspend fun tryLaunchAppAndPlay(packageName: String): Boolean =
+            resumeByLaunchingApp(packageName)
+    }
+
+    /**
+     * Step 1 (G3): Connect to the package's [MediaBrowserService] using framework [MediaBrowser]
+     * with `EXTRA_RECENT = true` and trigger `transportControls.play()` without opening the app UI.
+     *
+     * Adım 1 (G3): Çerçevedeki [MediaBrowser] ile `EXTRA_RECENT = true` verip paketin
+     * [MediaBrowserService]'ine bağlanır ve uygulamayı açmadan `play()` çağırır.
+     */
+    private suspend fun resumeViaMediaBrowser(packageName: String): Boolean {
+        val serviceIntent = Intent(MediaBrowserService.SERVICE_INTERFACE).setPackage(packageName)
+        val services = runCatching {
+            context.packageManager.queryIntentServices(serviceIntent, 0)
+        }.getOrNull().orEmpty()
+        val serviceInfo = services.firstOrNull()?.serviceInfo ?: return false
+        val component = ComponentName(serviceInfo.packageName, serviceInfo.name)
+
+        val result = CompletableDeferred<Boolean>()
+        var browser: MediaBrowser? = null
+        val rootHints = Bundle().apply {
+            putBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT, true)
+        }
+
+        withContext(Dispatchers.Main) {
+            val callback = object : MediaBrowser.ConnectionCallback() {
+                override fun onConnected() {
+                    val connected = runCatching {
+                        val token = browser?.sessionToken ?: return@runCatching false
+                        MediaController(context, token).transportControls.play()
+                        true
+                    }.getOrDefault(false)
+                    result.complete(connected)
+                }
+
+                override fun onConnectionFailed() {
+                    result.complete(false)
+                }
+
+                override fun onConnectionSuspended() {
+                    result.complete(false)
+                }
+            }
+            runCatching {
+                browser = MediaBrowser(context, component, callback, rootHints)
+                browser?.connect()
+            }.onFailure {
+                result.complete(false)
+            }
+        }
+
+        val ok = withTimeoutOrNull(MEDIA_BROWSER_TIMEOUT_MS) { result.await() } ?: false
+        withContext(Dispatchers.Main) {
+            runCatching { browser?.disconnect() }
+        }
+        return ok
+    }
+
+    /**
+     * Step 2 (G3): Send targeted `ACTION_MEDIA_BUTTON` DOWN + UP `KEYCODE_MEDIA_PLAY` broadcasts to
+     * [packageName] and check briefly whether its session begins playing.
+     *
+     * Adım 2 (G3): [packageName] paketine `ACTION_MEDIA_BUTTON` (`KEYCODE_MEDIA_PLAY` DOWN ve UP)
+     * yayını gönderir ve oturumun başlamasını kısa süre bekler.
+     */
+    private suspend fun resumeViaMediaButton(packageName: String): Boolean {
+        val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(packageName)
+        val hasReceiver = runCatching {
+            context.packageManager.queryBroadcastReceivers(probe, 0).isNotEmpty()
+        }.getOrDefault(false)
+        if (!hasReceiver) return false
+
+        val now = SystemClock.uptimeMillis()
+        val downIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            setPackage(packageName)
+            putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+        }
+        val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            setPackage(packageName)
+            putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(now, now + 10L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+        }
+        val sent = runCatching {
+            context.sendBroadcast(downIntent)
+            context.sendBroadcast(upIntent)
+            true
+        }.getOrDefault(false)
+        if (!sent) return false
+
+        // Wait briefly to verify whether the player actually resumed before falling back to launching the app.
+        // Uygulamayı açmaya düşmeden önce oynatıcının gerçekten başlayıp başlamadığını kısa süre kontrol et.
+        val started = waitForPackageSession(packageName, MEDIA_BUTTON_VERIFY_MS, sendPlayOnAppear = false)
+        return started
+    }
+
+    /**
+     * Step 3 (G3): Launch [packageName] and watch `OnActiveSessionsChangedListener` for up to 5 s,
+     * issuing `transportControls.play()` as soon as the session appears.
+     *
+     * Adım 3 (G3): [packageName] uygulamasını açar ve en çok 5 sn `OnActiveSessionsChangedListener`
+     * ile izleyip oturum belirince `play()` gönderir.
+     */
+    private suspend fun resumeByLaunchingApp(packageName: String): Boolean {
+        val launchIntent = runCatching {
+            context.packageManager.getLaunchIntentForPackage(packageName)
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }.getOrNull() ?: return false
+
+        val launched = runCatching {
+            context.startActivity(launchIntent)
+            true
+        }.getOrDefault(false)
+        if (!launched) return false
+
+        waitForPackageSession(packageName, LAUNCH_SESSION_WAIT_MS, sendPlayOnAppear = true)
+        return true
+    }
+
+    private suspend fun waitForPackageSession(
+        packageName: String,
+        timeoutMs: Long,
+        sendPlayOnAppear: Boolean,
+    ): Boolean {
+        if (!hasPermission()) return false
+        val manager = mediaSessionManager ?: return false
+        val deferred = CompletableDeferred<Boolean>()
+        val mainHandler = Handler(Looper.getMainLooper())
+
+        fun checkSessions(controllers: List<MediaController>?) {
+            val match = controllers.orEmpty().firstOrNull { it.packageName == packageName } ?: return
+            val st = match.playbackState?.state
+            if (sendPlayOnAppear) {
+                if (st != PlaybackState.STATE_PLAYING && st != PlaybackState.STATE_BUFFERING) {
+                    runCatching { match.transportControls.play() }
+                }
+                deferred.complete(true)
+            } else if (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING) {
+                deferred.complete(true)
+            }
+        }
+
+        val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            checkSessions(controllers)
+        }
+        val registered = runCatching {
+            manager.addOnActiveSessionsChangedListener(listener, listenerComponent.componentName, mainHandler)
+            true
+        }.getOrDefault(false)
+
+        return try {
+            checkSessions(runCatching { manager.getActiveSessions(listenerComponent.componentName) }.getOrNull())
+            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: false
+        } finally {
+            if (registered) {
+                runCatching { manager.removeOnActiveSessionsChangedListener(listener) }
+            }
+        }
+    }
+
+    private fun resolveLiveController(): MediaController? {
+        activeController?.let { return it }
+        if (!hasPermission()) return null
+        val sessions = runCatching {
+            mediaSessionManager?.getActiveSessions(listenerComponent.componentName)
+        }.getOrNull()
+        val picked = pickController(sessions.orEmpty())
+        activeController = picked
+        return picked
+    }
+
     private fun pickController(controllers: List<MediaController>): MediaController? {
         if (controllers.isEmpty()) return null
         val playing = controllers.firstOrNull { ctrl ->
@@ -337,25 +573,19 @@ class MusicWidgetSource(
         }
         if (playing != null) return playing
         return controllers.firstOrNull { ctrl ->
-            val meta = ctrl.metadata
-            !meta?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank() ||
-                !meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).isNullOrBlank()
+            readMetaTitle(ctrl.metadata).isNotBlank()
         } ?: controllers.firstOrNull()
     }
 
-    private fun buildSnapshot(controller: MediaController?): MusicSnapshot {
+    private fun buildSnapshot(
+        controller: MediaController?,
+        resetProgressOnTrackChange: Boolean = false,
+    ): MusicSnapshot {
         if (!hasPermission()) return MusicSnapshot(hasPermission = false)
 
         val outputDevice = readOutputDevice()
         if (controller == null) {
-            return MusicSnapshot(
-                hasPermission = true,
-                hasActiveTrack = false,
-                sourcePackage = lastSourcePackage,
-                sourceAppLabel = lastSourceLabel,
-                sourceAppIcon = lastSourceIcon,
-                outputDevice = outputDevice,
-            )
+            return buildRecentOrEmptySnapshot(outputDevice)
         }
 
         val pkg = controller.packageName
@@ -368,33 +598,51 @@ class MusicWidgetSource(
 
         val meta = controller.metadata
         val pb = controller.playbackState
-        val title = meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-            ?: meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
-            ?: ""
-        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-            ?: ""
+        val title = readMetaTitle(meta)
+        val artist = readMetaArtist(meta)
         val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
 
         if (title.isBlank()) {
-            return MusicSnapshot(
-                hasPermission = true,
-                hasActiveTrack = false,
-                sourcePackage = pkg ?: lastSourcePackage,
-                sourceAppLabel = lastSourceLabel,
-                sourceAppIcon = lastSourceIcon,
-                outputDevice = outputDevice,
-            )
+            return buildRecentOrEmptySnapshot(outputDevice)
+        }
+
+        val trackKey = trackIdentityKey(pkg, title, artist, album)
+        val trackChanged = trackKey != lastTrackKey
+        if (trackChanged) {
+            lastTrackKey = trackKey
+            lastTrackChangedElapsedMs = SystemClock.elapsedRealtime()
         }
 
         val durationMs = (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
         val isPlaying = pb?.state == PlaybackState.STATE_PLAYING || pb?.state == PlaybackState.STATE_BUFFERING
-        val positionMs = computePositionMs(pb, durationMs)
+        val rawPositionMs = computePositionMs(pb, durationMs)
+        // Reset progress to 0 when the track just switched and the player hasn't reset PlaybackState yet (Bug 1).
+        // Parça yeni değiştiğinde oynatıcı PlaybackState'i henüz sıfırlamadıysa ilerlemeyi sıfırla (Hata 1).
+        val staleAfterSwitch = (trackChanged || resetProgressOnTrackChange) &&
+            (pb == null || pb.lastPositionUpdateTime < lastTrackChangedElapsedMs - 500L ||
+                (durationMs > 0L && rawPositionMs >= durationMs - 1_500L))
+        val positionMs = if (staleAfterSwitch) 0L else rawPositionMs
 
         val rawArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
         val (artwork, artColors) = resolveArtwork(rawArt, title, album)
+
+        if (pkg != null) {
+            recentStore.save(
+                record = RecentMusicRecord(
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    sourcePackage = pkg,
+                    sourceAppLabel = lastSourceLabel,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                ),
+                artwork = artwork,
+                artColors = artColors,
+                artHash = cachedArtHash,
+            )
+        }
 
         val customActions = pb?.customActions.orEmpty()
         val shuffleAction = customActions.firstOrNull { action ->
@@ -422,6 +670,7 @@ class MusicWidgetSource(
         return MusicSnapshot(
             hasPermission = true,
             hasActiveTrack = true,
+            isRecent = false,
             title = title,
             artist = artist,
             album = album,
@@ -441,6 +690,58 @@ class MusicWidgetSource(
         )
     }
 
+    private fun buildRecentOrEmptySnapshot(outputDevice: AudioOutputInfo?): MusicSnapshot {
+        val (recent, recentArt, recentArtColors) = recentStore.load()
+        if (recent != null) {
+            if (recent.sourcePackage != lastSourcePackage || lastSourceIcon == null) {
+                lastSourcePackage = recent.sourcePackage
+                val appInfo = readSourceAppInfo(recent.sourcePackage)
+                lastSourceLabel = appInfo.first ?: recent.sourceAppLabel
+                lastSourceIcon = appInfo.second
+            }
+            return MusicSnapshot(
+                hasPermission = true,
+                hasActiveTrack = false,
+                isRecent = true,
+                title = recent.title,
+                artist = recent.artist,
+                album = recent.album,
+                artwork = recentArt,
+                artColors = recentArtColors,
+                durationMs = recent.durationMs,
+                positionMs = recent.positionMs,
+                isPlaying = false,
+                sourcePackage = recent.sourcePackage,
+                sourceAppLabel = lastSourceLabel ?: recent.sourceAppLabel,
+                sourceAppIcon = lastSourceIcon,
+                outputDevice = outputDevice,
+            )
+        }
+        return MusicSnapshot(
+            hasPermission = true,
+            hasActiveTrack = false,
+            isRecent = false,
+            sourcePackage = lastSourcePackage,
+            sourceAppLabel = lastSourceLabel,
+            sourceAppIcon = lastSourceIcon,
+            outputDevice = outputDevice,
+        )
+    }
+
+    private fun readMetaTitle(meta: MediaMetadata?): String =
+        meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: ""
+
+    private fun readMetaArtist(meta: MediaMetadata?): String =
+        meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+            ?: ""
+
+    private fun trackIdentityKey(pkg: String?, title: String, artist: String, album: String): String =
+        "${pkg.orEmpty()}|$title|$artist|$album"
+
     private fun resolveArtwork(raw: Bitmap?, title: String, album: String): Pair<Bitmap?, AlbumArtColors?> {
         if (raw == null || raw.isRecycled) {
             cachedArtHash = 0
@@ -448,8 +749,6 @@ class MusicWidgetSource(
             cachedArtColors = null
             return null to null
         }
-        // Cache key uses track title/album + dimensions + center pixel so repeat playback updates avoid re-scaling.
-        // Önbellek anahtarı parça/albüm + boyut + merkez pikseli kullanır; her saniye yeniden ölçekleme olmaz.
         val centerPixel = runCatching { raw.getPixel(raw.width / 2, raw.height / 2) }.getOrDefault(0)
         val hash = 31 * (31 * (31 * title.hashCode() + album.hashCode()) + raw.width * 17 + raw.height) + centerPixel
         if (hash == cachedArtHash && cachedArtwork != null && cachedArtwork?.isRecycled == false) {
@@ -517,5 +816,8 @@ class MusicWidgetSource(
     private companion object {
         const val MAX_ARTWORK_PX = 256
         const val SOURCE_ICON_PX = 48
+        const val MEDIA_BROWSER_TIMEOUT_MS = 2_500L
+        const val MEDIA_BUTTON_VERIFY_MS = 1_000L
+        const val LAUNCH_SESSION_WAIT_MS = 5_000L
     }
 }

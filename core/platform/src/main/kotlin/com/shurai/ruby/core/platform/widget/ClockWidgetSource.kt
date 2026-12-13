@@ -34,6 +34,11 @@ data class ClockSnapshot(
     val minute: Int = 10,
     val dayLabel: String = "",
     val nextAlarmText: String? = null,
+    val dayOfMonth: Int = 12,
+    val weekdayShort: String = "",
+    val monthName: String = "",
+    val fullDateLabel: String = "",
+    val is24HourSystem: Boolean = true,
 )
 
 class ClockWidgetSource(private val context: Context) {
@@ -81,19 +86,37 @@ class ClockWidgetSource(private val context: Context) {
         val dayLabel = rawDate.replaceFirstChar { ch ->
             if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
         }
+        val weekdayShort = now.format(DateTimeFormatter.ofPattern(WEEKDAY_SHORT_PATTERN, locale))
+            .trimEnd('.')
+            .uppercase(locale)
+        val monthName = now.format(DateTimeFormatter.ofPattern(MONTH_PATTERN, locale))
+            .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString() }
+        val fullDateRaw = now.format(DateTimeFormatter.ofPattern(FULL_DATE_PATTERN, locale))
+        val fullDateLabel = fullDateRaw.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
+        }
         val triggerTime = runCatching { alarmManager?.nextAlarmClock?.triggerTime }.getOrNull()
         val alarmText = triggerTime?.let { millis ->
             DateFormat.getTimeFormat(context).format(Date(millis))
         }
+        val is24HourSystem = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(true)
         return ClockSnapshot(
             hour = now.hour,
             minute = now.minute,
             dayLabel = dayLabel,
             nextAlarmText = alarmText,
+            dayOfMonth = now.dayOfMonth,
+            weekdayShort = weekdayShort,
+            monthName = monthName,
+            fullDateLabel = fullDateLabel,
+            is24HourSystem = is24HourSystem,
         )
     }
 
     private companion object {
         const val DATE_PATTERN = "EEE d"
+        const val WEEKDAY_SHORT_PATTERN = "EEE"
+        const val MONTH_PATTERN = "MMMM"
+        const val FULL_DATE_PATTERN = "d MMMM EEEE"
     }
 }

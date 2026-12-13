@@ -27,9 +27,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
@@ -40,8 +42,10 @@ import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
 import com.shurai.ruby.core.designsystem.theme.RubyMotion
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.WallpaperColorMatcher
+import com.shurai.ruby.core.designsystem.theme.paletteRubyColors
 import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
+import com.shurai.ruby.core.designsystem.wallpaper.WallpaperBitmapRenderer
 import com.shurai.ruby.core.designsystem.wallpaper.WallpaperDimScrim
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WallpaperKind
@@ -61,9 +65,11 @@ import com.shurai.ruby.feature.settings.ui.UpdatesScreen
 import com.shurai.ruby.feature.settings.ui.WallpaperAdjustScreen
 import com.shurai.ruby.feature.settings.ui.WallpaperStyleScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import java.io.File
 import kotlin.math.roundToInt
 
 sealed interface RubyRoute {
@@ -105,19 +111,25 @@ fun RubyRoot(
         val isDark = RubyTheme.isDark
         val motion = RubyTheme.motion
         val hostView = LocalView.current
+        val appContext = LocalContext.current.applicationContext
+        val latestColors by rememberUpdatedState(RubyTheme.colors)
         LaunchedEffect(isDark) {
             onDarkThemeChanged(isDark)
         }
 
         // Re-match wallpaper colors in the background whenever auto-palette is enabled and the
         // wallpaper changes (including external system wallpaper changes). Never alters ThemeMode.
-        // Otomatik palet açıkken duvar kâğıdı değiştiğinde (sistem duvar kâğıdı dahil) arka planda
-        // renk eşlemesi yapar; ThemeMode'u asla değiştirmez.
+        // Only observe systemWallpaperColors when wallpaperKind == SYSTEM so G5's system sync write
+        // can never re-trigger auto-palette matching.
+        //
+        // Otomatik palet açıkken duvar kâğıdı değiştiğinde arka planda renk eşlemesi yapar.
+        // systemWallpaperColors yalnızca SYSTEM türünde izlenir; G5 eşitlemesi döngü oluşturmaz.
+        val systemColorsKey = if (settings.wallpaperKind == WallpaperKind.SYSTEM) systemWallpaperColors else null
         LaunchedEffect(
             settings.autoPaletteFromWallpaper,
             settings.wallpaperKind,
             settings.wallpaperPhotoVersion,
-            systemWallpaperColors,
+            systemColorsKey,
         ) {
             if (!settings.autoPaletteFromWallpaper) return@LaunchedEffect
             val pixels = when (settings.wallpaperKind) {
@@ -148,6 +160,81 @@ fun RubyRoot(
                     catppuccinFlavor = match.catppuccinFlavor,
                     extractedColors = match.dominantColorsArgb,
                 )
+            }
+        }
+
+        // G5: Mirror RUBY's crystal or photo wallpaper (with all fine adjustments) to Android's
+        // system home wallpaper (FLAG_SYSTEM only, lock screen untouched). Debounced 1 s and
+        // deduplicated via input hash so rapid tweaks only write the final bitmap once.
+        //
+        // G5: RUBY kristal veya fotoğraf duvar kâğıdını (tüm ince ayarlarla) yalnızca ana ekran
+        // sistem duvar kâğıdına (FLAG_SYSTEM) yansıtır; 1 sn bekleyip yalnız son değişikliği yazar.
+        val syncAdjustments = settings.wallpaperAdjustments()
+        LaunchedEffect(
+            settings.syncSystemWallpaper,
+            settings.wallpaperKind,
+            settings.wallpaperPhotoVersion,
+            syncAdjustments,
+            isDark,
+            settings.themePalette,
+            settings.colorScheme,
+            settings.catppuccinFlavor,
+        ) {
+            if (!settings.syncSystemWallpaper || settings.wallpaperKind == WallpaperKind.SYSTEM) {
+                return@LaunchedEffect
+            }
+            delay(1_000L)
+            val (screenW, screenH) = wallpaperSource.screenDimensions()
+            val settledColors = if (
+                settings.themePalette == com.shurai.ruby.core.model.ThemePalette.RUBY &&
+                settings.colorScheme == com.shurai.ruby.core.model.ColorSchemeId.DINAMIK
+            ) {
+                latestColors
+            } else {
+                paletteRubyColors(
+                    palette = settings.themePalette,
+                    dark = isDark,
+                    catppuccinFlavor = settings.catppuccinFlavor,
+                    rubyScheme = settings.colorScheme,
+                )
+            }
+            val inputHash = WallpaperBitmapRenderer.computeSyncHash(
+                kind = settings.wallpaperKind,
+                photoVersion = settings.wallpaperPhotoVersion,
+                dark = isDark,
+                colors = settledColors,
+                adjustments = syncAdjustments,
+                width = screenW,
+                height = screenH,
+            )
+            if (wallpaperSource.isAlreadySynced(inputHash)) return@LaunchedEffect
+
+            val bitmap = withContext(Dispatchers.Default) {
+                when (settings.wallpaperKind) {
+                    WallpaperKind.RUBY -> WallpaperBitmapRenderer.renderRubyCrystalBitmap(
+                        width = screenW,
+                        height = screenH,
+                        dark = isDark,
+                        colors = settledColors,
+                        adjustments = syncAdjustments,
+                    )
+
+                    WallpaperKind.PHOTO -> WallpaperBitmapRenderer.renderPhotoBitmap(
+                        photoFile = File(appContext.filesDir, WallpaperKind.PHOTO_PATH),
+                        width = screenW,
+                        height = screenH,
+                        dark = isDark,
+                        adjustments = syncAdjustments,
+                    )
+
+                    WallpaperKind.SYSTEM -> null
+                }
+            } ?: return@LaunchedEffect
+
+            try {
+                wallpaperSource.applySystemWallpaperBitmap(bitmap, inputHash)
+            } finally {
+                bitmap.recycle()
             }
         }
 

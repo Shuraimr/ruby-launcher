@@ -175,6 +175,8 @@ class SettingsRepository(private val context: Context) {
         prefs[WALLPAPER_AUTO_DIM_DARK] = adjustments.autoDimDark
     }
 
+    suspend fun setSyncSystemWallpaper(enabled: Boolean) = update { it[SYNC_SYSTEM_WALLPAPER] = enabled }
+
     suspend fun setIconStyle(style: IconStyle) = update { it[ICON_STYLE] = style.name }
 
     suspend fun setIconCornerPercent(percent: Int) = update {
@@ -300,6 +302,7 @@ class SettingsRepository(private val context: Context) {
         )
         prefs[WALLPAPER_SCROLL_MODE] = restored.wallpaperScrollMode.name
         prefs[WALLPAPER_AUTO_DIM_DARK] = restored.wallpaperAutoDimDark
+        prefs[SYNC_SYSTEM_WALLPAPER] = restored.syncSystemWallpaper
         prefs[ICON_SHAPE] = restored.iconShape.name
         prefs[ICON_SIZE] = restored.iconSize.name
         prefs[ICON_LABELS] = restored.labels.name
@@ -420,6 +423,7 @@ class SettingsRepository(private val context: Context) {
         val WALLPAPER_SATURATION = intPreferencesKey("wallpaper_saturation")
         val WALLPAPER_SCROLL_MODE = stringPreferencesKey("wallpaper_scroll_mode")
         val WALLPAPER_AUTO_DIM_DARK = booleanPreferencesKey("wallpaper_auto_dim_dark")
+        val SYNC_SYSTEM_WALLPAPER = booleanPreferencesKey("sync_system_wallpaper")
         val ICON_SHAPE = stringPreferencesKey("icon_shape")
         val ICON_SIZE = stringPreferencesKey("icon_size")
         val ICON_LABELS = stringPreferencesKey("icon_labels")
@@ -499,6 +503,7 @@ class SettingsRepository(private val context: Context) {
                 wallpaperScrollMode = enumOrNull<WallpaperScrollMode>(prefs[WALLPAPER_SCROLL_MODE])
                     ?: defaults.wallpaperScrollMode,
                 wallpaperAutoDimDark = prefs[WALLPAPER_AUTO_DIM_DARK] ?: defaults.wallpaperAutoDimDark,
+                syncSystemWallpaper = prefs[SYNC_SYSTEM_WALLPAPER] ?: defaults.syncSystemWallpaper,
                 iconShape = iconShape,
                 iconSize = enumOrNull<IconSize>(prefs[ICON_SIZE]) ?: defaults.iconSize,
                 labels = enumOrNull<IconLabels>(prefs[ICON_LABELS]) ?: defaults.labels,

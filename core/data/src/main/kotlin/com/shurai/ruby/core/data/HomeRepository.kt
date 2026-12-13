@@ -17,6 +17,7 @@ import com.shurai.ruby.core.data.db.HomeItemMove
 import com.shurai.ruby.core.data.db.RubyDatabase
 import com.shurai.ruby.core.model.AppCategory
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.GridOccupant
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.HomeGrid
 import com.shurai.ruby.core.model.HomeItem
@@ -24,6 +25,8 @@ import com.shurai.ruby.core.model.HomeLayout
 import com.shurai.ruby.core.model.PlacedItem
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.model.WidgetResizeMath
+import org.json.JSONObject
 import com.shurai.ruby.core.platform.AppsSnapshot
 import com.shurai.ruby.core.platform.AppsSource
 import com.shurai.ruby.core.platform.DefaultAppsResolver
@@ -54,6 +57,7 @@ data class DefaultWidgetPlan(
     val cell: HomeCell,
     val spanX: Int = kind.spanX,
     val spanY: Int = kind.spanY,
+    val options: Map<String, String> = emptyMap(),
 )
 
 /** Pure output of [HomeRepository.buildDefaultLayout], testable without Room or Android context. */
@@ -136,52 +140,68 @@ class HomeRepository(
         resizeWidgetSpan(itemId, targetKind, targetKind.spanX, targetKind.spanY)
 
     /**
-     * Resizes a widget to an explicit ([targetSpanX]×[targetSpanY]) span (e.g. Agenda 4×2 ↔ 4×3,
-     * Music 4×2 ↔ 4×1) in place if space allows, otherwise shifts upward or relocates on the same page.
+     * Resizes a widget to an explicit ([targetSpanX]×[targetSpanY]) span using [WidgetResizeMath]
+     * (in-place reflow of displaced neighbors first; optional relocation when [allowRelocateOrigin]).
      *
-     * Widget'ı belirtilen ([targetSpanX]×[targetSpanY]) boyuta (ör. Takvim 4×2 ↔ 4×3, Müzik 4×2 ↔ 4×1)
-     * yer varsa yerinde, yoksa yukarı kaydırarak ya da aynı sayfada boş yere taşıyarak boyutlandırır.
+     * Widget'ı [WidgetResizeMath] ile ([targetSpanX]×[targetSpanY]) boyutuna getirir (önce yerinde
+     * komşuları kaydırarak; [allowRelocateOrigin] açıksa gerekirse widget'ı aynı sayfada kaydırır).
      */
     suspend fun resizeWidgetSpan(
         itemId: Long,
         targetKind: WidgetKind,
         targetSpanX: Int,
         targetSpanY: Int,
+        allowRelocateOrigin: Boolean = true,
     ): Boolean = mutex.withLock {
         val allRows = dao.items()
         val row = allRows.firstOrNull { it.id == itemId && it.type == TYPE_WIDGET } ?: return@withLock false
         val currentSettings = settingsRepository.settings.first()
         val columns = currentSettings.gridColumns
         val gridRows = currentSettings.gridRows
-        val others = allRows.filterNot { it.id == itemId }
-        val occupied = occupiedCells(others)
-        val sameSpotFits = fitsAt(row.page, row.x, row.y, targetSpanX, targetSpanY, columns, gridRows, occupied)
-        val shiftedUpY = (gridRows - targetSpanY).coerceAtLeast(0)
-        val shiftedUpFits = !sameSpotFits &&
-            shiftedUpY < row.y &&
-            fitsAt(row.page, row.x, shiftedUpY, targetSpanX, targetSpanY, columns, gridRows, occupied)
 
-        val targetCell = when {
-            sameSpotFits -> HomeCell(row.page, row.x, row.y)
-            shiftedUpFits -> HomeCell(row.page, row.x, shiftedUpY)
-            else -> firstFreeCell(
-                rows = others,
-                columns = columns,
-                gridRows = gridRows,
-                spanX = targetSpanX,
-                spanY = targetSpanY,
-                pageOnly = row.page,
-            ) ?: return@withLock false
-        }
-        dao.updateWidget(
+        val occupants = allRows
+            .filter { it.page >= 0 && it.folderId == null }
+            .map { r ->
+                val sx = r.spanX.coerceAtLeast(1)
+                val sy = r.spanY.coerceAtLeast(1)
+                GridOccupant(
+                    id = r.id,
+                    cell = HomeCell(r.page, r.x, r.y),
+                    spanX = sx,
+                    spanY = sy,
+                    isFixedObstacle = r.type == TYPE_WIDGET || sx > 1 || sy > 1,
+                )
+            }
+        val plan = WidgetResizeMath.computeResizePlan(
+            occupants = occupants,
+            columns = columns,
+            rows = gridRows,
+            widgetId = itemId,
+            originCell = HomeCell(row.page, row.x, row.y),
+            targetSpanX = targetSpanX,
+            targetSpanY = targetSpanY,
+            allowRelocateOrigin = allowRelocateOrigin,
+        )
+        if (!plan.fits) return@withLock false
+        val moves = plan.reflowMoves.map { (id, cell) -> HomeItemMove(id, cell.page, cell.x, cell.y) }
+        dao.resizeWidgetWithMoves(
             id = itemId,
             widgetKind = targetKind.name,
-            spanX = targetSpanX,
-            spanY = targetSpanY,
-            x = targetCell.x,
-            y = targetCell.y,
+            spanX = plan.spanX,
+            spanY = plan.spanY,
+            x = plan.targetCell.x,
+            y = plan.targetCell.y,
+            moves = moves,
         )
         true
+    }
+
+    /**
+     * Persists per-widget customization options (clock style/color/date/24h, battery style, music art bg).
+     * Widget başına özelleştirme ayarlarını Room'a kaydeder (saat stili/rengi/tarih/24 saat, pil stili, müzik kapak zemini).
+     */
+    suspend fun updateWidgetOptions(itemId: Long, options: Map<String, String>) = mutex.withLock {
+        dao.updateWidgetOptions(itemId, encodeWidgetOptions(options))
     }
 
     /** Removes any home item (app, folder or widget). / Herhangi bir ana ekran öğesini kaldırır. */
@@ -412,7 +432,7 @@ class HomeRepository(
             standaloneEntities += appRow(key, cell)
         }
         for (w in plan.widgets) {
-            standaloneEntities += widgetRow(w.kind, w.cell, w.spanX, w.spanY)
+            standaloneEntities += widgetRow(w.kind, w.cell, w.spanX, w.spanY, w.options)
         }
         val folderPayloads = plan.folders.map { folder ->
             val folderTile = HomeItemEntity(
@@ -586,7 +606,7 @@ class HomeRepository(
                         ?: return@mapNotNull null
                     val sx = row.spanX.coerceAtLeast(1)
                     val sy = row.spanY.coerceAtLeast(1)
-                    PlacedItem(HomeItem.Widget(row.id, kind, sx, sy), cell)
+                    PlacedItem(HomeItem.Widget(row.id, kind, sx, sy, decodeWidgetOptions(row.widgetOptions)), cell)
                 }
 
                 else -> null
@@ -619,6 +639,7 @@ class HomeRepository(
         cell: HomeCell,
         spanX: Int = kind.spanX,
         spanY: Int = kind.spanY,
+        options: Map<String, String> = emptyMap(),
     ) = HomeItemEntity(
         page = cell.page,
         x = cell.x,
@@ -632,7 +653,33 @@ class HomeRepository(
         widgetKind = kind.name,
         spanX = spanX.coerceAtLeast(1),
         spanY = spanY.coerceAtLeast(1),
+        widgetOptions = encodeWidgetOptions(options),
     )
+
+    private fun encodeWidgetOptions(options: Map<String, String>): String? {
+        if (options.isEmpty()) return null
+        val obj = JSONObject()
+        for ((k, v) in options) {
+            if (k.isNotBlank()) obj.put(k, v)
+        }
+        return if (obj.length() == 0) null else obj.toString()
+    }
+
+    private fun decodeWidgetOptions(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, String>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (!obj.isNull(key)) {
+                    result[key] = obj.optString(key)
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
 
     companion object {
         // Documented here for readers: in-folder rows use page = IN_FOLDER.

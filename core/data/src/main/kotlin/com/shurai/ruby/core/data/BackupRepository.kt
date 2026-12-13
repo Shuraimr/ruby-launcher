@@ -67,6 +67,7 @@ data class BackupHomeWidget(
     val cell: HomeCell,
     val spanX: Int = kind.spanX,
     val spanY: Int = kind.spanY,
+    val options: Map<String, String> = emptyMap(),
 )
 
 data class ParsedBackup(
@@ -214,6 +215,7 @@ class BackupRepository(
                 put("wallpaperSaturation", settings.wallpaperSaturation)
                 put("wallpaperScrollMode", settings.wallpaperScrollMode.name)
                 put("wallpaperAutoDimDark", settings.wallpaperAutoDimDark)
+                put("syncSystemWallpaper", settings.syncSystemWallpaper)
                 put("iconShape", settings.iconShape.name)
                 put("iconSize", settings.iconSize.name)
                 put("labels", settings.labels.name)
@@ -294,6 +296,13 @@ class BackupRepository(
                                 put("widgetKind", item.kind.name)
                                 put("spanX", item.spanX)
                                 put("spanY", item.spanY)
+                                if (item.options.isNotEmpty()) {
+                                    val optsObj = JSONObject()
+                                    for ((k, v) in item.options) {
+                                        optsObj.put(k, v)
+                                    }
+                                    put("options", optsObj)
+                                }
                             },
                         )
                     }
@@ -412,6 +421,7 @@ class BackupRepository(
                 wallpaperScrollMode = enumOrNull<WallpaperScrollMode>(settingsObj.optString("wallpaperScrollMode"))
                     ?: defaults.wallpaperScrollMode,
                 wallpaperAutoDimDark = settingsObj.optBoolean("wallpaperAutoDimDark", defaults.wallpaperAutoDimDark),
+                syncSystemWallpaper = settingsObj.optBoolean("syncSystemWallpaper", defaults.syncSystemWallpaper),
                 iconShape = iconShape,
                 iconSize = enumOrNull<IconSize>(settingsObj.optString("iconSize")) ?: defaults.iconSize,
                 labels = enumOrNull<IconLabels>(settingsObj.optString("labels")) ?: defaults.labels,
@@ -485,7 +495,18 @@ class BackupRepository(
                         val kind = enumOrNull<WidgetKind>(item.optString("widgetKind")) ?: continue
                         val spanX = item.optInt("spanX", kind.spanX).coerceAtLeast(1)
                         val spanY = item.optInt("spanY", kind.spanY).coerceAtLeast(1)
-                        widgets += BackupHomeWidget(kind, cell, spanX, spanY)
+                        val options = LinkedHashMap<String, String>()
+                        val optsObj = item.optJSONObject("options")
+                        if (optsObj != null) {
+                            val keys = optsObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                if (!optsObj.isNull(k)) {
+                                    options[k] = optsObj.optString(k)
+                                }
+                            }
+                        }
+                        widgets += BackupHomeWidget(kind, cell, spanX, spanY, options)
                     }
                 }
             }
@@ -555,7 +576,9 @@ class BackupRepository(
                 }
             }
 
-            val resolvedWidgets = backup.widgets.map { DefaultWidgetPlan(it.kind, it.cell, it.spanX, it.spanY) }
+            val resolvedWidgets = backup.widgets.map {
+                DefaultWidgetPlan(it.kind, it.cell, it.spanX, it.spanY, it.options)
+            }
             return ResolvedLayout(resolvedApps, resolvedWidgets, resolvedFolders, skipped)
         }
 

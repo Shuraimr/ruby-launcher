@@ -139,6 +139,7 @@ class SettingsMigrationTest {
         assertEquals(100, empty.wallpaperSaturation)
         assertEquals(WallpaperScrollMode.PARALLAX, empty.wallpaperScrollMode)
         assertEquals(true, empty.wallpaperAutoDimDark)
+        assertEquals(true, empty.syncSystemWallpaper)
 
         val outOfBounds = SettingsRepository.preferencesToSettings(
             mutablePreferencesOf(
@@ -152,6 +153,7 @@ class SettingsMigrationTest {
                 SettingsRepository.WALLPAPER_SATURATION to 350,
                 SettingsRepository.WALLPAPER_SCROLL_MODE to WallpaperScrollMode.PAGE.name,
                 SettingsRepository.WALLPAPER_AUTO_DIM_DARK to false,
+                SettingsRepository.SYNC_SYSTEM_WALLPAPER to false,
             ),
         )
         assertEquals(ThemePalette.RUBY, outOfBounds.themePalette)
@@ -164,6 +166,7 @@ class SettingsMigrationTest {
         assertEquals(200, outOfBounds.wallpaperSaturation)
         assertEquals(WallpaperScrollMode.PAGE, outOfBounds.wallpaperScrollMode)
         assertEquals(false, outOfBounds.wallpaperAutoDimDark)
+        assertEquals(false, outOfBounds.syncSystemWallpaper)
         assertEquals(80, outOfBounds.wallpaperAdjustments().effectiveDimPercent(dark = true))
     }
 }

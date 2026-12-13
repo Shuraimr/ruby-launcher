@@ -90,6 +90,29 @@ abstract class HomeDao {
     @Query("UPDATE home_items SET widgetKind = :widgetKind, spanX = :spanX, spanY = :spanY, x = :x, y = :y WHERE id = :id")
     abstract suspend fun updateWidget(id: Long, widgetKind: String, spanX: Int, spanY: Int, x: Int, y: Int)
 
+    @Query("UPDATE home_items SET widgetOptions = :optionsJson WHERE id = :id")
+    abstract suspend fun updateWidgetOptions(id: Long, optionsJson: String?)
+
+    /**
+     * Atomically resizes a widget and moves any reflow-displaced neighbor items in one transaction.
+     * Widget boyutlandırmasını ve yer değiştiren komşu öğelerin taşınmasını tek işlemde uygular.
+     */
+    @Transaction
+    open suspend fun resizeWidgetWithMoves(
+        id: Long,
+        widgetKind: String,
+        spanX: Int,
+        spanY: Int,
+        x: Int,
+        y: Int,
+        moves: List<HomeItemMove>,
+    ) {
+        for (m in moves) {
+            move(m.id, m.page, m.x, m.y)
+        }
+        updateWidget(id, widgetKind, spanX, spanY, x, y)
+    }
+
     @Query("UPDATE home_items SET spanX = :spanX, spanY = :spanY, x = :x, y = :y WHERE id = :id")
     abstract suspend fun updateSpanAndPosition(id: Long, spanX: Int, spanY: Int, x: Int, y: Int)
 

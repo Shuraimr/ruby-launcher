@@ -12,6 +12,7 @@ import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.foundation.BorderStroke
@@ -49,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +88,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.AppIcon
@@ -103,6 +109,9 @@ import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.model.toBatteryWidgetOptions
+import com.shurai.ruby.core.model.toClockWidgetOptions
+import com.shurai.ruby.core.model.toMusicWidgetOptions
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.home.vm.HomeEvent
@@ -122,6 +131,7 @@ import com.shurai.ruby.feature.home.widget.MusicWidget
 import com.shurai.ruby.feature.home.widget.QuickWidget
 import com.shurai.ruby.feature.home.widget.WidgetDimensions
 import com.shurai.ruby.feature.home.widget.WidgetPickerOverlay
+import com.shurai.ruby.feature.home.widget.WidgetSettingsOverlay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -170,6 +180,17 @@ fun HomeScreen(
         viewModel.onEvent(HomeEvent.ContactsPermissionResult)
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onEvent(HomeEvent.RefreshSystemState)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(homeResetSignal) {
         if (homeResetSignal > 0) {
             dragController.cancelDrag()
@@ -183,16 +204,17 @@ fun HomeScreen(
         if (openWidgetPickerSignal > 0) viewModel.onEvent(HomeEvent.OpenWidgetPicker)
     }
 
-    // Back closes active drag or topmost overlay layer (picker -> menu -> folder -> recent -> edit mode).
+    // Back closes active drag or topmost overlay layer (picker -> settings -> edit -> menu -> folder -> recent -> edit mode).
     // On a clean home screen back intentionally does nothing.
     // Geri tuşu etkin sürüklemeyi ya da en üstteki katmanı kapatır; temiz ana ekranda hiçbir şey yapmaz.
     BackHandler(enabled = true) {
         when {
             dragController.uiState != null -> dragController.cancelDrag()
             state.widgetPickerOpen -> viewModel.onEvent(HomeEvent.DismissWidgetPicker)
+            state.widgetSettingsId != null -> viewModel.onEvent(HomeEvent.DismissWidgetSettings)
+            state.editingWidgetId != null -> viewModel.onEvent(HomeEvent.DismissWidgetEdit)
             state.appMenu != null -> viewModel.onEvent(HomeEvent.DismissAppMenu)
             state.folderMenu != null -> viewModel.onEvent(HomeEvent.DismissFolderMenu)
-            state.widgetMenu != null -> viewModel.onEvent(HomeEvent.DismissWidgetMenu)
             state.folderAddPickerForId != null -> viewModel.onEvent(HomeEvent.DismissFolderAddPicker)
             state.openFolder != null -> viewModel.onEvent(HomeEvent.DismissFolder)
             state.recentAppsOpen -> viewModel.onEvent(HomeEvent.DismissRecentApps)
@@ -292,6 +314,16 @@ fun HomeContent(
     val activeDragState = dragState ?: dragController?.uiState
     val isActivelyDragging = activeDragState != null && activeDragState.widgetResize == null
     val isResizingWidget = activeDragState?.widgetResize != null
+    val activeEditingWidgetId = activeDragState?.widgetResize?.placedItemId ?: state.editingWidgetId
+    val isEditingWidget = activeEditingWidgetId != null
+    val widgetEditDimAlpha by animateFloatAsState(
+        targetValue = if (isEditingWidget) 0.30f else 1f,
+        animationSpec = motion.springSpec(),
+        label = "widgetEditDimAlpha",
+    )
+    val wallpaperVibrantColor = remember(state.wallpaperVibrantArgb) {
+        state.wallpaperVibrantArgb?.let(::Color)
+    }
     val gesturesBlocked = state.hasOverlay || activeDragState != null
     val pagerScrollEnabled = !state.hasBlockingOverlay && activeDragState == null
 
@@ -374,6 +406,10 @@ fun HomeContent(
             dragController.homeState = state
             dragController.currentPage = pagerState.currentPage
             dragController.edgeZonePx = edgeZonePx
+            dragController.cellWidthPx = with(density) { measuredCellWidth.toPx() }
+            dragController.cellHeightPx = with(density) { measuredCellHeight.toPx() }
+            dragController.colGapPx = with(density) { WidgetDimensions.ColumnGap.toPx() }
+            dragController.rowGapPx = with(density) { WidgetDimensions.RowGap.toPx() }
             if (state.editMode) {
                 // Dock is hidden during edit mode so drags near the bottom never target dock slots.
                 // Düzenleme modunda dock gizlidir; alta sürüklerken dock yuvaları hedeflenmesin.
@@ -436,7 +472,14 @@ fun HomeContent(
                     )
 
                     is DragCommitAction.ResizeWidget -> onEvent(
-                        HomeEvent.ResizeWidgetSpan(action.placedItemId, action.targetKind, action.spanX, action.spanY),
+                        HomeEvent.ResizeWidgetSpan(
+                            placedItemId = action.placedItemId,
+                            targetKind = action.targetKind,
+                            spanX = action.spanX,
+                            spanY = action.spanY,
+                            allowRelocateOrigin = action.allowRelocateOrigin,
+                            keepEditing = true,
+                        ),
                     )
                 }
             }
@@ -499,6 +542,12 @@ fun HomeContent(
                         }
                     }
                 }
+            }
+            .pointerInput(state.editingWidgetId, isResizingWidget) {
+                if (state.editingWidgetId == null || isResizingWidget) return@pointerInput
+                detectTapGestures(
+                    onTap = { onEvent(HomeEvent.DismissWidgetEdit) },
+                )
             }
             .pointerInput(gesturesBlocked, state.doubleTap, state.layoutLocked, haptics) {
                 if (gesturesBlocked) return@pointerInput
@@ -608,7 +657,7 @@ fun HomeContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = lerp(1f, 0.35f, effectiveRecentProgress())
+                        alpha = minOf(lerp(1f, 0.35f, effectiveRecentProgress()), widgetEditDimAlpha)
                     },
             ) {
                 if (isActivelyDragging) {
@@ -626,8 +675,12 @@ fun HomeContent(
                     AtAGlanceHeader(
                         info = state.atAGlance,
                         onWallpaper = onWallpaper,
-                        onDateClick = { onEvent(HomeEvent.OpenCalendar) },
-                        onAlarmClick = { onEvent(HomeEvent.OpenAlarms) },
+                        onDateClick = {
+                            if (isEditingWidget) onEvent(HomeEvent.DismissWidgetEdit) else onEvent(HomeEvent.OpenCalendar)
+                        },
+                        onAlarmClick = {
+                            if (isEditingWidget) onEvent(HomeEvent.DismissWidgetEdit) else onEvent(HomeEvent.OpenAlarms)
+                        },
                     )
                 } else {
                     Spacer(
@@ -745,7 +798,9 @@ fun HomeContent(
                                 selectedItemIds = state.selectedItemIds,
                                 newlyAddedWidgetId = state.newlyAddedWidgetId,
                                 removingWidgetIds = state.removingWidgetIds,
-                                selectedWidgetId = state.widgetMenu?.placedItemId,
+                                editingWidgetId = activeEditingWidgetId,
+                                widgetEditDimAlpha = widgetEditDimAlpha,
+                                wallpaperVibrantColor = wallpaperVibrantColor,
                                 overlaysOpen = state.hasBlockingOverlay,
                                 hiddenFolderId = hiddenFolderId,
                                 dragState = activeDragState,
@@ -758,12 +813,19 @@ fun HomeContent(
                                     measuredCellWidth = w
                                     measuredCellHeight = h
                                 },
+                                onDismissWidgetEdit = { onEvent(HomeEvent.DismissWidgetEdit) },
+                                onRemoveWidget = { id ->
+                                    onEvent(HomeEvent.RemoveWidget(id, animate = motion.animationsEnabled))
+                                },
+                                onOpenWidgetSettings = { id -> onEvent(HomeEvent.OpenWidgetSettings(id)) },
                                 onToggleSelect = { itemId ->
                                     haptics.tick()
                                     onEvent(HomeEvent.ToggleEditSelection(itemId))
                                 },
                                 onAppClick = { slot, bounds ->
-                                    if (state.editMode) {
+                                    if (isEditingWidget) {
+                                        onEvent(HomeEvent.DismissWidgetEdit)
+                                    } else if (state.editMode) {
                                         haptics.tick()
                                         onEvent(HomeEvent.ToggleEditSelection(slot.placedItemId))
                                     } else {
@@ -771,7 +833,9 @@ fun HomeContent(
                                     }
                                 },
                                 onAppLongClick = { slot, anchor ->
-                                    if (state.editMode) {
+                                    if (isEditingWidget) {
+                                        onEvent(HomeEvent.DismissWidgetEdit)
+                                    } else if (state.editMode) {
                                         dragController?.startDrag(
                                             item = DraggedItem.App(slot.placedItemId, slot.entry),
                                             originCell = HomeCell(pageIndex, slot.x, slot.y),
@@ -795,7 +859,9 @@ fun HomeContent(
                                     }
                                 },
                                 onFolderClick = { folder, anchor ->
-                                    if (state.editMode) {
+                                    if (isEditingWidget) {
+                                        onEvent(HomeEvent.DismissWidgetEdit)
+                                    } else if (state.editMode) {
                                         haptics.tick()
                                         onEvent(HomeEvent.ToggleEditSelection(folder.placedItemId))
                                     } else {
@@ -803,6 +869,10 @@ fun HomeContent(
                                     }
                                 },
                                 onFolderLongClick = { folder, anchor ->
+                                    if (isEditingWidget) {
+                                        onEvent(HomeEvent.DismissWidgetEdit)
+                                        return@HomeGridArea
+                                    }
                                     haptics.longPress()
                                     if (state.editMode) {
                                         dragController?.startDrag(
@@ -832,7 +902,7 @@ fun HomeContent(
                                         )
                                     }
                                 },
-                                onWidgetLongClick = { slot, anchor ->
+                                onWidgetLongClick = { slot, _ ->
                                     haptics.longPress()
                                     if (state.editMode) {
                                         dragController?.startDrag(
@@ -846,15 +916,7 @@ fun HomeContent(
                                             pointerPosition = pointerRef.lastRootPosition,
                                         )
                                     } else {
-                                        onEvent(
-                                            HomeEvent.OpenWidgetMenu(
-                                                placedItemId = slot.placedItemId,
-                                                kind = slot.kind,
-                                                anchor = anchor,
-                                                spanX = slot.spanX,
-                                                spanY = slot.spanY,
-                                            ),
-                                        )
+                                        onEvent(HomeEvent.EnterWidgetEdit(slot.placedItemId))
                                         dragController?.armCandidate(
                                             item = DraggedItem.Widget(
                                                 placedItemId = slot.placedItemId,
@@ -864,7 +926,7 @@ fun HomeContent(
                                             ),
                                             originCell = HomeCell(pageIndex, slot.x, slot.y),
                                             anchorPointer = pointerRef.lastRootPosition,
-                                            onPromote = { onEvent(HomeEvent.DismissWidgetMenu) },
+                                            onPromote = { onEvent(HomeEvent.DismissWidgetEdit) },
                                         )
                                     }
                                 },
@@ -925,9 +987,9 @@ fun HomeContent(
                                 .graphicsLayer {
                                     // Hide stationary pill only while Search container transform draws its own card;
                                     // in F4 the pill stays visible in `ton` color directly beneath the Recent Apps menu.
-                                    // Yalnız Arama kap dönüşümü kendi kartını çizerken gizle; F4'te hap menünün altında
-                                    // `ton` renginde görünür kalır.
-                                    alpha = if (searchOpenProgress() > 0.01f) 0f else 1f
+                                    // In G1 widget edit mode, fade the search pill to 30%.
+                                    // Yalnız Arama kap dönüşümü kendi kartını çizerken gizle; G1 widget düzenlemede %30'a sol.
+                                    alpha = if (searchOpenProgress() > 0.01f) 0f else widgetEditDimAlpha
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -938,10 +1000,16 @@ fun HomeContent(
                                 isScrolling = pagerState.isScrollInProgress,
                                 isRecentMenuOpen = state.recentAppsOpen,
                                 onSearchClick = {
-                                    if (!state.editMode) onOpenSearch()
+                                    if (isEditingWidget) {
+                                        onEvent(HomeEvent.DismissWidgetEdit)
+                                    } else if (!state.editMode) {
+                                        onOpenSearch()
+                                    }
                                 },
                                 onRecentHoldStart = {
-                                    if (!state.editMode) {
+                                    if (isEditingWidget) {
+                                        onEvent(HomeEvent.DismissWidgetEdit)
+                                    } else if (!state.editMode) {
                                         recentHoveredIndex = null
                                         onEvent(HomeEvent.OpenRecentApps)
                                     }
@@ -1000,12 +1068,16 @@ fun HomeContent(
                             dragState = activeDragState,
                             onDockBoundsChanged = { dragController?.dockBounds = it },
                             onDockClick = { slot, bounds ->
-                                if (!state.editMode) {
+                                if (isEditingWidget) {
+                                    onEvent(HomeEvent.DismissWidgetEdit)
+                                } else if (!state.editMode) {
                                     onEvent(HomeEvent.LaunchApp(slot.entry.key, bounds))
                                 }
                             },
                             onDockLongClick = { slot, anchor ->
-                                if (!state.editMode) {
+                                if (isEditingWidget) {
+                                    onEvent(HomeEvent.DismissWidgetEdit)
+                                } else if (!state.editMode) {
                                     onEvent(
                                         HomeEvent.OpenAppMenu(
                                             placedItemId = slot.placedItemId,
@@ -1023,9 +1095,9 @@ fun HomeContent(
                                 }
                             },
                             modifier = Modifier.graphicsLayer {
-                                // F4: both home content and dock dim to 35% while the Recent Apps menu is open.
-                                // F4: Son Kullanılanlar menüsü açıkken ana ekran içeriği ve dock %35'e solar.
-                                alpha = lerp(1f, 0.35f, effectiveRecentProgress())
+                                // F4 & G1: dock dims to 35% for Recent Apps and 30% during widget edit mode.
+                                // F4 ve G1: dock Son Kullanılanlar'da %35'e, widget düzenlemede %30'a solar.
+                                alpha = minOf(lerp(1f, 0.35f, effectiveRecentProgress()), widgetEditDimAlpha)
                             },
                         )
                     }
@@ -1216,31 +1288,25 @@ fun HomeContent(
             )
         }
 
-        // Widget long-press menu overlay (with 2 dp ton highlight + bottom resize handle over the widget).
-        // Widget uzun basma menüsü (widget üstünde 2 dp ton çerçeve ve alt boyut tutamacıyla).
-        val retainedWidgetMenu = rememberRetained(state.widgetMenu)
-        var widgetMenuMounted by remember { mutableStateOf(false) }
-        if (state.widgetMenu != null) widgetMenuMounted = true
-        if (widgetMenuMounted && retainedWidgetMenu != null) {
-            HomeWidgetMenuOverlay(
-                visible = state.widgetMenu != null,
-                state = retainedWidgetMenu,
-                onDismiss = { onEvent(HomeEvent.DismissWidgetMenu) },
-                onExitFinished = { if (state.widgetMenu == null) widgetMenuMounted = false },
-                onResize = { id, targetKind, sx, sy ->
-                    onEvent(HomeEvent.ResizeWidgetSpan(id, targetKind, sx, sy))
-                },
-                onStartHandleResize = { startPos ->
-                    val slot = state.pages.getOrNull(pagerState.currentPage)
-                        ?.filterIsInstance<HomeGridSlot.Widget>()
-                        ?.firstOrNull { it.placedItemId == retainedWidgetMenu.placedItemId }
-                    if (slot != null) {
-                        dragController?.startWidgetResize(slot, pagerState.currentPage, startPos)
-                    }
-                },
-                onRemove = { id -> onEvent(HomeEvent.RemoveWidget(id, animate = motion.animationsEnabled)) },
-            )
+        // Per-widget settings bottom sheet (G4): live-updates widget options and Music size.
+        // Widget başına ayar alt sayfası (G4): widget ayarlarını ve Müzik boyutunu canlı günceller.
+        val settingsWidgetSlot = state.widgetSettingsId?.let { id ->
+            state.pages.asSequence()
+                .flatten()
+                .filterIsInstance<HomeGridSlot.Widget>()
+                .firstOrNull { it.placedItemId == id }
         }
+        val retainedSettingsWidget = rememberRetained(settingsWidgetSlot)
+        WidgetSettingsOverlay(
+            visible = settingsWidgetSlot != null,
+            slot = retainedSettingsWidget,
+            systemIs24Hour = widgetStates.clock.is24HourSystem,
+            onUpdateOptions = { id, opts -> onEvent(HomeEvent.UpdateWidgetOptions(id, opts)) },
+            onResizeWidget = { id, targetKind, sx, sy ->
+                onEvent(HomeEvent.ResizeWidgetSpan(id, targetKind, sx, sy, allowRelocateOrigin = true, keepEditing = false))
+            },
+            onDismiss = { onEvent(HomeEvent.DismissWidgetSettings) },
+        )
 
         WidgetPickerOverlay(
             widgetStates = widgetStates,
@@ -1411,12 +1477,17 @@ private fun HomeGridArea(
     selectedItemIds: Set<Long>,
     newlyAddedWidgetId: Long?,
     removingWidgetIds: Set<Long>,
-    selectedWidgetId: Long?,
+    editingWidgetId: Long?,
+    widgetEditDimAlpha: Float,
+    wallpaperVibrantColor: Color?,
     overlaysOpen: Boolean,
     hiddenFolderId: Long?,
     dragState: HomeDragUiState?,
     onGridBoundsChanged: (ComposeRect) -> Unit,
     onCellMetricsMeasured: (Dp, Dp) -> Unit,
+    onDismissWidgetEdit: () -> Unit,
+    onRemoveWidget: (Long) -> Unit,
+    onOpenWidgetSettings: (Long) -> Unit,
     onToggleSelect: (Long) -> Unit,
     onAppClick: (HomeGridSlot.App, Rect?) -> Unit,
     onAppLongClick: (HomeGridSlot.App, MenuAnchor) -> Unit,
@@ -1576,11 +1647,36 @@ private fun HomeGridArea(
                     val effectiveY = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.y else slot.y
                     val isBeingDragged = isDragging && dragState.item.placedItemId == slot.placedItemId
                     val isResizingThis = widgetResize != null && widgetResize.placedItemId == slot.placedItemId
+                    val isEditingThis = slot is HomeGridSlot.Widget &&
+                        (slot.placedItemId == editingWidgetId || isResizingThis)
 
-                    val displaySpanX = if (isResizingThis) widgetResize.spanX else slot.spanX
+                    val displaySpanX = if (isResizingThis) widgetResize.previewSpanX else slot.spanX
                     val displaySpanY = if (isResizingThis) widgetResize.previewSpanY else slot.spanY
-                    val itemWidth = cellWidth * displaySpanX + colGap * (displaySpanX - 1)
-                    val itemHeight = cellHeight * displaySpanY + rowGap * (displaySpanY - 1)
+                    val snappedWidth = cellWidth * displaySpanX + colGap * (displaySpanX - 1)
+                    val snappedHeight = cellHeight * displaySpanY + rowGap * (displaySpanY - 1)
+
+                    // Spring-animate size transitions when snapping on release; follow pointer 1:1 while resizing.
+                    // Bırakınca en yakın boyuta yayla otur; sürüklerken parmağı 1:1 izle.
+                    val animatedWidth by animateDpAsState(
+                        targetValue = snappedWidth,
+                        animationSpec = motion.springSpec(),
+                        label = "gridSlotWidth",
+                    )
+                    val animatedHeight by animateDpAsState(
+                        targetValue = snappedHeight,
+                        animationSpec = motion.springSpec(),
+                        label = "gridSlotHeight",
+                    )
+                    val liveWidthDp = if (isResizingThis && widgetResize.liveWidthPx != null) {
+                        with(density) { widgetResize.liveWidthPx.toDp() }
+                    } else {
+                        animatedWidth
+                    }
+                    val liveHeightDp = if (isResizingThis && widgetResize.liveHeightPx != null) {
+                        with(density) { widgetResize.liveHeightPx.toDp() }
+                    } else {
+                        animatedHeight
+                    }
 
                     val targetPxX = ((cellWidthPx + colGapPx) * effectiveX).roundToInt()
                     val targetPxY = ((cellHeightPx + rowGapPx) * effectiveY).roundToInt()
@@ -1594,13 +1690,35 @@ private fun HomeGridArea(
                         folderHint.targetItemId == slot.placedItemId &&
                         folderHint.targetCell.page == pageIndex
 
+                    val itemAlpha = when {
+                        isBeingDragged || slot.placedItemId == hiddenFolderId -> 0f
+                        editingWidgetId != null && !isEditingThis -> widgetEditDimAlpha
+                        else -> 1f
+                    }
+
+                    // Dashed grid cells covered by the active resize target (G2), drawn behind the widget.
+                    // Boyutlandırma hedefinin kapsadığı kesik çizgili ızgara hücreleri (G2), widget'ın altında.
+                    if (isResizingThis) {
+                        WidgetResizeCellsOverlay(
+                            spanX = widgetResize.previewSpanX,
+                            spanY = widgetResize.previewSpanY,
+                            cellWidth = cellWidth,
+                            cellHeight = cellHeight,
+                            colGap = colGap,
+                            rowGap = rowGap,
+                            valid = widgetResize.fits,
+                            modifier = Modifier
+                                .zIndex(8f)
+                                .offset { animatedOffset },
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
+                            .zIndex(if (isEditingThis) 10f else 0f)
                             .offset { animatedOffset }
-                            .size(width = itemWidth, height = itemHeight)
-                            .graphicsLayer {
-                                alpha = if (isBeingDragged || slot.placedItemId == hiddenFolderId) 0f else 1f
-                            },
+                            .size(width = liveWidthDp, height = liveHeightDp)
+                            .graphicsLayer { alpha = itemAlpha },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isFolderTarget) {
@@ -1660,16 +1778,20 @@ private fun HomeGridArea(
                             is HomeGridSlot.Widget -> GridWidgetCell(
                                 slot = slot,
                                 widgetStates = widgetStates,
+                                wallpaperVibrantColor = wallpaperVibrantColor,
                                 isNewlyAdded = slot.placedItemId == newlyAddedWidgetId,
                                 isRemoving = slot.placedItemId in removingWidgetIds,
-                                isHighlighted = slot.placedItemId == selectedWidgetId || isResizingThis,
-                                highlightValid = if (isResizingThis) widgetResize.fits else true,
-                                longPressEnabled = !overlaysOpen && !layoutLocked && dragState == null,
+                                isEditingThis = isEditingThis,
+                                anyWidgetEditing = editingWidgetId != null,
+                                // Allow long-pressing widgets even when layoutLocked so Ayarla stays reachable (G1).
+                                // Düzen kilitliyken bile Ayarla'ya ulaşılabilsin diye widget uzun basmaya izin ver (G1).
+                                longPressEnabled = (!overlaysOpen || isEditingThis) && dragState == null,
                                 editMode = editMode,
                                 showSelectionBadge = showSelectionBadge,
                                 selectionAlpha = editProgress,
                                 pageScale = pageScale,
                                 isSelected = isSelected,
+                                onDismissWidgetEdit = onDismissWidgetEdit,
                                 onToggleSelect = { onToggleSelect(slot.placedItemId) },
                                 onLongClick = { anchor -> onWidgetLongClick(slot, anchor) },
                                 onEvent = onEvent,
@@ -1677,35 +1799,28 @@ private fun HomeGridArea(
                         }
                     }
 
-                    // Show bottom resize handle + "4 × 2" pill while actively resizing this widget.
-                    // Bu widget aktif olarak boyutlandırılırken alt tutamaç ve "4 × 2" hapını göster.
-                    if (isResizingThis && slot is HomeGridSlot.Widget) {
-                        Box(
+                    // G1/G2 in-place editing frame (8 dp outset), top-left pill and bottom-right arc handle.
+                    // G1/G2 yerinde düzenleme çerçevesi (8 dp dışarıda), sol üst hap ve sağ alt yay tutamacı.
+                    if (isEditingThis && slot is HomeGridSlot.Widget) {
+                        val outsetPx = with(density) { WIDGET_EDIT_OUTSET.roundToPx() }
+                        WidgetEditFrameChrome(
+                            spanX = displaySpanX,
+                            spanY = displaySpanY,
+                            isResizing = isResizingThis,
+                            valid = if (isResizingThis) widgetResize.fits else true,
+                            resizable = slot.kind.spanBounds().isResizable,
+                            layoutLocked = layoutLocked,
+                            onRemove = { onRemoveWidget(slot.placedItemId) },
+                            onOpenSettings = { onOpenWidgetSettings(slot.placedItemId) },
+                            onStartResize = { pos -> onStartWidgetResize(slot, pos) },
                             modifier = Modifier
-                                .offset { IntOffset(targetPxX, targetPxY) }
-                                .size(width = itemWidth, height = itemHeight + 22.dp),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            // Handle centred on the bottom edge; the size badge sits on the top-right corner so it
-                            // never covers the widget's own controls (music buttons sit at the bottom).
-                            // Tutamaç alt kenarın tam ortasında; boyut hapı sağ üst köşede, böylece widget'ın
-                            // kendi düğmelerini (müzik düğmeleri altta) örtmez.
-                            WidgetResizeHandle(
-                                spanX = widgetResize.spanX,
-                                spanY = widgetResize.previewSpanY,
-                                showBadge = false,
-                                valid = widgetResize.fits,
-                                onStartResize = { pos -> onStartWidgetResize(slot, pos) },
-                            )
-                            WidgetSizeBadge(
-                                spanX = widgetResize.spanX,
-                                spanY = widgetResize.previewSpanY,
-                                valid = widgetResize.fits,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = (-12).dp, y = (-14).dp),
-                            )
-                        }
+                                .zIndex(12f)
+                                .offset { IntOffset(animatedOffset.x - outsetPx, animatedOffset.y - outsetPx) }
+                                .size(
+                                    width = liveWidthDp + WIDGET_EDIT_OUTSET * 2,
+                                    height = liveHeightDp + WIDGET_EDIT_OUTSET * 2,
+                                ),
+                        )
                     }
                 }
             }
@@ -1733,22 +1848,23 @@ private fun HomeGridArea(
 private fun GridWidgetCell(
     slot: HomeGridSlot.Widget,
     widgetStates: HomeWidgetsUiState,
+    wallpaperVibrantColor: Color?,
     isNewlyAdded: Boolean,
     isRemoving: Boolean,
-    isHighlighted: Boolean,
-    highlightValid: Boolean,
+    isEditingThis: Boolean,
+    anyWidgetEditing: Boolean,
     longPressEnabled: Boolean,
     editMode: Boolean,
     showSelectionBadge: Boolean,
     selectionAlpha: Float,
     pageScale: Float,
     isSelected: Boolean,
+    onDismissWidgetEdit: () -> Unit,
     onToggleSelect: () -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
     onEvent: (HomeEvent) -> Unit,
 ) {
     val motion = RubyTheme.motion
-    val colors = RubyTheme.colors
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
     var appeared by remember(slot.placedItemId) {
         mutableStateOf(!isNewlyAdded || !motion.animationsEnabled)
@@ -1774,16 +1890,6 @@ private fun GridWidgetCell(
         { anchor?.let(onLongClick); Unit }
     }
 
-    val highlightModifier = if (isHighlighted) {
-        Modifier.border(
-            width = 2.dp,
-            color = if (highlightValid) colors.ton else colors.uyari,
-            shape = RubyTheme.corners.shape(WidgetDimensions.CornerRadius),
-        )
-    } else {
-        Modifier
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1796,20 +1902,21 @@ private fun GridWidgetCell(
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
             }
-            .widgetLongPress(enabled = longPressEnabled && !editMode, onLongPress = triggerLongPress)
-            .then(highlightModifier),
+            .widgetLongPress(enabled = longPressEnabled && !editMode, onLongPress = triggerLongPress),
     ) {
         val fill = Modifier.fillMaxSize()
         when (slot.kind) {
             WidgetKind.MUSIC -> MusicWidget(
                 state = widgetStates.music,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Music(it)) } },
+                options = slot.options.toMusicWidgetOptions(),
                 modifier = fill,
             )
 
             WidgetKind.MUSIC_COMPACT -> MusicCompactWidget(
                 state = widgetStates.music,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Music(it)) } },
+                options = slot.options.toMusicWidgetOptions(),
                 modifier = fill,
             )
 
@@ -1822,12 +1929,15 @@ private fun GridWidgetCell(
             WidgetKind.CLOCK -> ClockWidget(
                 state = widgetStates.clock,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Clock(it)) } },
+                options = slot.options.toClockWidgetOptions(),
+                wallpaperVibrantColor = wallpaperVibrantColor,
                 modifier = fill,
             )
 
             WidgetKind.BATTERY -> BatteryWidget(
                 state = widgetStates.battery,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Battery(it)) } },
+                options = slot.options.toBatteryWidgetOptions(),
                 modifier = fill,
             )
 
@@ -1841,6 +1951,21 @@ private fun GridWidgetCell(
                 state = widgetStates.contacts,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Contacts(it)) } },
                 modifier = fill,
+            )
+        }
+
+        // While another widget is in G1 edit mode, tapping this dimmed widget dismisses edit mode
+        // instead of triggering internal widget controls.
+        // Başka bir widget G1 düzenleme durumundayken bu soluk widget'a dokunmak düzenlemeyi kapatır.
+        if (anyWidgetEditing && !editMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = if (isEditingThis) ({}) else onDismissWidgetEdit,
+                    ),
             )
         }
 
@@ -2185,6 +2310,7 @@ private fun GridFolderBoxCell(
 }
 
 private const val WIDGET_TRANSITION_MS = 200
+private val WIDGET_EDIT_OUTSET = 8.dp
 private const val EDIT_PAGE_SCALE = 0.84f
 private val EDIT_CARD_GAP = 14.dp
 private val EDIT_CARD_LIFT = 10.dp
