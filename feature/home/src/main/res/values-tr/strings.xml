@@ -33,6 +33,9 @@
     <string name="folder_size_small">Küçük</string>
     <string name="folder_size_large">Büyük</string>
     <string name="folder_name_placeholder">Klasör adı</string>
+    <string name="folder_add_app">Uygulama ekle</string>
+    <string name="folder_add_app_title">Klasöre uygulama ekle</string>
+    <string name="folder_add_app_empty">Tüm uygulamalar zaten bu klasörde</string>
 
     <!-- Widget menüleri ve seçici -->
     <string name="widget_picker_title">Widget ekle</string>

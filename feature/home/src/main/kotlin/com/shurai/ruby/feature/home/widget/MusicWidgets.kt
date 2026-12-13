@@ -1,12 +1,14 @@
-// Stateless Music widgets: 4×2 full card and 4×1 compact card.
-// Why album-art colors only here: brief specifies deriving dark dominant surface + vibrant light accent
-// from cover art, falling back to theme ton/vurgu when artwork is absent.
+// Stateless Material 3 Expressive Music widgets: 4×2 full card and 4×1 compact card.
+// Uses unified `yuzey2` 94% cards (corner 28), 80 dp cover art, 6 dp rounded progress bar,
+// 48 dp `yuzey3` side controls and a spring-morphing play/pause button (96×48 dp, corner 20).
 //
-// Durumsuz Müzik widget'ları: 4×2 tam kart ve 4×1 küçük kart.
-// Neden albüm kapağı renkleri yalnız burada: brif kapaktan koyu baskın zemin + canlı açık vurgu
-// çıkarılmasını, kapak yoksa tema ton/vurgu'ya düşülmesini ister.
+// Durumsuz Material 3 Expressive Müzik widget'ları: 4×2 tam kart ve 4×1 küçük kart.
+// Ortak `yuzey2` %94 kart (köşe 28), 80 dp kapak, 6 dp yuvarlak ilerleme çubuğu, 48 dp `yuzey3`
+// yan düğmeler ve oynat/duraklat arasında yayla biçim değiştiren büyük düğme (96×48 dp, köşe 20).
 package com.shurai.ruby.feature.home.widget
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,11 +52,13 @@ import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.feature.home.R
 
 /**
- * 4×2 Music widget (344×184 dp): artwork, track/artist, output chip, 1-sec stepped progress bar,
- * and transport controls (shuffle, prev, play/pause, next, like).
+ * 4×2 Material 3 Expressive Music widget (344×184 dp): `yuzey2` 94% card, 80 dp cover art
+ * (corner 20), 17 sp SemiBold title + 13 sp `yazi2` artist, 6 dp rounded progress bar (`yazi` 15%
+ * track, `vurgu` fill), and 5 bottom controls with a spring-morphing Play/Pause button.
  *
- * 4×2 Müzik widget'ı (344×184 dp): kapak, parça/sanatçı, çıkış aygıtı, saniyede bir ilerleyen çubuk
- * ve oynatma denetimleri (karıştır, önceki, oynat/duraklat, sonraki, beğen).
+ * 4×2 Material 3 Expressive Müzik widget'ı (344×184 dp): `yuzey2` %94 kart, 80 dp kapak (köşe 20),
+ * 17 sp SemiBold başlık + 13 sp `yazi2` sanatçı, 6 dp yuvarlak ilerleme çubuğu (iz `yazi` %15,
+ * dolgu `vurgu`) ve alt sırada yayla şekil değiştiren büyük Oynat/Duraklat düğmeli 5 denetim.
  */
 @Composable
 fun MusicWidget(
@@ -73,6 +78,7 @@ fun MusicWidget(
     }
 
     val colors = RubyTheme.colors
+    val motion = RubyTheme.motion
     if (!state.hasActiveTrack) {
         WidgetCard(
             modifier = modifier,
@@ -98,8 +104,8 @@ fun MusicWidget(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(RubyTheme.corners.shape(14.dp))
+                                .size(52.dp)
+                                .clip(RubyTheme.corners.shape(16.dp))
                                 .background(colors.ton),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -134,7 +140,7 @@ fun MusicWidget(
                     OutputChip(
                         deviceName = state.outputDeviceName ?: stringResource(R.string.widget_music_output_speaker),
                         isExternal = state.isExternalOutput,
-                        containerColor = colors.yuzey2,
+                        containerColor = colors.yuzey3,
                         contentColor = colors.yazi2,
                         onClick = { onAction(MusicAction.OpenOutputSwitcher) },
                     )
@@ -170,180 +176,172 @@ fun MusicWidget(
         return
     }
 
-    val surfaceColor = state.artSurfaceColor ?: colors.ton
-    val accentColor = state.artAccentColor ?: colors.vurgu
-    val onSurface = state.artOnSurfaceColor ?: colors.tonUstu
-    val onSurfaceMuted = onSurface.copy(alpha = 0.72f)
-    val onAccent = state.artOnAccentColor ?: colors.vurguUstu
-    val borderColor = onSurface.copy(alpha = 0.14f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = state.progress,
+        animationSpec = motion.springSpec(),
+        label = "musicProgress",
+    )
+    // M3 Expressive play/pause morph: 96×48 dp corner 20 while playing, 78×48 dp full pill when paused.
+    // M3 Expressive oynat/duraklat dönüşümü: çalarken 96×48 dp köşe 20, duraklatınca 78×48 dp tam hap.
+    val playWidth by animateDpAsState(
+        targetValue = if (state.isPlaying) 96.dp else 78.dp,
+        animationSpec = motion.springSpec(),
+        label = "musicPlayWidth",
+    )
+    val playCorner by animateDpAsState(
+        targetValue = if (state.isPlaying) 20.dp else 24.dp,
+        animationSpec = motion.springSpec(),
+        label = "musicPlayCorner",
+    )
 
     WidgetCard(
         modifier = modifier,
-        containerColor = surfaceColor,
-        borderColor = borderColor,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top row: cover art, track metadata and output switcher pill.
-            // Üst satır: kapak görseli, parça bilgisi ve çıkış değiştirme hapı.
+            // Top row: 80 dp cover art (corner 20) + title/artist + 6 dp rounded progress bar.
+            // Üst satır: 80 dp kapak (köşe 20) + başlık/sanatçı + 6 dp yuvarlak ilerleme çubuğu.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AlbumArtBox(
                     artwork = state.artwork,
                     sourceAppIcon = state.sourceAppIcon,
-                    size = 56.dp,
-                    placeholderBg = onSurface.copy(alpha = 0.12f),
-                    placeholderTint = onSurface,
-                    badgeBorder = surfaceColor,
+                    size = 80.dp,
+                    cornerRadius = 20.dp,
+                    placeholderBg = colors.ton,
+                    placeholderTint = colors.tonUstu,
+                    badgeBorder = colors.yuzey2,
                     onClick = { onAction(MusicAction.OpenSourceApp) },
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(14.dp))
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RubyTheme.corners.shape(10.dp))
-                        .clickable(role = Role.Button) { onAction(MusicAction.OpenSourceApp) }
-                        .padding(vertical = 2.dp),
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = state.title,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = buildSubtitle(state.artist, state.album)
-                    if (subtitle.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RubyTheme.corners.shape(10.dp))
+                            .clickable(role = Role.Button) { onAction(MusicAction.OpenSourceApp) },
+                    ) {
                         Text(
-                            text = subtitle,
-                            fontSize = 12.sp,
-                            color = onSurfaceMuted,
+                            text = state.title,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.yazi,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val artistLine = state.artist.ifEmpty { state.album }
+                        if (artistLine.isNotEmpty()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = artistLine,
+                                fontSize = 13.sp,
+                                color = colors.yazi2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.width(6.dp))
-                OutputChip(
-                    deviceName = state.outputDeviceName ?: stringResource(R.string.widget_music_output_speaker),
-                    isExternal = state.isExternalOutput,
-                    containerColor = onSurface.copy(alpha = 0.12f),
-                    contentColor = onSurface,
-                    onClick = { onAction(MusicAction.OpenOutputSwitcher) },
-                )
-            }
 
-            // Middle: discrete progress bar (no smooth idle animation) + timestamps.
-            // Orta: adım adım ilerleme çubuğu (boşta sürekli animasyon yok) + süreler.
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RubyTheme.corners.pill)
-                        .background(onSurface.copy(alpha = 0.18f)),
-                ) {
-                    if (state.progress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(state.progress)
-                                .clip(RubyTheme.corners.pill)
-                                .background(accentColor),
-                        )
-                    }
-                }
-                if (state.durationMs > 0L) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    // 6 dp rounded progress bar: track `yazi` 15%, fill `vurgu`.
+                    // 6 dp yuvarlak ilerleme çubuğu: iz `yazi` %15, dolgu `vurgu`.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RubyTheme.corners.pill)
+                            .background(colors.yazi.copy(alpha = 0.15f)),
                     ) {
-                        Text(
-                            text = formatDuration(state.positionMs),
-                            fontSize = 10.sp,
-                            color = onSurfaceMuted,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = formatDuration(state.durationMs),
-                            fontSize = 10.sp,
-                            color = onSurfaceMuted,
-                            maxLines = 1,
-                        )
+                        if (animatedProgress > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(animatedProgress)
+                                    .clip(RubyTheme.corners.pill)
+                                    .background(colors.vurgu),
+                            )
+                        }
                     }
                 }
             }
 
-            // Bottom row: transport controls, every touch target ≥ 44 dp.
-            // Alt satır: oynatma denetimleri, her dokunma hedefi ≥ 44 dp.
+            // Bottom row: shuffle, previous, BIG play/pause (96×48 dp, corner 20, vurgu), next, like.
+            // Side buttons are 48 dp tonal `yuzey3` circles.
+            // Alt satır: karıştır, önceki, BÜYÜK oynat/duraklat (96×48 dp, köşe 20, vurgu), sonraki, beğen.
+            // Yan düğmeler 48 dp `yuzey3` daireler.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (state.canShuffle) {
-                    TransportIconButton(
+                    TonalTransportButton(
                         icon = RubyIcons.Shuffle,
                         contentDescription = stringResource(R.string.widget_music_shuffle),
-                        tint = if (state.isShuffleOn) accentColor else onSurfaceMuted,
+                        containerColor = if (state.isShuffleOn) colors.ton else colors.yuzey3,
+                        tint = if (state.isShuffleOn) colors.tonUstu else colors.yazi2,
                         onClick = { onAction(MusicAction.ToggleShuffle) },
                     )
                 } else {
-                    Spacer(Modifier.size(44.dp))
+                    Spacer(Modifier.size(48.dp))
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                TonalTransportButton(
+                    icon = RubyIcons.SkipPrevious,
+                    contentDescription = stringResource(R.string.widget_music_previous),
+                    containerColor = colors.yuzey3,
+                    tint = colors.yazi,
+                    onClick = { onAction(MusicAction.Previous) },
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(width = playWidth, height = 48.dp)
+                        .clip(RubyTheme.corners.shape(playCorner))
+                        .background(colors.vurgu)
+                        .clickable(role = Role.Button) { onAction(MusicAction.PlayPause) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    TransportIconButton(
-                        icon = RubyIcons.SkipPrevious,
-                        contentDescription = stringResource(R.string.widget_music_previous),
-                        tint = onSurface,
-                        onClick = { onAction(MusicAction.Previous) },
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(width = 56.dp, height = 44.dp)
-                            .clip(RubyTheme.corners.shape(22.dp))
-                            .background(accentColor)
-                            .clickable(role = Role.Button) { onAction(MusicAction.PlayPause) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) RubyIcons.Pause else RubyIcons.PlayArrow,
-                            contentDescription = stringResource(
-                                if (state.isPlaying) R.string.widget_music_pause else R.string.widget_music_play,
-                            ),
-                            tint = onAccent,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    TransportIconButton(
-                        icon = RubyIcons.SkipNext,
-                        contentDescription = stringResource(R.string.widget_music_next),
-                        tint = onSurface,
-                        onClick = { onAction(MusicAction.Next) },
+                    Icon(
+                        imageVector = if (state.isPlaying) RubyIcons.Pause else RubyIcons.PlayArrow,
+                        contentDescription = stringResource(
+                            if (state.isPlaying) R.string.widget_music_pause else R.string.widget_music_play,
+                        ),
+                        tint = colors.vurguUstu,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
+
+                TonalTransportButton(
+                    icon = RubyIcons.SkipNext,
+                    contentDescription = stringResource(R.string.widget_music_next),
+                    containerColor = colors.yuzey3,
+                    tint = colors.yazi,
+                    onClick = { onAction(MusicAction.Next) },
+                )
 
                 if (state.hasLikeAction) {
-                    TransportIconButton(
+                    TonalTransportButton(
                         icon = if (state.isLiked) RubyIcons.Favorite else RubyIcons.FavoriteBorder,
                         contentDescription = stringResource(R.string.widget_music_like),
-                        tint = if (state.isLiked) accentColor else onSurfaceMuted,
+                        containerColor = if (state.isLiked) colors.ton else colors.yuzey3,
+                        tint = if (state.isLiked) colors.vurgu else colors.yazi2,
                         onClick = { onAction(MusicAction.ToggleLike) },
                     )
                 } else {
-                    Spacer(Modifier.size(44.dp))
+                    Spacer(Modifier.size(48.dp))
                 }
             }
         }
@@ -351,11 +349,11 @@ fun MusicWidget(
 }
 
 /**
- * 4×1 compact Music widget (344×86 dp): single horizontal row with cover art, title/artist,
- * transport controls and a thin bottom progress bar.
+ * 4×1 compact Material 3 Music widget (344×86 dp): `yuzey2` 94% card, cover art, title/artist,
+ * tonal controls with spring-morphing play/pause button, and a rounded bottom progress bar.
  *
- * 4×1 küçük Müzik widget'ı (344×86 dp): kapak, parça/sanatçı, oynatma düğmeleri ve altta ince
- * ilerleme çizgisiyle tek yatay satır.
+ * 4×1 küçük Material 3 Müzik widget'ı (344×86 dp): `yuzey2` %94 kart, kapak, parça/sanatçı,
+ * tonlu düğmeler, yayla şekil değiştiren oynat/duraklat düğmesi ve altta yuvarlak ilerleme çubuğu.
  */
 @Composable
 fun MusicCompactWidget(
@@ -374,6 +372,7 @@ fun MusicCompactWidget(
     }
 
     val colors = RubyTheme.colors
+    val motion = RubyTheme.motion
     if (!state.hasActiveTrack) {
         WidgetCard(
             modifier = modifier,
@@ -427,16 +426,24 @@ fun MusicCompactWidget(
         return
     }
 
-    val surfaceColor = state.artSurfaceColor ?: colors.ton
-    val accentColor = state.artAccentColor ?: colors.vurgu
-    val onSurface = state.artOnSurfaceColor ?: colors.tonUstu
-    val onSurfaceMuted = onSurface.copy(alpha = 0.72f)
-    val onAccent = state.artOnAccentColor ?: colors.vurguUstu
+    val animatedProgress by animateFloatAsState(
+        targetValue = state.progress,
+        animationSpec = motion.springSpec(),
+        label = "musicCompactProgress",
+    )
+    val playWidth by animateDpAsState(
+        targetValue = if (state.isPlaying) 54.dp else 44.dp,
+        animationSpec = motion.springSpec(),
+        label = "musicCompactPlayWidth",
+    )
+    val playCorner by animateDpAsState(
+        targetValue = if (state.isPlaying) 16.dp else 22.dp,
+        animationSpec = motion.springSpec(),
+        label = "musicCompactPlayCorner",
+    )
 
     WidgetCard(
         modifier = modifier,
-        containerColor = surfaceColor,
-        borderColor = onSurface.copy(alpha = 0.14f),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Column(
@@ -453,9 +460,10 @@ fun MusicCompactWidget(
                     artwork = state.artwork,
                     sourceAppIcon = state.sourceAppIcon,
                     size = 48.dp,
-                    placeholderBg = onSurface.copy(alpha = 0.12f),
-                    placeholderTint = onSurface,
-                    badgeBorder = surfaceColor,
+                    cornerRadius = 14.dp,
+                    placeholderBg = colors.ton,
+                    placeholderTint = colors.tonUstu,
+                    badgeBorder = colors.yuzey2,
                     onClick = { onAction(MusicAction.OpenSourceApp) },
                 )
                 Spacer(Modifier.width(10.dp))
@@ -469,7 +477,7 @@ fun MusicCompactWidget(
                         text = state.title,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = onSurface,
+                        color = colors.yazi,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -477,24 +485,27 @@ fun MusicCompactWidget(
                         Text(
                             text = state.artist,
                             fontSize = 12.sp,
-                            color = onSurfaceMuted,
+                            color = colors.yazi2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Spacer(Modifier.width(4.dp))
-                TransportIconButton(
+                Spacer(Modifier.width(6.dp))
+                TonalTransportButton(
                     icon = RubyIcons.SkipPrevious,
                     contentDescription = stringResource(R.string.widget_music_previous),
-                    tint = onSurface,
+                    containerColor = colors.yuzey3,
+                    tint = colors.yazi,
+                    size = 40.dp,
                     onClick = { onAction(MusicAction.Previous) },
                 )
+                Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(accentColor)
+                        .size(width = playWidth, height = 40.dp)
+                        .clip(RubyTheme.corners.shape(playCorner))
+                        .background(colors.vurgu)
                         .clickable(role = Role.Button) { onAction(MusicAction.PlayPause) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -503,14 +514,17 @@ fun MusicCompactWidget(
                         contentDescription = stringResource(
                             if (state.isPlaying) R.string.widget_music_pause else R.string.widget_music_play,
                         ),
-                        tint = onAccent,
-                        modifier = Modifier.size(22.dp),
+                        tint = colors.vurguUstu,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                TransportIconButton(
+                Spacer(Modifier.width(6.dp))
+                TonalTransportButton(
                     icon = RubyIcons.SkipNext,
                     contentDescription = stringResource(R.string.widget_music_next),
-                    tint = onSurface,
+                    containerColor = colors.yuzey3,
+                    tint = colors.yazi,
+                    size = 40.dp,
                     onClick = { onAction(MusicAction.Next) },
                 )
             }
@@ -520,17 +534,17 @@ fun MusicCompactWidget(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.5.dp)
+                        .height(4.dp)
                         .clip(RubyTheme.corners.pill)
-                        .background(onSurface.copy(alpha = 0.18f)),
+                        .background(colors.yazi.copy(alpha = 0.15f)),
                 ) {
-                    if (state.progress > 0f) {
+                    if (animatedProgress > 0.005f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(state.progress)
+                                .fillMaxWidth(animatedProgress)
                                 .clip(RubyTheme.corners.pill)
-                                .background(accentColor),
+                                .background(colors.vurgu),
                         )
                     }
                 }
@@ -544,6 +558,7 @@ private fun AlbumArtBox(
     artwork: ImageBitmap?,
     sourceAppIcon: ImageBitmap?,
     size: Dp,
+    cornerRadius: Dp,
     placeholderBg: Color,
     placeholderTint: Color,
     badgeBorder: Color,
@@ -557,7 +572,7 @@ private fun AlbumArtBox(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RubyTheme.corners.shape(14.dp))
+                .clip(RubyTheme.corners.shape(cornerRadius))
                 .background(placeholderBg),
             contentAlignment = Alignment.Center,
         ) {
@@ -573,7 +588,7 @@ private fun AlbumArtBox(
                     imageVector = RubyIcons.MusicNote,
                     contentDescription = null,
                     tint = placeholderTint,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
         }
@@ -634,16 +649,19 @@ private fun OutputChip(
 }
 
 @Composable
-private fun TransportIconButton(
+private fun TonalTransportButton(
     icon: ImageVector,
     contentDescription: String,
+    containerColor: Color,
     tint: Color,
     onClick: () -> Unit,
+    size: Dp = 48.dp,
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(size)
             .clip(CircleShape)
+            .background(containerColor)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -654,17 +672,4 @@ private fun TransportIconButton(
             modifier = Modifier.size(22.dp),
         )
     }
-}
-
-private fun buildSubtitle(artist: String, album: String): String = when {
-    artist.isNotEmpty() && album.isNotEmpty() -> "$artist · $album"
-    artist.isNotEmpty() -> artist
-    else -> album
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalSeconds = (ms / 1_000L).coerceAtLeast(0L)
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    return "%d:%02d".format(minutes, seconds)
 }

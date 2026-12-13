@@ -94,6 +94,6 @@ class ClockWidgetSource(private val context: Context) {
     }
 
     private companion object {
-        const val DATE_PATTERN = "EEE, d MMM"
+        const val DATE_PATTERN = "EEE d"
     }
 }

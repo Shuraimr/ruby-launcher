@@ -145,7 +145,7 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
-    val bgColor = if (day.isToday) colors.ton else colors.yuzey1
+    val bgColor = if (day.isToday) colors.ton else colors.yuzey3.copy(alpha = 0.65f)
     val labelColor = if (day.isToday) colors.tonUstu.copy(alpha = 0.8f) else colors.yazi2
     val numberColor = if (day.isToday) colors.tonUstu else colors.yazi
     val dotColor = if (day.isToday) colors.vurgu else colors.yazi2
@@ -213,8 +213,8 @@ private fun AgendaEventRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 44.dp)
-            .clip(RubyTheme.corners.shape(12.dp))
-            .background(colors.yuzey2)
+            .clip(RubyTheme.corners.shape(14.dp))
+            .background(colors.yuzey3)
             .clickable(role = Role.Button, onClick = onEventClick)
             .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
@@ -97,8 +97,11 @@ internal fun HomeSearchPagePill(
     currentPage: Int,
     pageOffsetFraction: Float,
     isScrolling: Boolean,
+    isRecentMenuOpen: Boolean,
     onSearchClick: () -> Unit,
-    onLongPress: () -> Unit,
+    onRecentHoldStart: () -> Unit,
+    onRecentHoldMove: (Offset) -> Unit,
+    onRecentHoldRelease: (Offset, Boolean) -> Unit,
     onSelectPage: (Int) -> Unit,
     onBoundsChanged: (Rect) -> Unit,
     modifier: Modifier = Modifier,
@@ -113,12 +116,14 @@ internal fun HomeSearchPagePill(
 
     val showDots = pageCount > 1
     var isSearchPressed by remember { mutableStateOf(false) }
+    var searchRowRootTopLeft by remember { mutableStateOf(Offset.Zero) }
 
     // Stay in pure page-indicator mode while scrolling and for ~350 ms after settling so rapid
     // consecutive swipes never jitter the "Search" label in and out.
     // Kaydırırken ve durduktan ~350 ms boyunca gösterge kipinde kal; art arda kaydırmada "Ara" titremez.
     var inScrollMode by remember(previewScrollMode) { mutableStateOf(previewScrollMode) }
-    val activelyScrolling = showDots && (previewScrollMode || isScrolling || abs(pageOffsetFraction) > 0.01f)
+    val activelyScrolling = showDots && !isRecentMenuOpen &&
+        (previewScrollMode || isScrolling || abs(pageOffsetFraction) > 0.01f)
     LaunchedEffect(activelyScrolling, showDots) {
         if (!showDots) {
             inScrollMode = false
@@ -136,6 +141,7 @@ internal fun HomeSearchPagePill(
         label = "pillScrollMode",
     )
 
+    val isHighlighted = isSearchPressed || isRecentMenuOpen
     val pillHeight by animateDpAsState(
         targetValue = if (isSearchPressed) PILL_HEIGHT_PRESSED else PILL_HEIGHT_IDLE,
         animationSpec = if (motion.animationsEnabled) {
@@ -147,23 +153,25 @@ internal fun HomeSearchPagePill(
     )
 
     val backgroundColor by animateColorAsState(
-        targetValue = if (isSearchPressed) colors.ton else colors.yuzey2.copy(alpha = 0.88f),
+        targetValue = if (isHighlighted) colors.ton else colors.yuzey2.copy(alpha = 0.88f),
         animationSpec = motion.tweenSpec(120),
         label = "pillBgColor",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (isSearchPressed) colors.tonUstu else colors.vurgu,
+        targetValue = if (isHighlighted) colors.tonUstu else colors.vurgu,
         animationSpec = motion.tweenSpec(120),
         label = "pillIconTint",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (isSearchPressed) colors.tonUstu else colors.yazi,
+        targetValue = if (isHighlighted) colors.tonUstu else colors.yazi,
         animationSpec = motion.tweenSpec(120),
         label = "pillLabelColor",
     )
 
     val currentOnSearchClick by rememberUpdatedState(onSearchClick)
-    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentOnRecentHoldStart by rememberUpdatedState(onRecentHoldStart)
+    val currentOnRecentHoldMove by rememberUpdatedState(onRecentHoldMove)
+    val currentOnRecentHoldRelease by rememberUpdatedState(onRecentHoldRelease)
     val currentOnSelectPage by rememberUpdatedState(onSelectPage)
     val currentPageState by rememberUpdatedState(currentPage)
     val pageCountState by rememberUpdatedState(pageCount)
@@ -181,8 +189,8 @@ internal fun HomeSearchPagePill(
             modifier = Modifier
                 .height(pillHeight)
                 .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
-                .pointerInput(showDots, swipeThresholdPx) {
-                    if (!showDots) return@pointerInput
+                .pointerInput(showDots, isRecentMenuOpen, swipeThresholdPx) {
+                    if (!showDots || isRecentMenuOpen) return@pointerInput
                     var dragAccum = 0f
                     var swiped = false
                     detectHorizontalDragGestures(
@@ -241,31 +249,73 @@ internal fun HomeSearchPagePill(
                         Row(
                             modifier = Modifier
                                 .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    searchRowRootTopLeft = coords.positionInRoot()
+                                }
                                 .graphicsLayer {
                                     alpha = ((searchSideVisibleFraction - 0.15f) / 0.85f).coerceIn(0f, 1f)
                                 }
+                                // Same-pointer hold-slide-release (F4): short tap opens Search,
+                                // holding past long-press opens the vertical Recent Apps menu and
+                                // keeps tracking the finger up into rows until release.
+                                // Tek parmak basılı tut-kaydır-bırak (F4): kısa dokunuş Aramayı
+                                // açar; uzun basınca dikey Son Kullanılanlar menüsü açılır ve
+                                // parmak kalkana kadar aynı akışta satırlar izlenir.
                                 .pointerInput(viewConfig, touchSlopPx) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
                                         isSearchPressed = true
                                         haptics.tick()
                                         var upChange: PointerInputChange? = null
-                                        var finishedBeforeTimeout = false
-                                        withTimeoutOrNull(viewConfig.longPressTimeoutMillis) {
-                                            upChange = waitForUpOrCancellation()
-                                            finishedBeforeTimeout = true
-                                        }
+                                        var movedBeforeLongPress = false
+                                        var cancelled = false
+                                        val finishedBeforeTimeout = withTimeoutOrNull(viewConfig.longPressTimeoutMillis) {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                if (change == null) {
+                                                    cancelled = true
+                                                    break
+                                                }
+                                                if (!change.pressed) {
+                                                    upChange = change
+                                                    break
+                                                }
+                                                if (change.isConsumed || (change.position - down.position).getDistance() > touchSlopPx) {
+                                                    movedBeforeLongPress = true
+                                                    break
+                                                }
+                                            }
+                                            true
+                                        } != null
+
                                         if (!finishedBeforeTimeout) {
-                                            // Genuine long-press timeout while finger is held down: open Recent 4 card.
-                                            // Parmak basılıyken gerçek uzun basma: Son kullanılan 4 kartını aç.
-                                            isSearchPressed = false
+                                            // Long-press threshold reached: open menu and keep tracking the finger.
+                                            // Uzun basış eşiği geçildi: menüyü aç ve parmağı izlemeyi sürdür.
                                             haptics.longPress()
-                                            currentOnLongPress()
-                                            waitForUpOrCancellation()
+                                            currentOnRecentHoldStart()
+                                            var everMoved = false
+                                            var lastRootPos = searchRowRootTopLeft + down.position
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                if (change == null || !change.pressed) {
+                                                    change?.consume()
+                                                    isSearchPressed = false
+                                                    currentOnRecentHoldRelease(lastRootPos, everMoved)
+                                                    break
+                                                }
+                                                change.consume()
+                                                if (!everMoved && (change.position - down.position).getDistance() > touchSlopPx) {
+                                                    everMoved = true
+                                                }
+                                                lastRootPos = searchRowRootTopLeft + change.position
+                                                currentOnRecentHoldMove(lastRootPos)
+                                            }
                                         } else {
                                             isSearchPressed = false
                                             val up = upChange
-                                            if (up != null && !up.isConsumed) {
+                                            if (!cancelled && !movedBeforeLongPress && up != null && !up.isConsumed) {
                                                 val moved = (up.position - down.position).getDistance()
                                                 if (moved <= touchSlopPx) {
                                                     up.consume()

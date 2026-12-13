@@ -2,11 +2,14 @@
 // RUBY tasarım token'larına uyan ortak widget kart kabı ve izin istemi bileşenleri.
 package com.shurai.ruby.feature.home.widget
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +29,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -53,14 +67,75 @@ object WidgetDimensions {
 }
 
 /**
- * Standard RUBY widget container: 28 dp rounded corners, yuzey1 background, kenarInce 1 dp border.
- * Standart RUBY widget kabı: 28 dp yuvarlatılmış köşe, yuzey1 zemin, kenarInce 1 dp kenar.
+ * Subtle spring press feedback (scales to 0.97 while touched, springs back to 1.0 on release)
+ * observed non-destructively on [PointerEventPass.Initial] so internal buttons and pager swipes
+ * keep working normally. Snaps instantly when animations are disabled.
+ *
+ * Basınca hafif yay küçülmesi (dokunurken 0,97'ye iner, bırakınca 1,0'a yaylanır);
+ * [PointerEventPass.Initial] üzerinde tüketmeden izler, iç düğmeleri ve sayfa kaydırmayı bozmaz.
+ * Animasyon kapalıyken anında değişir.
+ */
+internal fun Modifier.widgetPressScale(enabled: Boolean = true): Modifier = composed {
+    val motion = RubyTheme.motion
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = motion.springSpec(),
+        label = "widgetPressScale",
+    )
+    this
+        .pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                pressed = true
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.none { it.pressed }) break
+                    }
+                } finally {
+                    pressed = false
+                }
+            }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+}
+
+/**
+ * Shared readability drop shadow (`Black 55%`, offset 0/1 dp, blur 4 dp) for text drawn directly
+ * over the wallpaper (e.g. Clock widget date label).
+ *
+ * Duvar kâğıdının üstünde doğrudan çizilen metinler (ör. Saat widget tarih etiketi) için ortak
+ * okunurluk gölgesi (`Siyah %55`, ofset 0/1 dp, bulanıklık 4 dp).
+ */
+@Composable
+internal fun rememberWidgetWallpaperShadow(): Shadow {
+    val density = LocalDensity.current
+    return remember(density) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.55f),
+            offset = Offset(0f, with(density) { 1.dp.toPx() }),
+            blurRadius = with(density) { 4.dp.toPx() },
+        )
+    }
+}
+
+/**
+ * Material 3 RUBY widget container: 28 dp rounded corners, `yuzey2` 94% background, `kenarInce`
+ * 1 dp border, and spring press scale (0.97).
+ *
+ * Material 3 RUBY widget kabı: 28 dp yuvarlatılmış köşe, `yuzey2` %94 zemin, `kenarInce` 1 dp
+ * kenarlık ve basınca yay küçülmesi (0,97).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WidgetCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = RubyTheme.colors.yuzey1,
+    containerColor: Color = RubyTheme.colors.yuzey2.copy(alpha = 0.94f),
     borderColor: Color = RubyTheme.colors.kenarInce,
     contentPadding: PaddingValues = PaddingValues(WidgetDimensions.CardPadding),
     onClick: (() -> Unit)? = null,
@@ -69,7 +144,9 @@ internal fun WidgetCard(
 ) {
     val shape = RubyTheme.corners.shape(WidgetDimensions.CornerRadius)
     Surface(
-        modifier = modifier.clip(shape),
+        modifier = modifier
+            .widgetPressScale()
+            .clip(shape),
         shape = shape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),

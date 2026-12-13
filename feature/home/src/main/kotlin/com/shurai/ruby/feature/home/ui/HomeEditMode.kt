@@ -35,8 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -270,9 +273,14 @@ private fun EditModeCircleButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val density = LocalDensity.current
     val haptics = rememberRubyHaptics()
-    val shadow = if (onWallpaper && RubyTheme.isDark) {
-        Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
+    val shadow = if (onWallpaper) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.55f),
+            offset = Offset(0f, with(density) { 1.dp.toPx() }),
+            blurRadius = with(density) { 4.dp.toPx() },
+        )
     } else {
         null
     }
@@ -361,18 +369,30 @@ internal fun EditEmptyCellFrame(
 }
 
 /**
- * 22 dp selection circle placed at the top-right corner of every app, folder and widget in edit mode.
- * Düzenleme modunda her uygulama, klasör ve widget'ın sağ üst köşesindeki 22 dp seçim dairesi.
+ * 20 dp selection circle placed at the top-right corner of every app, folder and widget in edit mode.
+ * Compensates for [pageScale] so it always renders at a crisp 20 dp visual diameter even while the
+ * page is zoomed out to 84%.
+ *
+ * Düzenleme modunda her uygulama, klasör ve widget'ın sağ üst köşesindeki 20 dp seçim dairesi.
+ * Sayfa %84'e küçültüldüğünde bile ölçekten bağımsız 20 dp görünmesi için [pageScale]'i tersler.
  */
 @Composable
 internal fun EditSelectionBadge(
     selected: Boolean,
     modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    pageScale: Float = 1f,
 ) {
     val colors = RubyTheme.colors
+    val inverseScale = 1f / pageScale.coerceAtLeast(0.5f)
     Box(
         modifier = modifier
-            .size(22.dp)
+            .graphicsLayer {
+                scaleX = inverseScale
+                scaleY = inverseScale
+                this.alpha = alpha
+            }
+            .size(20.dp)
             .clip(CircleShape)
             .then(
                 if (selected) {
@@ -390,7 +410,7 @@ internal fun EditSelectionBadge(
                 imageVector = RubyIcons.Check,
                 contentDescription = null,
                 tint = colors.vurguUstu,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(12.dp),
             )
         }
     }

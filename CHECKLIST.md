@@ -23,6 +23,9 @@ Sıra kullanıcının onayıyla kesinleşir. Her madde önce Figma (`206:2`), on
 2. [ ] v0.4.0 telefon denemesinden gelen hatalar (kullanıcının listesi).
    - [x] Çekmece arama alanı: hızlı yazımda ilk harf sona kayıyordu ("ygulamau"); filtre metni eşzamanlı Compose durumuna alındı, X önce metni siler (derlendi, telefonda doğrulanmadı)
 2a. [ ] **HyperOS esinli düzenleme modu ve klasörler** (onaylandı ve kodlandı 2026-12-14, görev 07; ekran görüntüleri 80–86 Figma ile uyumlu; telefonda doğrulanmadı) (kullanıcı isteği, 2026-12-13, referans `docs/referans/hyperos/`): Figma seçenek panosu `247:4021` (D1 düzenleme modu, D2 küçük 1×1 klasör, D3 perdesiz açık klasör, D4 Ara uzun basış). Onay bekliyor; onaydan sonra tek kaynağa (E04/E06 + açık satır) işlenip kodlanacak. Büyük 2×2 klasör seçenek olarak kalır.
+2c. [ ] **v6 (görev 08, 2026-12-14):** Samsung tarzı klasör + tek ilerlemeli açılış, Material widget'lar, uzaklaşan düzenleme modu, Ara basılı tut-kaydır-bırak. Ekran görüntüleri 87–91 Figma `251:4505` ile uyumlu; telefonda doğrulanmadı.
+2d. [ ] **v7 duvar kâğıdı ince ayar + paletler** (Figma `256:4837`, onay bekliyor): RUBY renkleri varsayılan kalır, paletler ek seçenek, duvar kâğıdından otomatik varsayılan kapalı.
+2e. [ ] Son uygulamalar (recents) ekranı launcher'dan değiştirilemez; yalnız root + QuickSwitch ile. Kullanıcı kararı bekliyor.
 2b. [ ] (görev 07'de kodlandı, telefonda doğrulanmadı) **Ara hapına uzun basış = son 4 uygulama** (kullanıcı isteği, 2026-12-13): klasör benzeri açılır kart, son kullanılan 4 uygulama. Dock A seçildi: uzun basış Ara hapında. Önce Figma, onay, sonra kod.
 3. [ ] Başka uygulamaların widget'ları (AppWidgetHost) ve kısıtlı izin rehberi (Play dışı kurulumda bildirim/erişilebilirlik izni).
 4. [ ] Cam simge stilinde gerçek bulanıklık: Haze kütüphanesi (yeni bağımlılık, kullanıcı onayı gerekli).

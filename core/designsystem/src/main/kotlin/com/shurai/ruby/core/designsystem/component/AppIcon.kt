@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -262,11 +263,11 @@ private val DepthHighlightBrush: Brush = Brush.verticalGradient(
 )
 
 /**
- * Icon + label cell (80 dp wide). The label uses 12 sp Medium and gets a soft shadow only on the
- * wallpaper in dark theme, where light text needs separation from bright crystal facets.
+ * Icon + label cell (80 dp wide). The label uses 12 sp Medium and gets a readability drop shadow
+ * (`Black 55%`, offset 0/1 dp, blur 4 dp) whenever placed on the wallpaper (both dark and light).
  *
- * Simge + etiket hücresi (80 dp genişlik). Etiket 12 sp Medium'dur ve yalnızca koyu temada duvar
- * kâğıdı üstünde hafif gölge alır; açık yazının parlak kristal yüzlerinden ayrışması gerekir.
+ * Simge + etiket hücresi (80 dp genişlik). Etiket 12 sp Medium'dur ve duvar kâğıdı üstünde her zaman
+ * (açık ve koyu temada) okunurluk gölgesi (`Siyah %55`, ofset 0/1 dp, bulanıklık 4 dp) alır.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -286,6 +287,7 @@ fun AppIcon(
     labelShadow: Shadow? = null,
 ) {
     val colors = RubyTheme.colors
+    val density = LocalDensity.current
     val haptics = rememberRubyHaptics()
     val longClick: (() -> Unit)? = onLongClick?.let { action ->
         {
@@ -293,8 +295,12 @@ fun AppIcon(
             action()
         }
     }
-    val shadow = labelShadow ?: if (onWallpaper && RubyTheme.isDark) {
-        Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
+    val shadow = labelShadow ?: if (onWallpaper) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.55f),
+            offset = Offset(0f, with(density) { 1.dp.toPx() }),
+            blurRadius = with(density) { 4.dp.toPx() },
+        )
     } else {
         null
     }

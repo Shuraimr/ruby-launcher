@@ -62,7 +62,7 @@ data class UsageSnapshot(
         hiddenAppIds: Set<String> = emptySet(),
         dockKeys: Set<AppKey> = emptySet(),
         ownPackageName: String? = null,
-        limit: Int = 4,
+        limit: Int = 5,
     ): List<AppEntry> {
         if (launchesByKey.isEmpty() || candidates.isEmpty() || limit <= 0) return emptyList()
         return candidates

@@ -563,7 +563,7 @@ class EkranGoruntusuTest {
     private fun fakeClockState(): ClockWidgetState = ClockWidgetState(
         hour = 10,
         minute = 10,
-        dayLabel = "Cmt, 12 Ara",
+        dayLabel = "Cmt 12",
         nextAlarmText = "07:30",
     )
 
@@ -1518,7 +1518,7 @@ class EkranGoruntusuTest {
         captureHomeShot("84-klasor-acik-perdesiz", scrimlessOpenFolderHome, widgets, iconLoader, dark = true)
         captureHomeShot("85-klasor-acik-perdesiz-acik", scrimlessOpenFolderHome, widgets, iconLoader, dark = false)
 
-        // 86: D4 Search-pill long-press Recent 4 apps card above the 5-icon dock (grid & widgets at 35%).
+        // 86: Search-pill vertical Recent 5 apps menu (updated for F4).
         val recentCardPage = listOf(
             HomeGridSlot.Widget(851L, WidgetKind.CLOCK, x = 0, y = 0, spanX = 2, spanY = 2),
             HomeGridSlot.Widget(852L, WidgetKind.BATTERY, x = 2, y = 0, spanX = 2, spanY = 2),
@@ -1530,9 +1530,129 @@ class EkranGoruntusuTest {
             gridItems = recentCardPage,
             pages = listOf(recentCardPage, extraPage),
             recentAppsOpen = true,
-            recentApps = socialApps.take(4),
+            recentApps = socialApps.take(5),
         )
         captureHomeShot("86-son-kullanilanlar", recentCardHome, widgets, iconLoader, dark = true)
+    }
+
+    // 08 (v6 F1–F4): Samsung 3×3 folders + Material 3 widgets home, zoomed-out card edit mode with
+    // neighbor page slices, Samsung open folder card (dark & light), and Search pill Recent 5 menu
+    // with one row highlighted.
+    //
+    // 08 (v6 F1–F4): Samsung 3×3 klasör + Material 3 widget'lı ana ekran, yan sayfa dilimli
+    // uzaklaşmış düzenleme modu, Samsung açık klasör kartı (koyu ve açık) ve bir satırı vurgulu
+    // Ara hapı Son 5 uygulama menüsü.
+    @Test
+    fun samsungKlasorVeMaterialWidgetV6() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+
+        fun appEntry(pkg: String, label: String) =
+            AppEntry(AppKey("com.fake.$pkg", "com.fake.$pkg.Main", 0L), label, isWork = false)
+
+        fun appSlot(id: Long, pkg: String, label: String, x: Int, y: Int) = HomeGridSlot.App(
+            placedItemId = id,
+            entry = appEntry(pkg, label),
+            x = x,
+            y = y,
+        )
+
+        val googleApps = listOf(
+            appEntry("wa", "WhatsApp"),
+            appEntry("tg", "Telegram"),
+            appEntry("ig", "Instagram"),
+            appEntry("dc", "Discord"),
+            appEntry("sig", "Signal"),
+            appEntry("x", "X"),
+            appEntry("red", "Reddit"),
+            appEntry("li", "LinkedIn"),
+        )
+        val socialApps = listOf(
+            appEntry("mail", "E-posta"),
+            appEntry("drive", "Drive"),
+            appEntry("docs", "Belgeler"),
+            appEntry("maps", "Haritalar"),
+        )
+        val dock5 = listOf(
+            appSlot(901L, "phone", "Telefon", 0, 0),
+            appSlot(902L, "sms", "Mesajlar", 1, 0),
+            appSlot(903L, "browser", "Tarayıcı", 2, 0),
+            appSlot(904L, "gallery", "Galeri", 3, 0),
+            appSlot(905L, "music", "Müzik", 4, 0),
+        )
+        val mainPage = listOf(
+            HomeGridSlot.Widget(910L, WidgetKind.CLOCK, x = 0, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(911L, WidgetKind.BATTERY, x = 2, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(912L, WidgetKind.MUSIC, x = 0, y = 2, spanX = 4, spanY = 2),
+            HomeGridSlot.Folder(913L, "Google", googleApps, x = 0, y = 4, spanX = 1, spanY = 1),
+            HomeGridSlot.Folder(914L, "Sosyal", socialApps, x = 1, y = 4, spanX = 1, spanY = 1),
+            appSlot(915L, "notes", "Notlar", 2, 4),
+            appSlot(916L, "musicapp", "Müzik", 3, 4),
+        )
+        val sidePage = listOf(
+            HomeGridSlot.Folder(920L, "Üretkenlik", googleApps.take(6), x = 0, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Folder(921L, "Fotoğraf", socialApps, x = 2, y = 0, spanX = 2, spanY = 2),
+            appSlot(922L, "calendar", "Takvim", 0, 4),
+        )
+
+        val homeV6 = HomeUiState(
+            atAGlance = AtAGlanceInfo("Cumartesi, 12 Aralık", "07:30"),
+            glanceEnabled = false,
+            gridColumns = 4,
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+            dockItems = dock5,
+            gridItems = mainPage,
+            pages = listOf(mainPage, sidePage, sidePage),
+            initialPage = 0,
+        )
+
+        // 87: F1 — home screen with Samsung 3×3 folders and Material 3 widgets.
+        captureHomeShot("87-ana-ekran-v6", homeV6, widgets, iconLoader, dark = true)
+
+        // 88: F2 — zoomed-out edit mode (84% scale inside 32 dp card + left & right neighbor page slices).
+        val editV6 = homeV6.copy(
+            pages = listOf(sidePage, mainPage, sidePage),
+            initialPage = 1,
+            editMode = true,
+        )
+        captureHomeShot("88-duzenleme-modu-v6", editV6, widgets, iconLoader, dark = true)
+
+        // 89: F3 — Samsung open folder card (dark theme) over 60% scrim.
+        val openFolderV6 = homeV6.copy(
+            openFolder = OpenFolderState(
+                placedItemId = 913L,
+                name = "Google",
+                apps = googleApps,
+            ),
+        )
+        captureHomeShot("89-klasor-acik-v6", openFolderV6, widgets, iconLoader, dark = true)
+
+        // 90: F4 — Search pill Recent 5 vertical menu with one row highlighted ("Telegram").
+        // Newest-first input -> reversed in UI so Takvim sits at bottom (closest to pill) and Telegram is index 1.
+        val recentFiveNewestFirst = listOf(
+            appEntry("calendar", "Takvim"),
+            appEntry("dc", "Discord"),
+            appEntry("ig", "Instagram"),
+            appEntry("tg", "Telegram"),
+            appEntry("wa", "WhatsApp"),
+        )
+        val recentMenuV6 = homeV6.copy(
+            recentAppsOpen = true,
+            recentApps = recentFiveNewestFirst,
+        )
+        captureHomeShot(
+            name = "90-ara-menusu-vurgulu",
+            state = recentMenuV6,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+            previewRecentHighlightedIndex = 1,
+        )
+
+        // 91: F3 — Samsung open folder card (light theme).
+        captureHomeShot("91-klasor-acik-v6-acik", openFolderV6, widgets, iconLoader, dark = false)
     }
 
     private fun fakeSearchFiles(): List<SearchResult.FileItem> = listOf(
@@ -1590,6 +1710,7 @@ class EkranGoruntusuTest {
         dark: Boolean,
         dragState: HomeDragUiState? = null,
         uiCornerPercent: Int = Settings.DEFAULT_UI_CORNER_PERCENT,
+        previewRecentHighlightedIndex: Int? = null,
     ) {
         captureRoboImage("build/outputs/roborazzi/$name.png") {
             RubyTheme(
@@ -1606,6 +1727,7 @@ class EkranGoruntusuTest {
                             onWallpaper = true,
                             onEvent = {},
                             dragState = dragState,
+                            previewRecentHighlightedIndex = previewRecentHighlightedIndex,
                         )
                     }
                 }

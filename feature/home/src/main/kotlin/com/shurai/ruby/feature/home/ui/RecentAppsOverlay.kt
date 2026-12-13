@@ -1,18 +1,19 @@
-// Recent 4 apps card opened by long-pressing the home "Search" pill (D4, Figma v5).
-// Uses the FolderContainerTransform pattern to morph out of the pill into a card sitting right
-// above the dock, and shrinks back into the pill on dismiss.
+// Vertical Recent Apps menu opened above the home Search pill (F4, v6).
+// Supports hold-slide-release in a single pointer stream (newest app at bottom closest to finger),
+// plus tap-to-open if released without moving. Replaces 07's horizontal RecentAppsOverlay card.
 //
-// Ana ekrandaki "Ara" hapına uzun basınca açılan son 4 uygulama kartı (D4, Figma v5).
-// FolderContainerTransform kalıbıyla haptan dock'un hemen üstündeki karta büyür; kapanırken
-// yeniden hapa küçülür.
+// Ana ekrandaki Ara hapının üstünde açılan dikey Son Kullanılanlar menüsü (F4, v6).
+// Tek parmak hareketinde basılı tut-kaydır-bırak destekler (en yeni uygulama parmağa en yakın
+// alttaki satırda); kıpırdamadan bırakılırsa menü açık kalır ve dokunarak açılır.
 package com.shurai.ruby.feature.home.ui
 
 import android.graphics.Rect as AndroidRect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,65 +25,92 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import com.shurai.ruby.core.designsystem.component.AppIcon
+import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.feature.home.R
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Container-transformed card showing up to 4 most recently launched apps directly above the dock.
- * Width = screen minus 2×24 dp, corner = scaled 28 dp, fill = `yuzey2` 94%, border = 1 dp `kenar` 60%.
+ * Plain non-state hit-test map storing each recent app row's resting root coordinates so
+ * hold-slide-release tracks accurately from the very first frame of the opening spring.
  *
- * Dock'un hemen üstünde en son açılan 4 uygulamayı gösteren kap dönüşümlü kart.
- * Genişlik = ekran eksi 2×24 dp, köşe = ölçekli 28 dp, zemin = `yuzey2` %94, çerçeve = 1 dp `kenar` %60.
+ * Her son uygulama satırının yerleşik kök sınırlarını tutan düz harita; basılı tut-kaydır-bırak
+ * açılış yayının ilk karesinden itibaren şaşmadan satırları algılar.
+ */
+internal class RecentMenuHitMap {
+    var rows: List<Pair<AppEntry, Rect>> = emptyList()
+
+    fun hitIndex(rootPosition: Offset): Int? {
+        for (i in rows.indices) {
+            if (rows[i].second.contains(rootPosition)) return i
+        }
+        return null
+    }
+
+    fun entryAt(index: Int): Pair<AppEntry, AndroidRect>? {
+        val (entry, rect) = rows.getOrNull(index) ?: return null
+        return entry to AndroidRect(
+            rect.left.roundToInt(),
+            rect.top.roundToInt(),
+            rect.right.roundToInt(),
+            rect.bottom.roundToInt(),
+        )
+    }
+}
+
+/**
+ * Vertical Recent Apps popup anchored 12 dp above the home Search pill (F4, v6):
+ * 240 dp wide, corner 24, `yuzey2` 97%, 1 dp `kenar` 60% border, growing upward with a spring
+ * from bottom-center (`TransformOrigin(0.5f, 1f)`). Shows up to 5 recent apps ordered with the
+ * newest app at the bottom row (closest to the finger on the pill).
+ *
+ * Ana ekrandaki Ara hapının 12 dp üstünde açılan dikey Son Kullanılanlar menüsü (F4, v6):
+ * 240 dp genişlik, köşe 24, `yuzey2` %97, 1 dp `kenar` %60 çerçeve; alt-ortadan yayla yukarı
+ * büyür. En çok 5 uygulamayı en yeni en altta (hapa ve parmağa en yakın) olacak şekilde dizer.
  */
 @Composable
-internal fun RecentAppsOverlay(
+internal fun RecentAppsMenuOverlay(
     visible: Boolean,
     sourceBounds: Rect?,
     apps: List<AppEntry>,
+    highlightedIndex: Int?,
+    hitMap: RecentMenuHitMap,
     iconStyle: IconStyle,
     iconShape: IconShape,
     iconCornerPercent: Int,
-    iconSize: Dp,
     badgedPackages: Set<String>,
     onProgressChanged: (Float) -> Unit,
     onDismiss: () -> Unit,
@@ -98,17 +126,23 @@ internal fun RecentAppsOverlay(
     val currentOnExitFinished by rememberUpdatedState(onExitFinished)
     val currentOnProgressChanged by rememberUpdatedState(onProgressChanged)
 
-    val progress = remember { Animatable(if (motion.animationsEnabled) 0f else 1f) }
-    LaunchedEffect(visible) {
+    // Newest app at the bottom so it sits right next to the user's finger on the Search pill.
+    // En yeni uygulama en altta; Ara hapındaki parmağa en yakın satırda durur.
+    val displayApps = remember(apps) { apps.take(5).reversed() }
+
+    val progress = remember { Animatable(if (motion.animationsEnabled) 0f else if (visible) 1f else 0f) }
+    LaunchedEffect(visible, motion.animationsEnabled, motion.speedMultiplier) {
         if (visible) {
             if (motion.animationsEnabled) {
-                progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+                val stiffness = if (motion.speedMultiplier < 1f) 580f else 420f
+                progress.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = stiffness))
             } else {
                 progress.snapTo(1f)
             }
         } else {
             if (motion.animationsEnabled) {
-                progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 520f))
+                val stiffness = if (motion.speedMultiplier < 1f) 720f else 560f
+                progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = stiffness))
             } else {
                 progress.snapTo(0f)
             }
@@ -122,204 +156,202 @@ internal fun RecentAppsOverlay(
         }
     }
 
-    // Transparent tap catcher outside the card so tapping anywhere else shrinks it back into the pill.
-    // Kart dışındaki dokunuşları yakalayan şeffaf alan: dışarı dokunmak kartı hapa geri küçültür.
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(
-                if (visible) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-    )
-
-    val sourceBgColor = colors.yuzey2.copy(alpha = 0.88f)
-    val targetBgColor = colors.yuzey2.copy(alpha = 0.94f)
-    val sourceBorderColor = colors.kenar.copy(alpha = 0.70f)
-    val targetBorderColor = colors.kenar.copy(alpha = 0.60f)
-    val borderPx = with(density) { 1.dp.toPx() }
-    val targetCornerPx = with(density) { corners.dp(28.dp).toPx() }
-    val geometry = remember { RecentAppsMorphGeometry() }
-
-    fun currentRect(f: Float): Rect {
-        val s = geometry.source
-        val t = geometry.target
-        return Rect(
-            left = lerp(s.left, t.left, f),
-            top = lerp(s.top, t.top, f),
-            right = lerp(s.right, t.right, f),
-            bottom = lerp(s.bottom, t.bottom, f),
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Transparent outside-tap catcher (active once the menu is open).
+        // Dışarı dokununca menüyü kapatan şeffaf arka alan.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (visible) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         )
-    }
 
-    Layout(
-        content = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.home_recent_apps_title),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.yazi2,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                if (apps.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.home_recent_apps_empty),
-                        fontSize = 14.sp,
-                        color = colors.yazi2,
-                        textAlign = TextAlign.Center,
+        val rowHeightPx = with(density) { RECENT_ROW_HEIGHT.toPx() }
+        val bottomPadPx = with(density) { RECENT_MENU_BOTTOM_PAD.toPx() }
+        val pillGapPx = with(density) { RECENT_MENU_PILL_GAP.toPx() }
+        val screenMarginPx = with(density) { 12.dp.roundToPx() }
+        val menuWidthPx = with(density) { RECENT_MENU_WIDTH.roundToPx() }
+
+        Layout(
+            content = {
+                Surface(
+                    modifier = Modifier
+                        .width(RECENT_MENU_WIDTH)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                    shape = corners.shape(24.dp),
+                    color = colors.yuzey2.copy(alpha = 0.97f),
+                    border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.60f)),
+                    shadowElevation = 8.dp,
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 18.dp),
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.Top,
+                            .padding(top = 12.dp, bottom = RECENT_MENU_BOTTOM_PAD),
                     ) {
-                        apps.take(4).forEach { entry ->
+                        Text(
+                            text = stringResource(R.string.home_recent_apps_title),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.yazi2,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                        )
+
+                        if (displayApps.isEmpty()) {
                             Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(RECENT_ROW_HEIGHT)
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
-                                RecentAppCell(
-                                    entry = entry,
-                                    iconStyle = iconStyle,
-                                    iconShape = iconShape,
-                                    iconCornerPercent = iconCornerPercent,
-                                    iconSize = iconSize,
-                                    hasBadge = entry.key.packageName in badgedPackages,
-                                    onClick = { bounds -> onAppClick(entry.key, bounds) },
+                                Text(
+                                    text = stringResource(R.string.home_recent_apps_empty),
+                                    fontSize = 14.sp,
+                                    color = colors.yazi2,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                        } else {
+                            val rowShape = corners.shape(16.dp)
+                            displayApps.forEachIndexed { index, entry ->
+                                val highlighted = highlightedIndex == index
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(RECENT_ROW_HEIGHT)
+                                        .padding(horizontal = 6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(rowShape)
+                                            .background(
+                                                if (highlighted) colors.ton.copy(alpha = 0.90f) else Color.Transparent,
+                                            )
+                                            .clickable(role = Role.Button) {
+                                                val rect = hitMap.entryAt(index)?.second
+                                                onAppClick(entry.key, rect)
+                                            }
+                                            .padding(horizontal = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AppIconBadge(
+                                            key = entry.key,
+                                            style = iconStyle,
+                                            cornerPercent = iconCornerPercent,
+                                            iconShape = iconShape,
+                                            size = 40.dp,
+                                            badge = entry.key.packageName in badgedPackages,
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = entry.label,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (highlighted) colors.tonUstu else colors.yazi,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (visible) Modifier else Modifier.blockRecentMenuTouches()),
+        ) { measurables, constraints ->
+            val screenW = constraints.maxWidth.coerceAtLeast(1)
+            val screenH = constraints.maxHeight.coerceAtLeast(1)
+            val clampedMenuW = menuWidthPx.coerceAtMost((screenW - screenMarginPx * 2).coerceAtLeast(1))
+            val menuPlaceable = measurables.first().measure(
+                Constraints(
+                    minWidth = clampedMenuW,
+                    maxWidth = clampedMenuW,
+                    maxHeight = (screenH - statusTopPx - navBottomPx - 32.dp.roundToPx()).coerceAtLeast(1),
+                ),
+            )
+            val menuW = menuPlaceable.width
+            val menuH = menuPlaceable.height
+
+            // Anchor horizontally centered over the Search pill, bottom edge 12 dp above pill top.
+            // Yatayda Ara hapıyla ortalı, alt kenarı hapın üst kenarından 12 dp yukarıda konumla.
+            val pillRect = sourceBounds?.takeIf { it.width > 1f && it.height > 1f } ?: run {
+                val fallbackW = 160.dp.toPx()
+                val fallbackH = 40.dp.toPx()
+                val bottom = (screenH - navBottomPx - 82.dp.toPx()).coerceAtLeast(fallbackH)
+                val left = (screenW - fallbackW) * 0.5f
+                Rect(left, bottom - fallbackH, left + fallbackW, bottom)
             }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .drawWithContent {
-                val f = progress.value.coerceIn(0f, 1.04f)
-                val fClamped = f.coerceIn(0f, 1f)
-                val rect = currentRect(f)
-                val pillCornerPx = min(geometry.source.width, geometry.source.height) * 0.5f *
-                    (corners.dp(20.dp).toPx() / 20.dp.toPx().coerceAtLeast(1f))
-                val corner = lerp(pillCornerPx, targetCornerPx, fClamped)
-                val path = Path().apply {
-                    addRoundRect(RoundRect(rect, CornerRadius(corner)))
+            val menuLeft = (pillRect.center.x - menuW * 0.5f)
+                .roundToInt()
+                .coerceIn(screenMarginPx, (screenW - screenMarginPx - menuW).coerceAtLeast(screenMarginPx))
+            val minTop = statusTopPx + screenMarginPx
+            val maxBottom = (screenH - navBottomPx - screenMarginPx).coerceAtLeast(minTop + menuH)
+            val desiredBottom = (pillRect.top - pillGapPx).roundToInt().coerceAtMost(maxBottom)
+            val menuTop = (desiredBottom - menuH).coerceAtLeast(minTop)
+            val menuBottom = menuTop + menuH
+
+            // Populate resting hit-test rects for all rows immediately (independent of animation scale).
+            // Animasyon ölçeğinden bağımsız olarak tüm satırların yerleşik sınırlarını hemen güncelle.
+            hitMap.rows = if (displayApps.isEmpty()) {
+                emptyList()
+            } else {
+                val n = displayApps.size
+                List(n) { i ->
+                    val rowBottom = menuBottom - bottomPadPx - (n - 1 - i) * rowHeightPx
+                    val rowTop = rowBottom - rowHeightPx
+                    displayApps[i] to Rect(
+                        left = menuLeft.toFloat(),
+                        top = rowTop,
+                        right = (menuLeft + menuW).toFloat(),
+                        bottom = rowBottom,
+                    )
                 }
-                val bg = androidx.compose.ui.graphics.lerp(sourceBgColor, targetBgColor, fClamped)
-                val border = androidx.compose.ui.graphics.lerp(sourceBorderColor, targetBorderColor, fClamped)
-                drawPath(path, bg)
-                clipPath(path) { this@drawWithContent.drawContent() }
-                drawPath(path, border, style = Stroke(width = borderPx))
             }
-            .then(if (visible) Modifier else Modifier.blockRecentTouches()),
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth.coerceAtLeast(1)
-        val height = constraints.maxHeight.coerceAtLeast(1)
-        val marginPx = 24.dp.roundToPx()
-        val targetWidth = (width - marginPx * 2).coerceAtLeast(1)
 
-        val panel = measurables[0].measure(
-            Constraints(
-                minWidth = targetWidth,
-                maxWidth = targetWidth,
-                maxHeight = (height - statusTopPx - navBottomPx - 48.dp.roundToPx()).coerceAtLeast(1),
-            ),
-        )
-        val targetHeight = panel.height.coerceAtLeast(1)
-
-        // Fallback pill rect sits directly above the 60 dp dock + 12 dp bottom inset + 10 dp pill gap.
-        // Yedek hap dikdörtgeni 60 dp dock + 12 dp alt boşluk + 10 dp hap aralığının tam üstünde durur.
-        geometry.source = sourceBounds?.takeIf { it.width > 1f && it.height > 1f } ?: run {
-            val fallbackW = 160.dp.toPx()
-            val fallbackH = 40.dp.toPx()
-            val bottom = (height - navBottomPx - 82.dp.toPx()).coerceAtLeast(fallbackH)
-            val left = (width - fallbackW) * 0.5f
-            Rect(left, bottom - fallbackH, left + fallbackW, bottom)
-        }
-
-        val targetLeft = marginPx.toFloat()
-        val targetBottom = geometry.source.bottom.coerceAtMost((height - navBottomPx - 12.dp.toPx()).coerceAtLeast(targetHeight.toFloat()))
-        val minTop = statusTopPx + 12.dp.toPx()
-        val targetTop = (targetBottom - targetHeight).coerceAtLeast(minTop)
-        geometry.target = Rect(targetLeft, targetTop, targetLeft + targetWidth, targetTop + targetHeight)
-
-        layout(width, height) {
-            panel.placeWithLayer(0, 0) {
-                val f = progress.value
-                val rect = currentRect(f)
-                val s = (rect.width / targetWidth.toFloat()).coerceAtLeast(0.05f)
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = s
-                scaleY = s
-                translationX = rect.left
-                translationY = rect.bottom - targetHeight * s
-                alpha = ((f - 0.25f) / 0.55f).coerceIn(0f, 1f)
+            layout(screenW, screenH) {
+                menuPlaceable.placeWithLayer(menuLeft, menuTop) {
+                    val f = progress.value
+                    val fc = f.coerceIn(0f, 1f)
+                    val s = lerp(0.76f, 1f, f)
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    scaleX = s
+                    scaleY = s
+                    alpha = fc
+                }
             }
         }
     }
 }
 
-@Composable
-private fun RecentAppCell(
-    entry: AppEntry,
-    iconStyle: IconStyle,
-    iconShape: IconShape,
-    iconCornerPercent: Int,
-    iconSize: Dp,
-    hasBadge: Boolean,
-    onClick: (AndroidRect?) -> Unit,
-) {
-    var bounds by remember { mutableStateOf<AndroidRect?>(null) }
-    AppIcon(
-        key = entry.key,
-        label = entry.label,
-        style = iconStyle,
-        onClick = { onClick(bounds) },
-        showLabel = true,
-        onWallpaper = false,
-        iconShape = iconShape,
-        cornerPercent = iconCornerPercent,
-        iconSize = iconSize,
-        badge = hasBadge,
-        modifier = Modifier.onGloballyPositioned { coords ->
-            val r = coords.boundsInRoot()
-            bounds = AndroidRect(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
-        },
-    )
-}
-
-private class RecentAppsMorphGeometry {
-    var source: Rect = Rect.Zero
-    var target: Rect = Rect.Zero
-}
-
-private fun Modifier.blockRecentTouches(): Modifier = pointerInput(Unit) {
+private fun Modifier.blockRecentMenuTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
 }
+
+private val RECENT_MENU_WIDTH = 240.dp
+private val RECENT_ROW_HEIGHT = 52.dp
+private val RECENT_MENU_PILL_GAP = 12.dp
+private val RECENT_MENU_BOTTOM_PAD = 8.dp

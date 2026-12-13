@@ -1,50 +1,51 @@
-// Stateless Battery widget (2×2): phone ring (plus optional Bluetooth ring) with yellow->red low levels.
-// Durumsuz Pil widget'ı (2×2): telefon halkası (ve isteğe bağlı Bluetooth halkası), sarı->kırmızı düşük düzeyler.
+// Stateless Material 3 Battery widget (2×2): `ton` container, big `tonUstu` percentage,
+// spring-animated 10 dp rounded progress bars (`tonUstu` 18% track, `vurgu` fill), and optional
+// Bluetooth headset battery row underneath.
+//
+// Durumsuz Material 3 Pil widget'ı (2×2): `ton` zemin, büyük `tonUstu` yüzde, yayla akan 10 dp
+// yuvarlak çubuklar (iz `tonUstu` %18, dolgu `vurgu`) ve altta varsa Bluetooth kulaklık satırı.
 package com.shurai.ruby.feature.home.widget
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyColors
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.feature.home.R
 
 /**
- * 2×2 Battery widget (168×184 dp).
- * - Phone only (no connected BT device with battery): one larger centered ring + charge time label.
- * - Phone + Bluetooth device: two side-by-side rings with icons and short labels.
- * - Below 20% uses the red `kritik` token; 21..35% uses amber `uyari`; above uses `vurgu`.
+ * 2×2 Material 3 tonal Battery widget (168×184 dp).
+ * - Container: `ton`, 28 dp rounded corners.
+ * - Top: "Phone · 35 min" (12 sp `tonUstu` 80%), big percentage (40 sp SemiBold `tonUstu`),
+ *   10 dp rounded progress bar (`tonUstu` 18% track, `vurgu` fill — `uyari`/`kritik` when low).
+ * - Bottom (when connected): headset name, 22 sp SemiBold percentage, same 10 dp bar.
+ * - Progress bars flow with a spring animation whenever levels change.
  *
- * 2×2 Pil widget'ı (168×184 dp).
- * - Yalnız telefon (pili okunan bağlı BT aygıtı yok): ortada tek büyük halka + şarj süresi etiketi.
- * - Telefon + Bluetooth aygıtı: yan yana iki halka, simgeler ve kısa etiketler.
- * - %20 altı kırmızı `kritik` token'ını, %21..35 sarı `uyari`'yı, üstü `vurgu`'yu kullanır.
+ * 2×2 Material 3 tonlu Pil widget'ı (168×184 dp).
+ * - Zemin: `ton`, 28 dp köşe.
+ * - Üst: "Telefon · 35 dk" (12 sp `tonUstu` %80), büyük yüzde (40 sp SemiBold `tonUstu`),
+ *   10 dp yuvarlak çubuk (iz `tonUstu` %18, dolgu `vurgu` — düşük seviyede `uyari`/`kritik`).
+ * - Alt (bağlıysa): kulaklık adı, 22 sp SemiBold yüzde, aynı 10 dp çubuk.
+ * - Değer değişince çubuklar yay animasyonuyla akar.
  */
 @Composable
 fun BatteryWidget(
@@ -54,211 +55,118 @@ fun BatteryWidget(
 ) {
     val colors = RubyTheme.colors
     val bt = state.bluetoothDevice
+    val phoneLabel = stringResource(R.string.widget_battery_phone)
+    val headerText = when {
+        state.isCharging && state.phoneLevel >= 100 ->
+            "$phoneLabel · ${stringResource(R.string.widget_battery_full)}"
+        state.isCharging && state.chargeRemainingMinutes != null ->
+            "$phoneLabel · ${stringResource(R.string.widget_battery_short_min, state.chargeRemainingMinutes)}"
+        state.isCharging ->
+            "$phoneLabel · ${stringResource(R.string.widget_battery_charging)}"
+        else -> phoneLabel
+    }
 
     WidgetCard(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+        containerColor = colors.ton,
+        borderColor = colors.tonUstu.copy(alpha = 0.12f),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         onClick = { onAction(BatteryAction.OpenBatterySettings) },
     ) {
-        if (bt == null) {
-            SingleBatteryContent(state = state, colors = colors)
-        } else {
-            DualBatteryContent(state = state, bt = bt, colors = colors)
-        }
-    }
-}
-
-@Composable
-private fun SingleBatteryContent(
-    state: BatteryWidgetState,
-    colors: RubyColors,
-) {
-    val ringColor = batteryRingColor(state.phoneLevel, colors)
-    val subtitle = when {
-        state.isCharging && state.phoneLevel >= 100 -> stringResource(R.string.widget_battery_full)
-        state.isCharging && state.chargeRemainingMinutes != null ->
-            stringResource(R.string.widget_battery_full_in_min, state.chargeRemainingMinutes)
-        state.isCharging -> stringResource(R.string.widget_battery_charging)
-        else -> stringResource(R.string.widget_battery_phone)
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Spacer(Modifier.height(2.dp))
-        Box(
-            modifier = Modifier.size(104.dp),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = if (bt != null) Arrangement.SpaceBetween else Arrangement.Center,
         ) {
-            BatteryRing(
-                level = state.phoneLevel,
-                ringColor = ringColor,
-                trackColor = colors.yuzey3,
-                strokeWidth = 9.dp,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (state.isCharging) {
-                    Icon(
-                        imageVector = RubyIcons.Bolt,
-                        contentDescription = null,
-                        tint = ringColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = headerText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.tonUstu.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     text = "${state.phoneLevel}%",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.yazi,
+                    fontSize = 40.sp,
+                    lineHeight = 44.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.tonUstu,
                     maxLines = 1,
                 )
-            }
-        }
-        Text(
-            text = subtitle,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.yazi2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun DualBatteryContent(
-    state: BatteryWidgetState,
-    bt: BluetoothBatteryUi,
-    colors: RubyColors,
-) {
-    val phoneSub = when {
-        state.isCharging && state.chargeRemainingMinutes != null ->
-            stringResource(R.string.widget_battery_short_min, state.chargeRemainingMinutes)
-        state.isCharging -> stringResource(R.string.widget_battery_charging)
-        else -> stringResource(R.string.widget_battery_phone)
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SmallBatteryItem(
-                level = state.phoneLevel,
-                icon = if (state.isCharging) RubyIcons.Bolt else RubyIcons.PhoneAndroid,
-                label = phoneSub,
-                colors = colors,
-                modifier = Modifier.weight(1f),
-            )
-            SmallBatteryItem(
-                level = bt.level,
-                icon = RubyIcons.Headphones,
-                label = bt.name,
-                colors = colors,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SmallBatteryItem(
-    level: Int,
-    icon: ImageVector,
-    label: String,
-    colors: RubyColors,
-    modifier: Modifier = Modifier,
-) {
-    val ringColor = batteryRingColor(level, colors)
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier.size(62.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            BatteryRing(
-                level = level,
-                ringColor = ringColor,
-                trackColor = colors.yuzey3,
-                strokeWidth = 6.dp,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = ringColor,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "$level%",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.yazi,
-                    maxLines = 1,
+                Spacer(Modifier.height(6.dp))
+                BatteryProgressBar(
+                    level = state.phoneLevel,
+                    fillColor = batteryFillColor(state.phoneLevel, colors),
+                    trackColor = colors.tonUstu.copy(alpha = 0.18f),
                 )
             }
+
+            if (bt != null) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = bt.name,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.tonUstu.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${bt.level}%",
+                        fontSize = 22.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.tonUstu,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    BatteryProgressBar(
+                        level = bt.level,
+                        fillColor = batteryFillColor(bt.level, colors),
+                        trackColor = colors.tonUstu.copy(alpha = 0.18f),
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.yazi2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
 @Composable
-private fun BatteryRing(
+private fun BatteryProgressBar(
     level: Int,
-    ringColor: Color,
+    fillColor: Color,
     trackColor: Color,
-    strokeWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val fraction = (level / 100f).coerceIn(0f, 1f)
-    Canvas(modifier = modifier) {
-        val strokePx = strokeWidth.toPx()
-        val inset = strokePx / 2f
-        val arcSize = Size(size.width - strokePx, size.height - strokePx)
-        val topLeft = Offset(inset, inset)
-        drawArc(
-            color = trackColor,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-        )
-        if (fraction > 0f) {
-            drawArc(
-                color = ringColor,
-                startAngle = -90f,
-                sweepAngle = 360f * fraction,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+    val motion = RubyTheme.motion
+    val targetFraction = (level / 100f).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = motion.springSpec(),
+        label = "batteryBarProgress",
+    )
+    val pillShape = RubyTheme.corners.pill
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .clip(pillShape)
+            .background(trackColor),
+    ) {
+        if (animatedFraction > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(animatedFraction)
+                    .clip(pillShape)
+                    .background(fillColor),
             )
         }
     }
 }
 
-private fun batteryRingColor(level: Int, colors: RubyColors): Color = when {
+private fun batteryFillColor(level: Int, colors: RubyColors): Color = when {
     level <= 20 -> colors.kritik
     level <= 35 -> colors.uyari
     else -> colors.vurgu

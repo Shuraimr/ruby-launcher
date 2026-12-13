@@ -433,9 +433,9 @@ internal fun FloatingDraggedItemLayer(
             val previewH = if (isBox) (cellHeight * item.spanY + rowGap * (item.spanY - 1)) else iconSize
             val halfW = with(density) { (previewW / 2).toPx() }
             val halfH = with(density) { (previewH / 2).toPx() }
-            val smallPad = iconSize * SMALL_FOLDER_PADDING_RATIO
-            val smallGap = iconSize * SMALL_FOLDER_GAP_RATIO
-            val smallMini = (iconSize - smallPad * 2 - smallGap) / 2f
+            val boxSide = if (isBox) minOf(previewW, previewH) else iconSize
+            val miniSize = boxSide * SAMSUNG_FOLDER_MINI_RATIO
+            val miniGap = boxSide * SAMSUNG_FOLDER_GAP_RATIO
             Surface(
                 modifier = Modifier
                     .size(width = previewW, height = previewH)
@@ -448,17 +448,16 @@ internal fun FloatingDraggedItemLayer(
                         shadowElevation = 12.dp.toPx()
                     },
                 shape = if (isBox) corners.shape(32.dp) else iconShape.toComposeShape(iconCornerPercent),
-                color = if (isBox) colors.yuzey2.copy(alpha = 0.92f) else colors.yuzey3.copy(alpha = 0.55f),
+                color = colors.zemin.copy(alpha = 0.50f),
                 border = BorderStroke(1.5.dp, colors.ton),
             ) {
                 FolderPreviewIcons(
-                    apps = item.apps.take(4),
+                    apps = item.apps.take(9),
                     iconStyle = iconStyle,
                     iconShape = iconShape,
                     iconCornerPercent = iconCornerPercent,
-                    miniSize = if (isBox) 44.dp else smallMini,
-                    gap = if (isBox) 10.dp else smallGap,
-                    modifier = Modifier.padding(if (isBox) 14.dp else smallPad),
+                    miniSize = miniSize,
+                    gap = miniGap,
                 )
             }
         }
@@ -491,6 +490,13 @@ internal fun FloatingDraggedItemLayer(
     }
 }
 
+/**
+ * Samsung-style 3×3 mini icon grid (first 9 apps, left-to-right, top-to-bottom), centered inside
+ * both 1×1 and 2×2 closed folder boxes.
+ *
+ * Samsung tarzı 3×3 mini simge ızgarası (ilk 9 uygulama, soldan sağa, yukarıdan aşağı);
+ * hem 1×1 hem 2×2 kapalı klasör kutularının içinde ortalı çizilir.
+ */
 @Composable
 internal fun FolderPreviewIcons(
     apps: List<com.shurai.ruby.core.model.AppEntry>,
@@ -501,34 +507,39 @@ internal fun FolderPreviewIcons(
     gap: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    val visibleApps = apps.take(9)
+    Box(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.Center,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            apps.getOrNull(0)?.let {
-                AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-            } ?: Spacer(Modifier.size(miniSize))
-            apps.getOrNull(1)?.let {
-                AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-            } ?: Spacer(Modifier.size(miniSize))
-        }
-        if (apps.size > 2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                apps.getOrNull(2)?.let {
-                    AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-                } ?: Spacer(Modifier.size(miniSize))
-                apps.getOrNull(3)?.let {
-                    AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-                } ?: Spacer(Modifier.size(miniSize))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(gap),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            for (row in 0 until 3) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (col in 0 until 3) {
+                        val entry = visibleApps.getOrNull(row * 3 + col)
+                        if (entry != null) {
+                            AppIconBadge(
+                                key = entry.key,
+                                style = iconStyle,
+                                cornerPercent = iconCornerPercent,
+                                iconShape = iconShape,
+                                size = miniSize,
+                            )
+                        } else {
+                            Spacer(Modifier.size(miniSize))
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-internal const val SMALL_FOLDER_PADDING_RATIO = 0.11f
-internal const val SMALL_FOLDER_GAP_RATIO = 0.07f
+internal const val SAMSUNG_FOLDER_MINI_RATIO = 0.23f
+internal const val SAMSUNG_FOLDER_GAP_RATIO = 0.055f
 
 @Composable
 private fun StaticWidgetPreview(

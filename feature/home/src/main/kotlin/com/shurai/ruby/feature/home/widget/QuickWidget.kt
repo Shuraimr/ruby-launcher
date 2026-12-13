@@ -122,7 +122,7 @@ private fun QuickTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
-    val container = if (active) colors.ton else colors.yuzey2
+    val container = if (active) colors.ton else colors.yuzey3
     val iconTint = if (active) colors.tonUstu else colors.yazi
     val titleColor = if (active) colors.tonUstu else colors.yazi
     val statusColor = if (active) colors.tonUstu.copy(alpha = 0.78f) else colors.yazi2

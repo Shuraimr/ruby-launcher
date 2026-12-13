@@ -203,7 +203,7 @@ private fun ContactAvatarSlot(
                             .size(12.dp)
                             .clip(CircleShape)
                             .background(colors.vurgu)
-                            .border(2.dp, colors.yuzey1, CircleShape),
+                            .border(2.dp, colors.yuzey2, CircleShape),
                     )
                 }
             }

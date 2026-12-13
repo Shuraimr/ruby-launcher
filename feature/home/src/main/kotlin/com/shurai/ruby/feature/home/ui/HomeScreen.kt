@@ -62,9 +62,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,7 +93,6 @@ import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.component.rememberRetained
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
-import com.shurai.ruby.core.designsystem.theme.RubyMotion
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.DoubleTapAction
@@ -188,6 +191,7 @@ fun HomeScreen(
             state.appMenu != null -> viewModel.onEvent(HomeEvent.DismissAppMenu)
             state.folderMenu != null -> viewModel.onEvent(HomeEvent.DismissFolderMenu)
             state.widgetMenu != null -> viewModel.onEvent(HomeEvent.DismissWidgetMenu)
+            state.folderAddPickerForId != null -> viewModel.onEvent(HomeEvent.DismissFolderAddPicker)
             state.openFolder != null -> viewModel.onEvent(HomeEvent.DismissFolder)
             state.recentAppsOpen -> viewModel.onEvent(HomeEvent.DismissRecentApps)
             state.editMode -> viewModel.onEvent(HomeEvent.ExitEditMode)
@@ -268,6 +272,7 @@ fun HomeContent(
     onSearchPillBoundsChanged: (ComposeRect) -> Unit = {},
     searchOpenProgress: () -> Float = { 0f },
     previewPageOffsetFraction: Float? = null,
+    previewRecentHighlightedIndex: Int? = null,
     homeResetSignal: Int = 0,
 ) {
     val haptics = rememberRubyHaptics()
@@ -286,23 +291,23 @@ fun HomeContent(
     val gesturesBlocked = state.hasOverlay || activeDragState != null
     val pagerScrollEnabled = !state.hasBlockingOverlay && activeDragState == null
 
+    // F2: zoomed-out edit mode springs smoothly to 84% page scale and reverses back to 100% on exit.
+    // F2: uzaklaşan düzenleme modu yay animasyonuyla %84 ölçeğe geçer, çıkışta ters yayla %100'e döner.
     val editProgress by animateFloatAsState(
         targetValue = if (state.editMode) 1f else 0f,
-        animationSpec = motion.tweenSpec(RubyMotion.ORTA),
+        animationSpec = motion.springSpec(),
         label = "homeEditModeProgress",
     )
+    val pageScale = lerp(1f, EDIT_PAGE_SCALE, editProgress.coerceIn(0f, 1.08f))
     val bottomSlidePx = with(density) { 48.dp.toPx() }
     var localPillBounds by remember { mutableStateOf<ComposeRect?>(null) }
-    val folderOpenProgress = remember {
-        mutableFloatStateOf(if (state.openFolder != null && !motion.animationsEnabled) 1f else 0f)
+    val recentMenuHitMap = remember { RecentMenuHitMap() }
+    var recentHoveredIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.recentAppsOpen) {
+        if (!state.recentAppsOpen) recentHoveredIndex = null
     }
     val recentAppsOpenProgress = remember {
         mutableFloatStateOf(if (state.recentAppsOpen && !motion.animationsEnabled) 1f else 0f)
-    }
-    fun effectiveFolderProgress(): Float = if (!motion.animationsEnabled) {
-        if (state.openFolder != null) 1f else 0f
-    } else {
-        folderOpenProgress.floatValue.coerceIn(0f, 1f)
     }
     fun effectiveRecentProgress(): Float = if (!motion.animationsEnabled) {
         if (state.recentAppsOpen) 1f else 0f
@@ -581,17 +586,14 @@ fun HomeContent(
                 .fillMaxSize()
                 .graphicsLayer {
                     val sp = searchOpenProgress().coerceIn(0f, 1f)
-                    val fp = effectiveFolderProgress()
                     if (sp > 0f) {
                         val scale = lerp(1f, 0.94f, sp)
                         scaleX = scale
                         scaleY = scale
                     }
-                    val searchAlpha = (1f - sp * 1.5f).coerceIn(0f, 1f)
-                    // D3: home items (grid, dock, pill) fade completely out while a folder is open.
-                    // D3: klasör açıkken ana ekran öğeleri (ızgara, dock, hap) tamamen solar.
-                    val folderAlpha = (1f - fp * 1.4f).coerceIn(0f, 1f)
-                    alpha = minOf(searchAlpha, folderAlpha)
+                    // F3: home items stay visible beneath the folder scrim (never faded out).
+                    // F3: ana ekran öğeleri klasör açılırken sönmez, yalnızca perdenin altında kalır.
+                    alpha = (1f - sp * 1.5f).coerceIn(0f, 1f)
                 },
         ) {
             // Top area: drag targets, edit-mode Done pill, at-a-glance header, or status spacer.
@@ -638,11 +640,13 @@ fun HomeContent(
                 )
             }
 
-            // Multi-page grid area: dock and search stay fixed while pages swipe horizontally.
-            // D4: fades to 35% while the Recent 4 apps card is open above the dock.
-            // Çok sayfalı ızgara alanı: dock ve arama sabit kalır, sayfalar yatay kayar.
-            // D4: Son 4 uygulama kartı açıkken %35'e solar.
-            Box(
+            // Multi-page grid area: zooms out to 84% inside a framed card in edit mode with
+            // neighboring page cards peeking in on the left and right edges (14 dp gap, F2).
+            // F4: fades to 35% while the Search pill Recent Apps vertical menu is open.
+            //
+            // Çok sayfalı ızgara alanı: düzenleme modunda çerçeveli kart içinde %84'e küçülür,
+            // komşu sayfa kartları kenarlardan görünür (14 dp aralık, F2). F4'te menü açıkken %35'e solar.
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -651,160 +655,220 @@ fun HomeContent(
                     },
                 contentAlignment = Alignment.BottomCenter,
             ) {
+                val pagerWidthPx = with(density) { maxWidth.toPx() }
+                val cardGapPx = with(density) { EDIT_CARD_GAP.toPx() }
+                val cardLiftPx = with(density) { EDIT_CARD_LIFT.toPx() }
+                val cardCornerPx = with(density) { RubyTheme.corners.dp(32.dp).toPx() }
+                val cardBorderPx = with(density) { 1.5.dp.toPx() }
+                val cardBleedYPx = with(density) { 12.dp.toPx() }
+                val cardInsetXPx = with(density) { 4.dp.toPx() }
+
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = pagerScrollEnabled,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.Bottom,
                 ) { pageIndex ->
                     val pageItems = state.pages.getOrNull(pageIndex).orEmpty()
-                    HomeGridArea(
-                        pageIndex = pageIndex,
-                        columns = state.gridColumns,
-                        rows = state.gridRows,
-                        items = pageItems,
-                        widgetStates = widgetStates,
-                        iconStyle = state.iconStyle,
-                        iconShape = state.iconShape,
-                        iconCornerPercent = state.iconCornerPercent,
-                        iconSize = state.iconSize.dp.dp,
-                        showLabels = state.showLabels,
-                        badgedPackages = state.badgedPackages,
-                        layoutLocked = state.layoutLocked,
-                        onWallpaper = onWallpaper,
-                        editMode = state.editMode,
-                        editProgress = editProgress,
-                        selectedItemIds = state.selectedItemIds,
-                        newlyAddedWidgetId = state.newlyAddedWidgetId,
-                        removingWidgetIds = state.removingWidgetIds,
-                        selectedWidgetId = state.widgetMenu?.placedItemId,
-                        overlaysOpen = state.hasBlockingOverlay,
-                        hiddenFolderId = hiddenFolderId,
-                        dragState = activeDragState,
-                        onGridBoundsChanged = { bounds ->
-                            if (pageIndex == pagerState.currentPage) {
-                                dragController?.gridBounds = bounds
-                            }
-                        },
-                        onCellMetricsMeasured = { w, h ->
-                            measuredCellWidth = w
-                            measuredCellHeight = h
-                        },
-                        onToggleSelect = { itemId ->
-                            haptics.tick()
-                            onEvent(HomeEvent.ToggleEditSelection(itemId))
-                        },
-                        onAppClick = { slot, bounds ->
-                            if (state.editMode) {
-                                haptics.tick()
-                                onEvent(HomeEvent.ToggleEditSelection(slot.placedItemId))
-                            } else {
-                                onEvent(HomeEvent.LaunchApp(slot.entry.key, bounds))
-                            }
-                        },
-                        onAppLongClick = { slot, anchor ->
-                            if (state.editMode) {
-                                dragController?.startDrag(
-                                    item = DraggedItem.App(slot.placedItemId, slot.entry),
-                                    originCell = HomeCell(pageIndex, slot.x, slot.y),
-                                    pointerPosition = pointerRef.lastRootPosition,
-                                )
-                            } else {
-                                onEvent(
-                                    HomeEvent.OpenAppMenu(
-                                        placedItemId = slot.placedItemId,
-                                        entry = slot.entry,
-                                        isDock = false,
-                                        anchor = anchor,
-                                    ),
-                                )
-                                dragController?.armCandidate(
-                                    item = DraggedItem.App(slot.placedItemId, slot.entry),
-                                    originCell = HomeCell(pageIndex, slot.x, slot.y),
-                                    anchorPointer = pointerRef.lastRootPosition,
-                                    onPromote = { onEvent(HomeEvent.DismissAppMenu) },
-                                )
-                            }
-                        },
-                        onFolderClick = { folder, anchor ->
-                            if (state.editMode) {
-                                haptics.tick()
-                                onEvent(HomeEvent.ToggleEditSelection(folder.placedItemId))
-                            } else {
-                                onEvent(HomeEvent.OpenFolder(folder, anchor = anchor))
-                            }
-                        },
-                        onFolderLongClick = { folder, anchor ->
-                            haptics.longPress()
-                            if (state.editMode) {
-                                dragController?.startDrag(
-                                    item = DraggedItem.Folder(
-                                        placedItemId = folder.placedItemId,
-                                        name = folder.name,
-                                        apps = folder.apps,
-                                        spanX = folder.spanX,
-                                        spanY = folder.spanY,
-                                    ),
-                                    originCell = HomeCell(pageIndex, folder.x, folder.y),
-                                    pointerPosition = pointerRef.lastRootPosition,
-                                )
-                            } else {
-                                onEvent(HomeEvent.OpenFolderMenu(folder, anchor))
-                                dragController?.armCandidate(
-                                    item = DraggedItem.Folder(
-                                        placedItemId = folder.placedItemId,
-                                        name = folder.name,
-                                        apps = folder.apps,
-                                        spanX = folder.spanX,
-                                        spanY = folder.spanY,
-                                    ),
-                                    originCell = HomeCell(pageIndex, folder.x, folder.y),
-                                    anchorPointer = pointerRef.lastRootPosition,
-                                    onPromote = { onEvent(HomeEvent.DismissFolderMenu) },
-                                )
-                            }
-                        },
-                        onWidgetLongClick = { slot, anchor ->
-                            haptics.longPress()
-                            if (state.editMode) {
-                                dragController?.startDrag(
-                                    item = DraggedItem.Widget(
-                                        placedItemId = slot.placedItemId,
-                                        kind = slot.kind,
-                                        spanX = slot.spanX,
-                                        spanY = slot.spanY,
-                                    ),
-                                    originCell = HomeCell(pageIndex, slot.x, slot.y),
-                                    pointerPosition = pointerRef.lastRootPosition,
-                                )
-                            } else {
-                                onEvent(
-                                    HomeEvent.OpenWidgetMenu(
-                                        placedItemId = slot.placedItemId,
-                                        kind = slot.kind,
-                                        anchor = anchor,
-                                        spanX = slot.spanX,
-                                        spanY = slot.spanY,
-                                    ),
-                                )
-                                dragController?.armCandidate(
-                                    item = DraggedItem.Widget(
-                                        placedItemId = slot.placedItemId,
-                                        kind = slot.kind,
-                                        spanX = slot.spanX,
-                                        spanY = slot.spanY,
-                                    ),
-                                    originCell = HomeCell(pageIndex, slot.x, slot.y),
-                                    anchorPointer = pointerRef.lastRootPosition,
-                                    onPromote = { onEvent(HomeEvent.DismissWidgetMenu) },
-                                )
-                            }
-                        },
-                        onStartWidgetResize = { slot, startPos ->
-                            dragController?.startWidgetResize(slot, pageIndex, startPos)
-                        },
-                        onEvent = onEvent,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val clampedEdit = editProgress.coerceIn(0f, 1.08f)
+                                val clampedAlpha = editProgress.coerceIn(0f, 1f)
+                                val scale = lerp(1f, EDIT_PAGE_SCALE, clampedEdit)
+                                scaleX = scale
+                                scaleY = scale
+                                translationY = -cardLiftPx * clampedEdit
+                                if (clampedAlpha > 0.001f) {
+                                    val pageDelta = (pageIndex - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                    val cardVisualW = (pagerWidthPx - cardInsetXPx * 2f) * scale
+                                    val pullInPerPage = (pagerWidthPx - (cardVisualW + cardGapPx * clampedAlpha)).coerceAtLeast(0f)
+                                    translationX = -pageDelta * pullInPerPage
+                                }
+                            },
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .drawWithContent {
+                                    val cardAlpha = editProgress.coerceIn(0f, 1f)
+                                    if (cardAlpha > 0.005f) {
+                                        val topLeft = Offset(cardInsetXPx, -cardBleedYPx)
+                                        val rectSize = size.copy(
+                                            width = (size.width - cardInsetXPx * 2f).coerceAtLeast(0f),
+                                            height = size.height + cardBleedYPx * 2f,
+                                        )
+                                        val corner = CornerRadius(cardCornerPx, cardCornerPx)
+                                        drawRoundRect(
+                                            color = colors.yazi.copy(alpha = 0.05f * cardAlpha),
+                                            topLeft = topLeft,
+                                            size = rectSize,
+                                            cornerRadius = corner,
+                                        )
+                                        drawRoundRect(
+                                            color = colors.yazi.copy(alpha = 0.35f * cardAlpha),
+                                            topLeft = topLeft,
+                                            size = rectSize,
+                                            cornerRadius = corner,
+                                            style = Stroke(width = cardBorderPx),
+                                        )
+                                    }
+                                    drawContent()
+                                },
+                        ) {
+                            HomeGridArea(
+                                pageIndex = pageIndex,
+                                columns = state.gridColumns,
+                                rows = state.gridRows,
+                                items = pageItems,
+                                widgetStates = widgetStates,
+                                iconStyle = state.iconStyle,
+                                iconShape = state.iconShape,
+                                iconCornerPercent = state.iconCornerPercent,
+                                iconSize = state.iconSize.dp.dp,
+                                showLabels = state.showLabels,
+                                badgedPackages = state.badgedPackages,
+                                layoutLocked = state.layoutLocked,
+                                onWallpaper = onWallpaper,
+                                editMode = state.editMode,
+                                editProgress = editProgress.coerceIn(0f, 1f),
+                                pageScale = pageScale,
+                                selectedItemIds = state.selectedItemIds,
+                                newlyAddedWidgetId = state.newlyAddedWidgetId,
+                                removingWidgetIds = state.removingWidgetIds,
+                                selectedWidgetId = state.widgetMenu?.placedItemId,
+                                overlaysOpen = state.hasBlockingOverlay,
+                                hiddenFolderId = hiddenFolderId,
+                                dragState = activeDragState,
+                                onGridBoundsChanged = { bounds ->
+                                    if (pageIndex == pagerState.currentPage) {
+                                        dragController?.gridBounds = bounds
+                                    }
+                                },
+                                onCellMetricsMeasured = { w, h ->
+                                    measuredCellWidth = w
+                                    measuredCellHeight = h
+                                },
+                                onToggleSelect = { itemId ->
+                                    haptics.tick()
+                                    onEvent(HomeEvent.ToggleEditSelection(itemId))
+                                },
+                                onAppClick = { slot, bounds ->
+                                    if (state.editMode) {
+                                        haptics.tick()
+                                        onEvent(HomeEvent.ToggleEditSelection(slot.placedItemId))
+                                    } else {
+                                        onEvent(HomeEvent.LaunchApp(slot.entry.key, bounds))
+                                    }
+                                },
+                                onAppLongClick = { slot, anchor ->
+                                    if (state.editMode) {
+                                        dragController?.startDrag(
+                                            item = DraggedItem.App(slot.placedItemId, slot.entry),
+                                            originCell = HomeCell(pageIndex, slot.x, slot.y),
+                                            pointerPosition = pointerRef.lastRootPosition,
+                                        )
+                                    } else {
+                                        onEvent(
+                                            HomeEvent.OpenAppMenu(
+                                                placedItemId = slot.placedItemId,
+                                                entry = slot.entry,
+                                                isDock = false,
+                                                anchor = anchor,
+                                            ),
+                                        )
+                                        dragController?.armCandidate(
+                                            item = DraggedItem.App(slot.placedItemId, slot.entry),
+                                            originCell = HomeCell(pageIndex, slot.x, slot.y),
+                                            anchorPointer = pointerRef.lastRootPosition,
+                                            onPromote = { onEvent(HomeEvent.DismissAppMenu) },
+                                        )
+                                    }
+                                },
+                                onFolderClick = { folder, anchor ->
+                                    if (state.editMode) {
+                                        haptics.tick()
+                                        onEvent(HomeEvent.ToggleEditSelection(folder.placedItemId))
+                                    } else {
+                                        onEvent(HomeEvent.OpenFolder(folder, anchor = anchor))
+                                    }
+                                },
+                                onFolderLongClick = { folder, anchor ->
+                                    haptics.longPress()
+                                    if (state.editMode) {
+                                        dragController?.startDrag(
+                                            item = DraggedItem.Folder(
+                                                placedItemId = folder.placedItemId,
+                                                name = folder.name,
+                                                apps = folder.apps,
+                                                spanX = folder.spanX,
+                                                spanY = folder.spanY,
+                                            ),
+                                            originCell = HomeCell(pageIndex, folder.x, folder.y),
+                                            pointerPosition = pointerRef.lastRootPosition,
+                                        )
+                                    } else {
+                                        onEvent(HomeEvent.OpenFolderMenu(folder, anchor))
+                                        dragController?.armCandidate(
+                                            item = DraggedItem.Folder(
+                                                placedItemId = folder.placedItemId,
+                                                name = folder.name,
+                                                apps = folder.apps,
+                                                spanX = folder.spanX,
+                                                spanY = folder.spanY,
+                                            ),
+                                            originCell = HomeCell(pageIndex, folder.x, folder.y),
+                                            anchorPointer = pointerRef.lastRootPosition,
+                                            onPromote = { onEvent(HomeEvent.DismissFolderMenu) },
+                                        )
+                                    }
+                                },
+                                onWidgetLongClick = { slot, anchor ->
+                                    haptics.longPress()
+                                    if (state.editMode) {
+                                        dragController?.startDrag(
+                                            item = DraggedItem.Widget(
+                                                placedItemId = slot.placedItemId,
+                                                kind = slot.kind,
+                                                spanX = slot.spanX,
+                                                spanY = slot.spanY,
+                                            ),
+                                            originCell = HomeCell(pageIndex, slot.x, slot.y),
+                                            pointerPosition = pointerRef.lastRootPosition,
+                                        )
+                                    } else {
+                                        onEvent(
+                                            HomeEvent.OpenWidgetMenu(
+                                                placedItemId = slot.placedItemId,
+                                                kind = slot.kind,
+                                                anchor = anchor,
+                                                spanX = slot.spanX,
+                                                spanY = slot.spanY,
+                                            ),
+                                        )
+                                        dragController?.armCandidate(
+                                            item = DraggedItem.Widget(
+                                                placedItemId = slot.placedItemId,
+                                                kind = slot.kind,
+                                                spanX = slot.spanX,
+                                                spanY = slot.spanY,
+                                            ),
+                                            originCell = HomeCell(pageIndex, slot.x, slot.y),
+                                            anchorPointer = pointerRef.lastRootPosition,
+                                            onPromote = { onEvent(HomeEvent.DismissWidgetMenu) },
+                                        )
+                                    }
+                                },
+                                onStartWidgetResize = { slot, startPos ->
+                                    dragController?.startWidgetResize(slot, pageIndex, startPos)
+                                },
+                                onEvent = onEvent,
+                            )
+                        }
+                    }
                 }
 
                 if (state.noSpaceBannerVisible && !state.widgetPickerOpen) {
@@ -853,9 +917,11 @@ fun HomeContent(
                                 .fillMaxWidth()
                                 .padding(top = 6.dp, bottom = 10.dp)
                                 .graphicsLayer {
-                                    // Hide stationary pill while Search or Recent 4 container transform draws its own card.
-                                    // Arama ya da Son 4 kap dönüşümü kendi kartını çizerken sabit hapı gizle.
-                                    alpha = if (searchOpenProgress() > 0.01f || effectiveRecentProgress() > 0.01f) 0f else 1f
+                                    // Hide stationary pill only while Search container transform draws its own card;
+                                    // in F4 the pill stays visible in `ton` color directly beneath the Recent Apps menu.
+                                    // Yalnız Arama kap dönüşümü kendi kartını çizerken gizle; F4'te hap menünün altında
+                                    // `ton` renginde görünür kalır.
+                                    alpha = if (searchOpenProgress() > 0.01f) 0f else 1f
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -864,11 +930,40 @@ fun HomeContent(
                                 currentPage = pagerState.currentPage.coerceIn(0, displayPageCount - 1),
                                 pageOffsetFraction = effectivePageOffset,
                                 isScrolling = pagerState.isScrollInProgress,
+                                isRecentMenuOpen = state.recentAppsOpen,
                                 onSearchClick = {
                                     if (!state.editMode) onOpenSearch()
                                 },
-                                onLongPress = {
-                                    if (!state.editMode) onEvent(HomeEvent.OpenRecentApps)
+                                onRecentHoldStart = {
+                                    if (!state.editMode) {
+                                        recentHoveredIndex = null
+                                        onEvent(HomeEvent.OpenRecentApps)
+                                    }
+                                },
+                                onRecentHoldMove = { rootPos ->
+                                    val hit = recentMenuHitMap.hitIndex(rootPos)
+                                    if (hit != recentHoveredIndex) {
+                                        recentHoveredIndex = hit
+                                        if (hit != null) haptics.tick()
+                                    }
+                                },
+                                onRecentHoldRelease = { rootPos, everMoved ->
+                                    val hit = recentMenuHitMap.hitIndex(rootPos)
+                                    recentHoveredIndex = null
+                                    if (hit != null) {
+                                        val picked = recentMenuHitMap.entryAt(hit)
+                                        if (picked != null) {
+                                            onEvent(HomeEvent.LaunchApp(picked.first.key, picked.second))
+                                        } else {
+                                            onEvent(HomeEvent.DismissRecentApps)
+                                        }
+                                    } else if (everMoved) {
+                                        // Finger moved outside the menu before release -> close menu.
+                                        // Parmak menü dışına kayıp bırakıldı -> menüyü kapat.
+                                        onEvent(HomeEvent.DismissRecentApps)
+                                    }
+                                    // If finger did not move at all -> leave menu open for tap selection.
+                                    // Parmak hiç kıpırdamadan bırakıldıysa menü açık kalır.
                                 },
                                 onSelectPage = { targetPage ->
                                     if (!state.editMode) {
@@ -921,6 +1016,11 @@ fun HomeContent(
                                     )
                                 }
                             },
+                            modifier = Modifier.graphicsLayer {
+                                // F4: both home content and dock dim to 35% while the Recent Apps menu is open.
+                                // F4: Son Kullanılanlar menüsü açıkken ana ekran içeriği ve dock %35'e solar.
+                                alpha = lerp(1f, 0.35f, effectiveRecentProgress())
+                            },
                         )
                     }
                 }
@@ -947,7 +1047,7 @@ fun HomeContent(
                         onOpenSettings = onOpenSettings,
                         onRemoveSelected = { onEvent(HomeEvent.RemoveSelectedItems) },
                         modifier = Modifier.graphicsLayer {
-                            alpha = editProgress
+                            alpha = editProgress.coerceIn(0f, 1f)
                             translationY = (1f - editProgress) * bottomSlidePx
                         },
                     )
@@ -955,8 +1055,8 @@ fun HomeContent(
             }
         }
 
-        // Open folder overlay (D3): scrimless & cardless container transform over the bare wallpaper.
-        // Açık klasör katmanı (D3): duvar kâğıdının üstünde perdesiz ve kartsız kap dönüşümü.
+        // Open folder overlay (F3): Samsung-style card + linearly coupled 60% scrim container transform.
+        // Açık klasör katmanı (F3): Samsung tarzı kart ve doğrusal bağlı %60 perdeli kap dönüşümü.
         if (folderMounted && retainedFolder != null) {
             HomeFolderOverlay(
                 visible = state.openFolder != null,
@@ -967,15 +1067,14 @@ fun HomeContent(
                 iconSize = state.iconSize.dp.dp,
                 badgedPackages = state.badgedPackages,
                 layoutLocked = state.layoutLocked,
-                onProgressChanged = { folderOpenProgress.floatValue = it },
                 onDismiss = { onEvent(HomeEvent.DismissFolder) },
                 onExitFinished = {
                     if (state.openFolder == null) {
                         folderMounted = false
-                        folderOpenProgress.floatValue = 0f
                     }
                 },
                 onRename = { newName -> onEvent(HomeEvent.RenameFolder(retainedFolder.placedItemId, newName)) },
+                onAddAppClick = { onEvent(HomeEvent.OpenFolderAddPicker(retainedFolder.placedItemId)) },
                 onAppClick = { key -> onEvent(HomeEvent.LaunchApp(key)) },
                 onAppLongClick = { entry, anchor ->
                     onEvent(
@@ -1004,19 +1103,36 @@ fun HomeContent(
             )
         }
 
-        // Recent 4 apps overlay (D4): morphs out of the Search pill into a card directly above the dock.
-        // Son 4 uygulama katmanı (D4): Ara hapından dock'un hemen üstündeki karta büyür.
+        // "+ Add app" bottom sheet picker opened from inside an open folder (F3).
+        // Açık klasör içindeki "+ Uygulama ekle" hapından açılan uygulama seçici alt sayfası (F3).
+        FolderAppPickerOverlay(
+            visible = state.folderAddPickerForId != null,
+            candidates = state.folderAddCandidates,
+            iconStyle = state.iconStyle,
+            iconShape = state.iconShape,
+            iconCornerPercent = state.iconCornerPercent,
+            onPickApp = { key ->
+                state.folderAddPickerForId?.let { id ->
+                    onEvent(HomeEvent.PickAppForFolder(id, key))
+                }
+            },
+            onDismiss = { onEvent(HomeEvent.DismissFolderAddPicker) },
+        )
+
+        // Vertical Recent 5 apps menu anchored above the Search pill (F4).
+        // Ara hapının 12 dp üstünde açılan dikey Son 5 uygulama menüsü (F4).
         var recentAppsMounted by remember { mutableStateOf(state.recentAppsOpen) }
         if (state.recentAppsOpen) recentAppsMounted = true
         if (recentAppsMounted) {
-            RecentAppsOverlay(
+            RecentAppsMenuOverlay(
                 visible = state.recentAppsOpen,
                 sourceBounds = localPillBounds,
                 apps = state.recentApps,
+                highlightedIndex = previewRecentHighlightedIndex ?: recentHoveredIndex,
+                hitMap = recentMenuHitMap,
                 iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
                 iconCornerPercent = state.iconCornerPercent,
-                iconSize = state.iconSize.dp.dp,
                 badgedPackages = state.badgedPackages,
                 onProgressChanged = { recentAppsOpenProgress.floatValue = it },
                 onDismiss = { onEvent(HomeEvent.DismissRecentApps) },
@@ -1285,6 +1401,7 @@ private fun HomeGridArea(
     onWallpaper: Boolean,
     editMode: Boolean,
     editProgress: Float,
+    pageScale: Float,
     selectedItemIds: Set<Long>,
     newlyAddedWidgetId: Long?,
     removingWidgetIds: Set<Long>,
@@ -1495,6 +1612,7 @@ private fun HomeGridArea(
                                 onWallpaper = onWallpaper,
                                 showSelectionBadge = showSelectionBadge,
                                 selectionAlpha = editProgress,
+                                pageScale = pageScale,
                                 isSelected = isSelected,
                                 onClick = { bounds -> onAppClick(slot, bounds) },
                                 onLongClick = { anchor -> onAppLongClick(slot, anchor) },
@@ -1506,9 +1624,9 @@ private fun HomeGridArea(
                                     iconStyle = iconStyle,
                                     iconShape = iconShape,
                                     iconCornerPercent = iconCornerPercent,
-                                    onWallpaper = onWallpaper,
                                     showSelectionBadge = showSelectionBadge,
                                     selectionAlpha = editProgress,
+                                    pageScale = pageScale,
                                     isSelected = isSelected,
                                     onClick = { anchor -> onFolderClick(slot, anchor) },
                                     onLongClick = { anchor -> onFolderLongClick(slot, anchor) },
@@ -1521,9 +1639,9 @@ private fun HomeGridArea(
                                     iconCornerPercent = iconCornerPercent,
                                     iconSize = iconSize,
                                     showLabel = showLabels,
-                                    onWallpaper = onWallpaper,
                                     showSelectionBadge = showSelectionBadge,
                                     selectionAlpha = editProgress,
+                                    pageScale = pageScale,
                                     isSelected = isSelected,
                                     onClick = { anchor -> onFolderClick(slot, anchor) },
                                     onLongClick = { anchor -> onFolderLongClick(slot, anchor) },
@@ -1541,6 +1659,7 @@ private fun HomeGridArea(
                                 editMode = editMode,
                                 showSelectionBadge = showSelectionBadge,
                                 selectionAlpha = editProgress,
+                                pageScale = pageScale,
                                 isSelected = isSelected,
                                 onToggleSelect = { onToggleSelect(slot.placedItemId) },
                                 onLongClick = { anchor -> onWidgetLongClick(slot, anchor) },
@@ -1613,6 +1732,7 @@ private fun GridWidgetCell(
     editMode: Boolean,
     showSelectionBadge: Boolean,
     selectionAlpha: Float,
+    pageScale: Float,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
@@ -1739,10 +1859,11 @@ private fun GridWidgetCell(
         if (showSelectionBadge) {
             EditSelectionBadge(
                 selected = isSelected,
+                alpha = selectionAlpha,
+                pageScale = pageScale,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 4.dp, y = (-4).dp)
-                    .graphicsLayer { this.alpha = selectionAlpha },
+                    .offset(x = 4.dp, y = (-4).dp),
             )
         }
     }
@@ -1790,6 +1911,18 @@ private fun Modifier.widgetLongPress(
 }
 
 @Composable
+private fun rememberHomeLabelShadow(): Shadow {
+    val density = LocalDensity.current
+    return remember(density) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.55f),
+            offset = Offset(0f, with(density) { 1.dp.toPx() }),
+            blurRadius = with(density) { 4.dp.toPx() },
+        )
+    }
+}
+
+@Composable
 private fun GridAppCell(
     slot: HomeGridSlot.App,
     iconStyle: IconStyle,
@@ -1801,11 +1934,13 @@ private fun GridAppCell(
     onWallpaper: Boolean,
     showSelectionBadge: Boolean,
     selectionAlpha: Float,
+    pageScale: Float,
     isSelected: Boolean,
     onClick: (Rect?) -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
 ) {
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
+    val labelShadow = rememberHomeLabelShadow()
     Box(contentAlignment = Alignment.TopCenter) {
         AppIcon(
             key = slot.entry.key,
@@ -1826,6 +1961,7 @@ private fun GridAppCell(
             cornerPercent = iconCornerPercent,
             iconSize = iconSize,
             badge = hasBadge,
+            labelShadow = labelShadow,
             modifier = Modifier.onGloballyPositioned { coords ->
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
@@ -1837,21 +1973,22 @@ private fun GridAppCell(
             val iconHalfOffset = iconSize / 2
             EditSelectionBadge(
                 selected = isSelected,
+                alpha = selectionAlpha,
+                pageScale = pageScale,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(x = iconHalfOffset - 4.dp, y = (-2).dp)
-                    .graphicsLayer { alpha = selectionAlpha },
+                    .offset(x = iconHalfOffset - 4.dp, y = (-2).dp),
             )
         }
     }
 }
 
 /**
- * 1×1 folder icon (D2, Figma v5): translucent `yuzey3` 55% tile with 1 dp `yazi` 10% border
- * matching the icon shape/corners, 2×2 mini app icons inside and label below.
+ * Samsung-style 1×1 closed folder (F1, v6): badge-sized `zemin` 50% tile with 1 dp `yazi` 10%
+ * border, `iconCornerPercent` corners, centered 3×3 mini app icons (up to 9) and shadowed label.
  *
- * 1×1 klasör simgesi (D2, Figma v5): simge şeklini/köşesini izleyen yarı saydam `yuzey3` %55 zemin,
- * 1 dp `yazi` %10 çerçeve, içinde 2×2 mini simge ve altında klasör adı.
+ * Samsung tarzı 1×1 kapalı klasör (F1, v6): rozet boyunda `zemin` %50 kutu, 1 dp `yazi` %10
+ * çerçeve, `iconCornerPercent` köşe, ortalı 3×3 mini simgeler (ilk 9) ve gölgeli ad.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1862,9 +1999,9 @@ private fun GridFolderIconCell(
     iconCornerPercent: Int,
     iconSize: Dp,
     showLabel: Boolean,
-    onWallpaper: Boolean,
     showSelectionBadge: Boolean,
     selectionAlpha: Float,
+    pageScale: Float,
     isSelected: Boolean,
     onClick: (MenuAnchor?) -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
@@ -1877,14 +2014,9 @@ private fun GridFolderIconCell(
     // büyür. Uzun basma menüleri bütün hücreyi kullanmaya devam eder.
     var containerAnchor by remember { mutableStateOf<MenuAnchor?>(null) }
     val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
-    val shadow = if (onWallpaper && RubyTheme.isDark) {
-        Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
-    } else {
-        null
-    }
-    val innerPad = iconSize * SMALL_FOLDER_PADDING_RATIO
-    val innerGap = iconSize * SMALL_FOLDER_GAP_RATIO
-    val miniSize = (iconSize - innerPad * 2 - innerGap) / 2f
+    val labelShadow = rememberHomeLabelShadow()
+    val miniSize = iconSize * SAMSUNG_FOLDER_MINI_RATIO
+    val miniGap = iconSize * SAMSUNG_FOLDER_GAP_RATIO
 
     Box(contentAlignment = Alignment.TopCenter) {
         Column(
@@ -1910,17 +2042,16 @@ private fun GridFolderIconCell(
                         containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
                     },
                 shape = iconShape.toComposeShape(iconCornerPercent),
-                color = colors.yuzey3.copy(alpha = 0.55f),
+                color = colors.zemin.copy(alpha = 0.50f),
                 border = BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
             ) {
                 FolderPreviewIcons(
-                    apps = slot.apps.take(4),
+                    apps = slot.apps.take(9),
                     iconStyle = iconStyle,
                     iconShape = iconShape,
                     iconCornerPercent = iconCornerPercent,
                     miniSize = miniSize,
-                    gap = innerGap,
-                    modifier = Modifier.padding(innerPad),
+                    gap = miniGap,
                 )
             }
             if (showLabel) {
@@ -1931,7 +2062,7 @@ private fun GridFolderIconCell(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = colors.yazi,
-                        shadow = shadow,
+                        shadow = labelShadow,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1944,21 +2075,23 @@ private fun GridFolderIconCell(
             val iconHalfOffset = iconSize / 2
             EditSelectionBadge(
                 selected = isSelected,
+                alpha = selectionAlpha,
+                pageScale = pageScale,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(x = iconHalfOffset - 4.dp, y = (-2).dp)
-                    .graphicsLayer { alpha = selectionAlpha },
+                    .offset(x = iconHalfOffset - 4.dp, y = (-2).dp),
             )
         }
     }
 }
 
 /**
- * 2×2 category folder box (Figma F): corner 32 `yuzey2` at 92% alpha, 4 app icons in 2×2 grid,
- * folder name centered underneath.
+ * Samsung-style 2×2 large closed folder box (F1, v6): same translucent `zemin` 50% surface and
+ * 1 dp `yazi` 10% border as 1×1 folders, holding a larger centered 3×3 mini icon grid (up to 9)
+ * with shadowed folder name centered underneath.
  *
- * 2×2 kategori klasör kutusu (Figma F): köşe 32 `yuzey2` %92 saydamlık, 2×2 ızgarada 4 simge,
- * altında ortalanmış klasör adı.
+ * Samsung tarzı 2×2 büyük kapalı klasör kutusu (F1, v6): 1×1 klasörle aynı `zemin` %50 zemin ve
+ * 1 dp `yazi` %10 çerçeve; içinde daha büyük ortalı 3×3 mini simge ızgarası (ilk 9) ve altta gölgeli ad.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1967,9 +2100,9 @@ private fun GridFolderBoxCell(
     iconStyle: IconStyle,
     iconShape: IconShape,
     iconCornerPercent: Int,
-    onWallpaper: Boolean,
     showSelectionBadge: Boolean,
     selectionAlpha: Float,
+    pageScale: Float,
     isSelected: Boolean,
     onClick: (MenuAnchor?) -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
@@ -1977,17 +2110,9 @@ private fun GridFolderBoxCell(
     val colors = RubyTheme.colors
     val boxShape = RubyTheme.corners.shape(32.dp)
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
-    // Tap opens from the container's own bounds (circle or box, not the label) so the open folder grows
-    // out of exactly that shape. Long-press menus keep using the whole cell.
-    // Dokunuş kabın kendi sınırlarından açılır (ad değil, daire ya da kutu); açık klasör tam o şekilden
-    // büyür. Uzun basma menüleri bütün hücreyi kullanmaya devam eder.
     var containerAnchor by remember { mutableStateOf<MenuAnchor?>(null) }
     val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
-    val shadow = if (onWallpaper && RubyTheme.isDark) {
-        Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
-    } else {
-        null
-    }
+    val labelShadow = rememberHomeLabelShadow()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -2013,18 +2138,20 @@ private fun GridFolderBoxCell(
                         containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
                     },
                 shape = boxShape,
-                color = colors.yuzey2.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, colors.kenarInce),
+                color = colors.zemin.copy(alpha = 0.50f),
+                border = BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
             ) {
-                FolderPreviewIcons(
-                    apps = slot.apps.take(4),
-                    iconStyle = iconStyle,
-                    iconShape = iconShape,
-                    iconCornerPercent = iconCornerPercent,
-                    miniSize = 48.dp,
-                    gap = 12.dp,
-                    modifier = Modifier.padding(14.dp),
-                )
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val boxSide = minOf(maxWidth, maxHeight)
+                    FolderPreviewIcons(
+                        apps = slot.apps.take(9),
+                        iconStyle = iconStyle,
+                        iconShape = iconShape,
+                        iconCornerPercent = iconCornerPercent,
+                        miniSize = boxSide * SAMSUNG_FOLDER_MINI_RATIO,
+                        gap = boxSide * SAMSUNG_FOLDER_GAP_RATIO,
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
             Text(
@@ -2033,7 +2160,7 @@ private fun GridFolderBoxCell(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.yazi,
-                    shadow = shadow,
+                    shadow = labelShadow,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2044,16 +2171,20 @@ private fun GridFolderBoxCell(
         if (showSelectionBadge) {
             EditSelectionBadge(
                 selected = isSelected,
+                alpha = selectionAlpha,
+                pageScale = pageScale,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 4.dp, y = (-4).dp)
-                    .graphicsLayer { alpha = selectionAlpha },
+                    .offset(x = 4.dp, y = (-4).dp),
             )
         }
     }
 }
 
 private const val WIDGET_TRANSITION_MS = 200
+private const val EDIT_PAGE_SCALE = 0.84f
+private val EDIT_CARD_GAP = 14.dp
+private val EDIT_CARD_LIFT = 10.dp
 
 // Lift of the folder hint pill above the target cell top: the dragged icon floats 24 dp above the finger,
 // so the pill must clear it instead of hiding under it.

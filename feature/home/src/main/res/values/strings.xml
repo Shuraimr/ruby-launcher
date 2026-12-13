@@ -33,6 +33,9 @@
     <string name="folder_size_small">Small</string>
     <string name="folder_size_large">Large</string>
     <string name="folder_name_placeholder">Folder name</string>
+    <string name="folder_add_app">Add app</string>
+    <string name="folder_add_app_title">Add to folder</string>
+    <string name="folder_add_app_empty">All apps are already in this folder</string>
 
     <!-- Widget menus & picker / Widget menüleri ve seçici -->
     <string name="widget_picker_title">Add widget</string>

@@ -1,24 +1,37 @@
-// Container transform for opening a folder (D3, scrimless & cardless): the folder content itself
-// scales smoothly out of the tapped folder tile over the bare wallpaper and shrinks back on close.
+// Single-progress container transform for Samsung-style open folder card (F3, v6):
+// One spring Animatable (`progress` 0 -> 1) drives scrim opacity (0 -> 0.60), container bounds
+// (closed folder box -> centered card), corner radius (badge corner -> 32 dp), background color
+// (`zemin` 50% -> `yuzey2` 95%), border, 3×3 mini icon fade-out (0..40%) and card content scale-in
+// (30..100%, 0.92 -> 1.0) so nothing ever flashes or disappears mid-flight.
 //
-// Klasör açılışı için kap dönüşümü (D3, perdesiz ve kartsız): klasör içeriği doğrudan duvar kâğıdı
-// üstünde dokunulan klasör kutusundan ölçeklenerek büyür, kapanırken ona geri küçülür.
+// Samsung tarzı açık klasör kartı için tek ilerlemeli kap dönüşümü (F3, v6):
+// Tek bir yay Animatable (`progress` 0 -> 1) perde opaklığını (0 -> 0,60), kap sınırlarını
+// (kapalı kutu -> ortalı kart), köşe yarıçapını (rozet köşesi -> 32 dp), zemin rengini
+// (`zemin` %50 -> `yuzey2` %95), çerçeveyi, 3×3 mini simgelerin sönmesini (%0..40) ve kart
+// içeriğinin 0,92 -> 1 ölçekle belirmesini (%30..100) birlikte sürer; sıçrama olmaz.
 package com.shurai.ruby.feature.home.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -36,49 +49,50 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Scales the cardless open folder out of the tapped folder tile and shrinks it back on close.
- * No scrim or card background is drawn (D3): the tile's 2×2 preview fades out early while the
- * open folder title and 4-column grid scale uniformly into vertical center over the bare wallpaper.
+ * Morphs a closed folder tile into a centered Samsung-style card (24 dp horizontal margins,
+ * max 70% screen height, corner 32, `yuzey2` 95%) over a linearly coupled `zemin` 60% scrim.
+ * When [source] is null (e.g. screenshot preview without tile anchor), animates the same card
+ * and scrim in place from scale 0.92 -> 1.0 using the exact same single `progress`.
  *
- * Kartsız açık klasörü dokunulan klasör kutusundan büyütür ve kapanışta ona geri küçültür.
- * Perde ya da kart zemini çizilmez (D3): kutudaki 2×2 önizleme erkenden söner, açık klasör
- * başlığı ve 4 sütunlu ızgara duvar kâğıdının üstünde ekranın ortasına doğru eşit ölçekle büyür.
- *
- * [source] must be the tile container's bounds in root pixels (without the label).
- * [source], kutunun kök piksel cinsinden sınırları olmalı (ad hariç).
+ * Kapalı klasör kutusunu doğrusal bağlı `zemin` %60 perde üstünde ortalı Samsung tarzı karta
+ * (24 dp yatay boşluk, en çok ekranın %70'i yükseklik, köşe 32, `yuzey2` %95) dönüştürür.
+ * [source] null ise (ör. kutu konumu olmayan önizleme) aynı kartı ve perdeyi tek `progress` ile
+ * yerinde 0,92 -> 1,0 ölçekleyerek açar.
  */
 @Composable
 internal fun FolderContainerTransform(
     visible: Boolean,
-    source: MenuAnchor,
+    source: MenuAnchor?,
     previewApps: List<AppEntry>,
     iconStyle: IconStyle,
     iconShape: IconShape,
     iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
-    onProgressChanged: (Float) -> Unit,
+    onDismiss: () -> Unit,
     onExitFinished: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     val motion = RubyTheme.motion
     val density = LocalDensity.current
     val currentOnExitFinished by rememberUpdatedState(onExitFinished)
-    val currentOnProgressChanged by rememberUpdatedState(onProgressChanged)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
 
-    val progress = remember { Animatable(if (motion.animationsEnabled) 0f else 1f) }
-    LaunchedEffect(visible) {
+    val progress = remember { Animatable(if (motion.animationsEnabled) 0f else if (visible) 1f else 0f) }
+    LaunchedEffect(visible, motion.animationsEnabled, motion.speedMultiplier) {
         if (visible) {
-            // Slightly under-damped so the open grid settles with a subtle physical spring.
-            // Açık ızgara hafif fiziksel bir yaylanmayla otursun diye sönümleme biraz düşük.
             if (motion.animationsEnabled) {
-                progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+                val stiffness = if (motion.speedMultiplier < 1f) 520f else 380f
+                progress.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = stiffness))
             } else {
                 progress.snapTo(1f)
             }
         } else {
-            // Critically damped on close: shrinking back must land exactly on the tile, never bounce past it.
-            // Kapanışta tam sönümlü: geri küçülme kutunun üstüne tam oturmalı, öteye sekmemeli.
+            // Critically damped on close so the card lands exactly on the closed tile without bouncing past it.
+            // Kapanışta tam sönümlü: kart sekmeden tam kapalı kutunun üstüne oturur.
             if (motion.animationsEnabled) {
-                progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 520f))
+                val stiffness = if (motion.speedMultiplier < 1f) 680f else 520f
+                progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = stiffness))
             } else {
                 progress.snapTo(0f)
             }
@@ -86,103 +100,199 @@ internal fun FolderContainerTransform(
         }
     }
 
-    LaunchedEffect(progress) {
-        snapshotFlow { progress.value }.collect { value ->
-            currentOnProgressChanged(value.coerceIn(0f, 1f))
+    val sourceRect = source?.let { Rect(it.left, it.top, it.right, it.bottom) }
+        ?.takeIf { it.width > 1f && it.height > 1f }
+    val sourceWidthDp = sourceRect?.let { with(density) { it.width.toDp() } } ?: 56.dp
+    val sourceHeightDp = sourceRect?.let { with(density) { it.height.toDp() } } ?: 56.dp
+    val isBox = sourceWidthDp > 100.dp
+    val boxSideDp = minOf(sourceWidthDp, sourceHeightDp)
+    val miniSize = (boxSideDp * SAMSUNG_FOLDER_MINI_RATIO).coerceAtLeast(6.dp)
+    val miniGap = (boxSideDp * SAMSUNG_FOLDER_GAP_RATIO).coerceAtLeast(1.5.dp)
+
+    val sourceBg = colors.zemin.copy(alpha = 0.50f)
+    val targetBg = colors.yuzey2.copy(alpha = 0.95f)
+    val sourceBorder = colors.yazi.copy(alpha = 0.10f)
+    val targetBorder = colors.kenar.copy(alpha = 0.40f)
+    val scrimBase = colors.zemin
+    val borderPx = with(density) { 1.dp.toPx() }
+    val targetCornerPx = with(density) { corners.dp(32.dp).toPx() }
+    val sourceCornerPx = if (sourceRect != null) {
+        if (isBox) {
+            targetCornerPx
+        } else {
+            min(sourceRect.width, sourceRect.height) *
+                (iconCornerPercent.coerceIn(Settings.MIN_ICON_CORNER_PERCENT, Settings.MAX_ICON_CORNER_PERCENT) / 100f)
         }
+    } else {
+        targetCornerPx
     }
 
-    val sourceRect = Rect(source.left, source.top, source.right, source.bottom)
-    val sourceWidthDp = with(density) { sourceRect.width.toDp() }
-    val isBox = sourceWidthDp > 100.dp
-    val smallPad = sourceWidthDp * SMALL_FOLDER_PADDING_RATIO
-    val smallGap = sourceWidthDp * SMALL_FOLDER_GAP_RATIO
-    val smallMini = ((sourceWidthDp - smallPad * 2 - smallGap) / 2f).coerceAtLeast(8.dp)
-
-    // Target rect is known only after measuring; layout writes it, placement reads it in the same frame.
-    // Hedef dikdörtgen ancak ölçümden sonra bilinir; yerleşim yazar, konumlama aynı karede okur.
+    // Target rect is computed during layout and read in draw/placement of the same frame.
+    // Hedef dikdörtgen yerleşimde hesaplanır, aynı karede çizim ve konumlamada okunur.
     val geometry = remember { FolderMorphGeometry() }
 
     fun currentRect(f: Float): Rect {
         val t = geometry.target
+        if (sourceRect != null) {
+            return Rect(
+                left = lerp(sourceRect.left, t.left, f),
+                top = lerp(sourceRect.top, t.top, f),
+                right = lerp(sourceRect.right, t.right, f),
+                bottom = lerp(sourceRect.bottom, t.bottom, f),
+            )
+        }
+        val scale = lerp(0.92f, 1f, f.coerceIn(0f, 1.05f))
+        val halfW = t.width * 0.5f * scale
+        val halfH = t.height * 0.5f * scale
         return Rect(
-            left = lerp(sourceRect.left, t.left, f),
-            top = lerp(sourceRect.top, t.top, f),
-            right = lerp(sourceRect.right, t.right, f),
-            bottom = lerp(sourceRect.bottom, t.bottom, f),
+            left = t.center.x - halfW,
+            top = t.center.y - halfH,
+            right = t.center.x + halfW,
+            bottom = t.center.y + halfH,
         )
     }
 
-    Layout(
-        content = {
-            Box {
-                content()
-            }
-            Box(modifier = Modifier.fillMaxSize()) {
-                FolderPreviewIcons(
-                    apps = previewApps.take(4),
-                    iconStyle = iconStyle,
-                    iconShape = iconShape,
-                    iconCornerPercent = iconCornerPercent,
-                    miniSize = if (isBox) 48.dp else smallMini,
-                    gap = if (isBox) 12.dp else smallGap,
-                    modifier = Modifier.padding(if (isBox) 14.dp else smallPad),
-                )
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (visible) Modifier else Modifier.blockAllTouches()),
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val targetWidth = min(width, 420.dp.roundToPx()).coerceAtLeast(1)
-        val panel = measurables[0].measure(
-            Constraints(
-                minWidth = targetWidth,
-                maxWidth = targetWidth,
-                maxHeight = (height - 48.dp.roundToPx()).coerceAtLeast(0),
-            ),
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-screen touch catcher behind the card: tapping outside dismisses the folder.
+        // Kartın arkasındaki tam ekran dokunma yakalayıcı: dışarı dokunmak klasörü kapatır.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (visible) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { currentOnDismiss() },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         )
-        val targetHeight = panel.height.coerceAtLeast(1)
-        val left = (width - targetWidth) / 2f
-        val top = (height - targetHeight) / 2f
-        geometry.target = Rect(left, top, left + targetWidth, top + targetHeight)
 
-        val previewW = sourceRect.width.roundToInt().coerceAtLeast(1)
-        val previewH = sourceRect.height.roundToInt().coerceAtLeast(1)
-        val preview = measurables[1].measure(Constraints.fixed(previewW, previewH))
+        Layout(
+            content = {
+                Box {
+                    content()
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (sourceRect != null) {
+                        FolderPreviewIcons(
+                            apps = previewApps.take(9),
+                            iconStyle = iconStyle,
+                            iconShape = iconShape,
+                            iconCornerPercent = iconCornerPercent,
+                            miniSize = miniSize,
+                            gap = miniGap,
+                        )
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    val f = progress.value
+                    val fc = f.coerceIn(0f, 1f)
 
-        layout(width, height) {
-            panel.placeWithLayer(0, 0) {
-                val f = progress.value
-                val rect = currentRect(f)
-                val s = (rect.width / targetWidth).coerceAtLeast(0.05f)
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = s
-                scaleY = s
-                translationX = rect.left
-                translationY = rect.top + (rect.height - targetHeight * s) / 2f
-                // Content fades in smoothly once the scale leaves the small tile footprint.
-                // İçerik küçük kutu boyutundan ayrılınca yumuşakça belirir.
-                alpha = ((f - 0.15f) / 0.50f).coerceIn(0f, 1f)
-            }
-            preview.placeWithLayer(0, 0) {
-                val f = progress.value
-                val rect = currentRect(f)
-                val s = (rect.width / previewW).coerceAtLeast(0.05f)
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = s
-                scaleY = s
-                translationX = rect.left
-                translationY = rect.top + (rect.height - previewH * s) / 2f
-                alpha = (1f - f / 0.28f).coerceIn(0f, 1f)
+                    // Linear scrim coupled to the exact same `progress` (0 -> 0.60, zero pop).
+                    // Aynı `progress`'e doğrusal bağlı perde (0 -> 0,60, ani sıçrama yok).
+                    if (fc > 0.001f) {
+                        drawRect(color = scrimBase.copy(alpha = 0.60f * fc))
+                    }
+
+                    val rect = currentRect(f)
+                    if (rect.width > 0.5f && rect.height > 0.5f) {
+                        val corner = lerp(sourceCornerPx, targetCornerPx, fc)
+                        val path = Path().apply {
+                            addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
+                        }
+                        val bg = if (sourceRect != null) {
+                            lerpColor(sourceBg, targetBg, fc)
+                        } else {
+                            targetBg.copy(alpha = targetBg.alpha * fc)
+                        }
+                        val border = if (sourceRect != null) {
+                            lerpColor(sourceBorder, targetBorder, fc)
+                        } else {
+                            targetBorder.copy(alpha = targetBorder.alpha * fc)
+                        }
+
+                        drawPath(path = path, color = bg)
+                        clipPath(path) {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawPath(path = path, color = border, style = Stroke(width = borderPx))
+                    }
+                }
+                .then(if (visible) Modifier else Modifier.blockAllTouches()),
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth.coerceAtLeast(1)
+            val height = constraints.maxHeight.coerceAtLeast(1)
+            val horizontalMarginPx = 24.dp.roundToPx()
+            val targetWidth = (width - horizontalMarginPx * 2).coerceAtLeast(1)
+            val maxTargetHeight = (height * 0.70f).roundToInt().coerceAtLeast(1)
+
+            val panel = measurables[0].measure(
+                Constraints(
+                    minWidth = targetWidth,
+                    maxWidth = targetWidth,
+                    maxHeight = maxTargetHeight,
+                ),
+            )
+            val targetHeight = panel.height.coerceAtLeast(1)
+            val left = (width - targetWidth) / 2f
+            val top = (height - targetHeight) / 2f
+            geometry.target = Rect(left, top, left + targetWidth, top + targetHeight)
+
+            val previewW = (sourceRect?.width?.roundToInt() ?: 1).coerceAtLeast(1)
+            val previewH = (sourceRect?.height?.roundToInt() ?: 1).coerceAtLeast(1)
+            val preview = measurables[1].measure(Constraints.fixed(previewW, previewH))
+
+            layout(width, height) {
+                panel.placeWithLayer(0, 0) {
+                    val f = progress.value
+                    val fc = f.coerceIn(0f, 1f)
+                    val rect = currentRect(f)
+                    val contentScale = if (sourceRect != null) {
+                        val contentT = ((fc - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                        lerp(0.92f, 1f, contentT)
+                    } else {
+                        lerp(0.92f, 1f, fc)
+                    }
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                    scaleX = contentScale
+                    scaleY = contentScale
+                    translationX = rect.center.x - targetWidth / 2f
+                    translationY = rect.center.y - targetHeight / 2f
+                    alpha = if (sourceRect != null) {
+                        ((fc - 0.30f) / 0.45f).coerceIn(0f, 1f)
+                    } else {
+                        fc
+                    }
+                }
+                if (sourceRect != null) {
+                    preview.placeWithLayer(0, 0) {
+                        val f = progress.value
+                        val fc = f.coerceIn(0f, 1f)
+                        val rect = currentRect(f)
+                        val s = min(rect.width / previewW, rect.height / previewH).coerceAtLeast(0.05f)
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = s
+                        scaleY = s
+                        translationX = rect.center.x - (previewW * s) / 2f
+                        translationY = rect.center.y - (previewH * s) / 2f
+                        // 3×3 mini icons fade out smoothly over the first 40% of the opening spring.
+                        // 3×3 mini simgeler açılış yayının ilk %40'ında yumuşakça söner.
+                        alpha = (1f - fc / 0.40f).coerceIn(0f, 1f)
+                    }
+                }
             }
         }
     }
 }
 
-/** Plain holder (not state): written during layout, read during placement of the same frame. */
+/** Plain holder (not state): written during layout, read during placement/draw of the same frame. */
 private class FolderMorphGeometry {
     var target: Rect = Rect.Zero
 }

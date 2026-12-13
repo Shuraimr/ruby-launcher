@@ -194,6 +194,8 @@ data class HomeUiState(
     val widgetMenu: WidgetMenuState? = null,
     val folderMenu: FolderMenuState? = null,
     val openFolder: OpenFolderState? = null,
+    val folderAddPickerForId: Long? = null,
+    val folderAddCandidates: List<AppEntry> = emptyList(),
     val widgetPickerOpen: Boolean = false,
     val noSpaceBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
@@ -205,6 +207,7 @@ data class HomeUiState(
             widgetMenu != null ||
             folderMenu != null ||
             openFolder != null ||
+            folderAddPickerForId != null ||
             recentAppsOpen ||
             widgetPickerOpen
 
@@ -220,6 +223,9 @@ sealed interface HomeEvent {
         val startEditing: Boolean = false,
     ) : HomeEvent
     data object DismissFolder : HomeEvent
+    data class OpenFolderAddPicker(val folderTileId: Long) : HomeEvent
+    data object DismissFolderAddPicker : HomeEvent
+    data class PickAppForFolder(val folderTileId: Long, val appKey: AppKey) : HomeEvent
     data class OpenFolderMenu(val folder: HomeGridSlot.Folder, val anchor: MenuAnchor) : HomeEvent
     data object DismissFolderMenu : HomeEvent
     data class RenameFolder(val folderTileId: Long, val newName: String) : HomeEvent
@@ -317,6 +323,7 @@ private data class HomeOverlayState(
     val openFolderId: Long? = null,
     val openFolderAnchor: MenuAnchor? = null,
     val openFolderStartEditing: Boolean = false,
+    val folderAddPickerForId: Long? = null,
     val widgetPickerOpen: Boolean = false,
     val noSpaceBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
@@ -505,7 +512,28 @@ class HomeViewModel(
                     openFolderId = null,
                     openFolderAnchor = null,
                     openFolderStartEditing = false,
+                    folderAddPickerForId = null,
                 )
+            }
+
+            is HomeEvent.OpenFolderAddPicker -> {
+                if (uiState.value.layoutLocked) return
+                overlays.value = overlays.value.copy(folderAddPickerForId = event.folderTileId)
+            }
+
+            HomeEvent.DismissFolderAddPicker -> {
+                overlays.value = overlays.value.copy(folderAddPickerForId = null)
+            }
+
+            is HomeEvent.PickAppForFolder -> {
+                viewModelScope.launch {
+                    homeRepository.addAppToFolder(
+                        folderTileId = event.folderTileId,
+                        draggedItemId = null,
+                        draggedApp = event.appKey,
+                        fromFolderTileId = null,
+                    )
+                }
             }
 
             is HomeEvent.OpenFolderMenu -> {
@@ -1040,6 +1068,22 @@ class HomeViewModel(
             emptySet()
         }
 
+        val activeFolderPickerId = overlay.folderAddPickerForId
+            ?.takeIf { !settings.layoutLocked && openFolder != null && openFolder.placedItemId == it }
+        val folderAddCandidates = if (activeFolderPickerId != null && openFolder != null) {
+            val existingKeys = openFolder.apps.mapTo(HashSet()) { it.key }
+            allApps.asSequence()
+                .filter { entry ->
+                    entry.key !in existingKeys &&
+                        entry.key.id !in settings.hiddenApps &&
+                        (ownPackageName.isBlank() || entry.key.packageName != ownPackageName)
+                }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+                .toList()
+        } else {
+            emptyList()
+        }
+
         val recentApps = usage.topRecent(
             candidates = allApps,
             hiddenAppIds = settings.hiddenApps,
@@ -1077,6 +1121,8 @@ class HomeViewModel(
             widgetMenu = overlay.widgetMenu,
             folderMenu = overlay.folderMenu,
             openFolder = openFolder,
+            folderAddPickerForId = activeFolderPickerId,
+            folderAddCandidates = folderAddCandidates,
             widgetPickerOpen = overlay.widgetPickerOpen,
             noSpaceBannerVisible = overlay.noSpaceBannerVisible,
             newlyAddedWidgetId = newlyAddedId,
@@ -1086,7 +1132,7 @@ class HomeViewModel(
 
     private companion object {
         const val MAX_DOCK_ITEMS = 5
-        const val RECENT_APPS_LIMIT = 4
+        const val RECENT_APPS_LIMIT = 5
         const val WIDGET_ANIM_MS = 200L
         const val NO_SPACE_BANNER_MS = 2_800L
     }
