@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -62,17 +63,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
-import com.shurai.ruby.core.designsystem.component.RubySlider
+import com.shurai.ruby.core.designsystem.component.RubySwitch
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyColorSchemes
 import com.shurai.ruby.core.designsystem.theme.RubyCornersOverride
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.fontFamily
+import com.shurai.ruby.core.designsystem.theme.paletteRubyColors
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.HomeGrid
@@ -82,6 +85,8 @@ import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.feature.settings.R
@@ -116,6 +121,7 @@ private val FONT_ORDER = listOf(FontChoice.INTER, FontChoice.SYSTEM, FontChoice.
 @Composable
 fun WallpaperStyleScreen(
     onBack: () -> Unit,
+    onOpenWallpaperAdjust: () -> Unit = {},
     refreshSignal: Int = 0,
     modifier: Modifier = Modifier,
     viewModel: WallpaperStyleViewModel = koinViewModel(),
@@ -146,6 +152,7 @@ fun WallpaperStyleScreen(
                 )
             }
         },
+        onOpenWallpaperAdjust = onOpenWallpaperAdjust,
         onBack = onBack,
         modifier = modifier,
     )
@@ -165,6 +172,7 @@ fun WallpaperStyleContent(
     state: WallpaperStyleUiState,
     onEvent: (WallpaperStyleEvent) -> Unit,
     onPickPhoto: () -> Unit = {},
+    onOpenWallpaperAdjust: () -> Unit = {},
     onBack: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier,
@@ -210,6 +218,7 @@ fun WallpaperStyleContent(
                     LiveHomePreviewPhone(
                         wallpaperKind = state.settings.wallpaperKind,
                         photoVersion = state.settings.wallpaperPhotoVersion,
+                        wallpaperAdjustments = state.settings.wallpaperAdjustments(),
                         iconStyle = state.settings.iconStyle,
                         iconShape = state.settings.iconShape,
                         iconCornerPercent = draftIconCorner,
@@ -219,7 +228,8 @@ fun WallpaperStyleContent(
                     )
                 }
 
-                // Wallpaper row. / Duvar kâğıdı satırı.
+                // Wallpaper row. Tapping an already-selected tile opens W1 Wallpaper Adjust.
+                // Duvar kâğıdı satırı. Seçili kutuya tekrar dokunmak W1 Duvar kâğıdı ayarlarını açar.
                 Column {
                     SettingsGroupTitle(
                         text = stringResource(R.string.settings_wallpaper_section),
@@ -232,10 +242,17 @@ fun WallpaperStyleContent(
                             .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val isRubySelected = state.settings.wallpaperKind == WallpaperKind.RUBY
                         WallpaperOptionTile(
                             label = stringResource(R.string.settings_wallpaper_ruby),
-                            selected = state.settings.wallpaperKind == WallpaperKind.RUBY,
-                            onClick = { onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.RUBY)) },
+                            selected = isRubySelected,
+                            onClick = {
+                                if (isRubySelected) {
+                                    onOpenWallpaperAdjust()
+                                } else {
+                                    onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.RUBY))
+                                }
+                            },
                         ) {
                             RubyWallpaper(
                                 dark = RubyTheme.isDark,
@@ -243,10 +260,17 @@ fun WallpaperStyleContent(
                             )
                         }
 
+                        val isSystemSelected = state.settings.wallpaperKind == WallpaperKind.SYSTEM
                         WallpaperOptionTile(
                             label = stringResource(R.string.settings_wallpaper_current_system),
-                            selected = state.settings.wallpaperKind == WallpaperKind.SYSTEM,
-                            onClick = { onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.SYSTEM)) },
+                            selected = isSystemSelected,
+                            onClick = {
+                                if (isSystemSelected) {
+                                    onOpenWallpaperAdjust()
+                                } else {
+                                    onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.SYSTEM))
+                                }
+                            },
                         ) {
                             SystemWallpaperSwatch(
                                 wallpaperColors = state.systemWallpaperColors,
@@ -254,10 +278,18 @@ fun WallpaperStyleContent(
                             )
                         }
 
+                        val isPhotoSelected = state.settings.wallpaperKind == WallpaperKind.PHOTO
                         WallpaperOptionTile(
                             label = stringResource(R.string.settings_wallpaper_my_photos),
-                            selected = state.settings.wallpaperKind == WallpaperKind.PHOTO,
-                            onClick = onPickPhoto,
+                            selected = isPhotoSelected,
+                            onClick = {
+                                when {
+                                    isPhotoSelected && state.settings.wallpaperPhotoVersion > 0L -> onOpenWallpaperAdjust()
+                                    state.settings.wallpaperPhotoVersion > 0L ->
+                                        onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.PHOTO))
+                                    else -> onPickPhoto()
+                                }
+                            },
                         ) {
                             Box(
                                 modifier = Modifier
@@ -265,8 +297,10 @@ fun WallpaperStyleContent(
                                     .background(colors.yuzey2),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                // Once a photo exists, the tile shows it with a small "change" badge.
-                                // Fotoğraf varsa kutu onu gösterir, üstünde küçük bir "değiştir" simgesi durur.
+                                // Once a photo exists, tapping the small gallery badge picks another photo,
+                                // while tapping the selected tile opens Wallpaper Adjust (W1).
+                                // Fotoğraf varsa küçük galeri rozetine dokunmak yeni fotoğraf seçer,
+                                // seçili kutunun kendisine dokunmak Duvar kâğıdı ayarlarını (W1) açar.
                                 if (state.settings.wallpaperPhotoVersion > 0L && !state.applyingPhoto) {
                                     PhotoWallpaper(
                                         version = state.settings.wallpaperPhotoVersion,
@@ -276,12 +310,13 @@ fun WallpaperStyleContent(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(CircleShape)
-                                            .background(colors.yuzey1),
+                                            .background(colors.yuzey1)
+                                            .clickable(role = Role.Button, onClick = onPickPhoto),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = RubyIcons.PhotoLibrary,
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.settings_wallpaper_change_photo_cd),
                                             tint = colors.yazi,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -304,8 +339,8 @@ fun WallpaperStyleContent(
                             }
                         }
                     }
-                    // Says plainly where the choice applies; a failed photo copy is reported in the same spot.
-                    // Seçimin nerede geçerli olduğunu açıkça söyler; fotoğraf kopyalanamazsa aynı yerde yazar.
+                    // Says plainly where the choice applies and hints that tapping the selected tile adjusts it.
+                    // Seçimin nerede geçerli olduğunu ve seçili kutuya dokunarak ince ayar yapıldığını açıkça söyler.
                     Text(
                         text = stringResource(
                             if (state.photoFailed) R.string.settings_wallpaper_photo_failed else R.string.settings_wallpaper_scope_note,
@@ -316,7 +351,74 @@ fun WallpaperStyleContent(
                     )
                 }
 
-                // Colour scheme swatches. / Renk şeması daireleri.
+                // Auto-palette from wallpaper (W2 top). / Duvar kâğıdından otomatik tema (W2 üst).
+                val extractedColors = state.extractedColors.ifEmpty { state.settings.extractedWallpaperColors }
+                val closestPalette = state.matchedPalette ?: state.settings.themePalette
+                val closestScheme = state.matchedColorScheme ?: state.settings.colorScheme
+                val closestFlavor = state.matchedCatppuccinFlavor ?: state.settings.catppuccinFlavor
+                val closestName = matchedThemeDisplayName(
+                    palette = closestPalette,
+                    colorScheme = closestScheme,
+                    catppuccinFlavor = closestFlavor,
+                )
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_from_wallpaper_section))
+                    SettingsGroupCard {
+                        SettingsRow(
+                            icon = null,
+                            title = stringResource(R.string.settings_auto_palette_title),
+                            subtitle = stringResource(R.string.settings_auto_palette_closest, closestName),
+                            role = Role.Switch,
+                            onClick = {
+                                onEvent(
+                                    WallpaperStyleEvent.SetAutoPaletteFromWallpaper(
+                                        !state.settings.autoPaletteFromWallpaper,
+                                    ),
+                                )
+                            },
+                            trailing = {
+                                RubySwitch(
+                                    checked = state.settings.autoPaletteFromWallpaper,
+                                    onCheckedChange = { checked ->
+                                        onEvent(WallpaperStyleEvent.SetAutoPaletteFromWallpaper(checked))
+                                    },
+                                )
+                            },
+                        )
+                        if (extractedColors.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_extracted_colors),
+                                    fontSize = 12.sp,
+                                    color = colors.yazi2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    extractedColors.take(4).forEach { argb ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(argb))
+                                                .border(BorderStroke(1.dp, colors.kenarInce), CircleShape),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Colour scheme swatches (RUBY palette only; dimmed when another palette is active).
+                // Renk şeması daireleri (yalnız RUBY paleti için; başka palet seçiliyken soluk).
+                val isRubyPalette = state.settings.themePalette == ThemePalette.RUBY
                 Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                     SettingsGroupTitle(text = stringResource(R.string.settings_color))
                     Row(
@@ -324,6 +426,7 @@ fun WallpaperStyleContent(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 4.dp)
+                            .alpha(if (isRubyPalette) 1f else 0.38f)
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -331,17 +434,19 @@ fun WallpaperStyleContent(
                         COLOR_SWATCH_ORDER.forEach { scheme ->
                             ColorSchemeCircle(
                                 scheme = scheme,
-                                selected = state.settings.colorScheme == scheme,
+                                selected = isRubyPalette && state.settings.colorScheme == scheme,
+                                enabled = isRubyPalette,
                                 systemWallpaperColors = state.systemWallpaperColors,
                                 onClick = { onEvent(WallpaperStyleEvent.SetColorScheme(scheme)) },
                             )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    val caption = if (state.settings.colorScheme == ColorSchemeId.DINAMIK) {
-                        stringResource(R.string.settings_scheme_dinamik_caption)
-                    } else {
-                        stringResource(colorSchemeLabelRes(state.settings.colorScheme))
+                    val caption = when {
+                        !isRubyPalette -> stringResource(R.string.settings_scheme_unused_with_palette)
+                        state.settings.colorScheme == ColorSchemeId.DINAMIK ->
+                            stringResource(R.string.settings_scheme_dinamik_caption)
+                        else -> stringResource(colorSchemeLabelRes(state.settings.colorScheme))
                     }
                     Text(
                         text = caption,
@@ -351,6 +456,44 @@ fun WallpaperStyleContent(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                }
+
+                // Built-in theme palettes grid (2 columns, 96 dp cards, corner 20 dp) + Catppuccin flavour.
+                // Yerleşik tema paletleri ızgarası (2 sütun, 96 dp kart, köşe 20 dp) + Catppuccin tadı.
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column {
+                        SettingsGroupTitle(text = stringResource(R.string.settings_palettes_section))
+                        ThemePaletteGrid(
+                            selectedPalette = state.settings.themePalette,
+                            rubyScheme = state.settings.colorScheme,
+                            catppuccinFlavor = state.settings.catppuccinFlavor,
+                            onSelectPalette = { onEvent(WallpaperStyleEvent.SetThemePalette(it)) },
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+
+                    if (state.settings.themePalette == ThemePalette.CATPPUCCIN) {
+                        Column {
+                            SettingsGroupTitle(text = stringResource(R.string.settings_catppuccin_flavor))
+                            SegmentedOptionBar(
+                                options = CatppuccinFlavor.entries.map { flavor ->
+                                    flavor to stringResource(catppuccinFlavorLabelRes(flavor))
+                                },
+                                selected = state.settings.catppuccinFlavor,
+                                onSelect = { onEvent(WallpaperStyleEvent.SetCatppuccinFlavor(it)) },
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_catppuccin_flavor_note),
+                                fontSize = 12.sp,
+                                color = colors.yazi2,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            )
+                        }
+                    }
                 }
 
                 // Theme segmented control. / Tema bölmeli seçici.
@@ -367,7 +510,7 @@ fun WallpaperStyleContent(
                 // The card already carries the title; a group title above it would repeat it.
                 // Kart başlığı zaten taşıyor; üstte bir grup başlığı onu tekrarlardı.
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    CornerSliderCard(
+                    SettingsSliderCard(
                         title = stringResource(R.string.settings_ui_corners),
                         valueLabel = stringResource(R.string.settings_percent_value, draftUiCorner),
                         leftLabel = stringResource(R.string.settings_ui_corners_sharp),
@@ -434,7 +577,7 @@ fun WallpaperStyleContent(
                     }
 
                     if (state.settings.iconShape == IconShape.ROUNDED) {
-                        CornerSliderCard(
+                        SettingsSliderCard(
                             title = stringResource(R.string.settings_icon_corner),
                             valueLabel = stringResource(R.string.settings_percent_value, draftIconCorner),
                             leftLabel = stringResource(R.string.settings_icon_corner_square),
@@ -592,73 +735,146 @@ private fun IconStyleSelector(
 }
 
 /**
- * Grouped `yuzey2` card housing a discrete [RubySlider] with live percentage value and endpoint labels.
- * Canlı yüzde değeri ve uç etiketleriyle ayrık [RubySlider] barındıran `yuzey2` kart.
+ * 2-column grid of built-in theme palettes (96 dp tall, 20 dp corners).
+ * Each card displays the palette's base background, 3 colour dots + accent pill on top,
+ * a bottom surface strip with the palette name, and a 2.5 dp accent border + check icon when selected.
+ *
+ * 2 sütunlu yerleşik tema paletleri ızgarası (96 dp yükseklik, 20 dp köşe).
+ * Her kart paletin taban rengini, üstte 3 renk noktası + vurgu hapını, alt şeritte yüzey rengiyle
+ * palet adını ve seçiliyken 2,5 dp vurgu çerçeve + onay simgesini gösterir.
  */
 @Composable
-private fun CornerSliderCard(
-    title: String,
-    valueLabel: String,
-    leftLabel: String,
-    rightLabel: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit,
+private fun ThemePaletteGrid(
+    selectedPalette: ThemePalette,
+    rubyScheme: ColorSchemeId,
+    catppuccinFlavor: CatppuccinFlavor,
+    onSelectPalette: (ThemePalette) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = RubyTheme.colors
-    SettingsGroupCard(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
+    val activeColors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val isDark = RubyTheme.isDark
+    val haptics = rememberRubyHaptics()
+    val cardShape = corners.shape(20.dp)
+    val rows = remember { ThemePalette.entries.chunked(2) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        rows.forEach { rowPalettes ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.yazi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = valueLabel,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.vurgu,
-                    maxLines = 1,
-                )
-            }
-            RubySlider(
-                value = value,
-                onValueChange = onValueChange,
-                valueRange = valueRange,
-                steps = steps,
-                onValueChangeFinished = onValueChangeFinished,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = leftLabel,
-                    fontSize = 12.sp,
-                    color = colors.yazi2,
-                    maxLines = 1,
-                )
-                Text(
-                    text = rightLabel,
-                    fontSize = 12.sp,
-                    color = colors.yazi2,
-                    maxLines = 1,
-                )
+                rowPalettes.forEach { palette ->
+                    val isSelected = palette == selectedPalette
+                    val previewColors = remember(palette, isDark, catppuccinFlavor, rubyScheme) {
+                        paletteRubyColors(
+                            palette = palette,
+                            dark = isDark,
+                            catppuccinFlavor = catppuccinFlavor,
+                            rubyScheme = rubyScheme,
+                        )
+                    }
+                    val cardLabel = when {
+                        palette == ThemePalette.CATPPUCCIN && !isDark ->
+                            stringResource(R.string.settings_palette_catppuccin_latte)
+                        palette == ThemePalette.CATPPUCCIN ->
+                            matchedThemeDisplayName(palette, null, catppuccinFlavor)
+                        else -> stringResource(themePaletteLabelRes(palette))
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(96.dp)
+                            .clip(cardShape)
+                            .background(previewColors.zemin)
+                            .border(
+                                BorderStroke(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) activeColors.vurgu else activeColors.kenarInce,
+                                ),
+                                cardShape,
+                            )
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    haptics.tick()
+                                    onSelectPalette(palette)
+                                },
+                            ),
+                    ) {
+                        // Top swatch strip: 3 palette colour dots on left + accent pill on right.
+                        // Üst renk şeridi: solda 3 palet noktası + sağda vurgu hapı.
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    previewColors.yazi,
+                                    previewColors.uyari,
+                                    previewColors.durumTamam,
+                                ).forEach { dotColor ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor),
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 14.dp)
+                                    .clip(CircleShape)
+                                    .background(previewColors.vurgu),
+                            )
+                        }
+
+                        // Bottom surface strip with palette name and selected checkmark.
+                        // Alt yüzey şeridi: palet adı ve seçili onay simgesi.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(previewColors.yuzey2)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = cardLabel,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = previewColors.yazi,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isSelected) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = RubyIcons.Check,
+                                    contentDescription = null,
+                                    tint = activeColors.vurgu,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (rowPalettes.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
@@ -675,6 +891,7 @@ private fun CornerSliderCard(
 private fun LiveHomePreviewPhone(
     wallpaperKind: WallpaperKind,
     photoVersion: Long,
+    wallpaperAdjustments: WallpaperAdjustments,
     iconStyle: IconStyle,
     iconShape: IconShape,
     iconCornerPercent: Int,
@@ -701,6 +918,7 @@ private fun LiveHomePreviewPhone(
             kind = wallpaperKind,
             photoVersion = photoVersion,
             systemWallpaperColors = systemWallpaperColors,
+            adjustments = wallpaperAdjustments,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -855,6 +1073,7 @@ private fun WallpaperOptionTile(
 private fun ColorSchemeCircle(
     scheme: ColorSchemeId,
     selected: Boolean,
+    enabled: Boolean,
     systemWallpaperColors: SystemWallpaperColors,
     onClick: () -> Unit,
 ) {
@@ -882,6 +1101,7 @@ private fun ColorSchemeCircle(
             .semantics { contentDescription = label }
             .selectable(
                 selected = selected,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick,
             ),

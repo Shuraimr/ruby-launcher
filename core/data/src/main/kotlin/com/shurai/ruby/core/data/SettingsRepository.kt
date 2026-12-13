@@ -9,12 +9,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
@@ -29,7 +31,10 @@ import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.model.WallpaperScrollMode
 import com.shurai.ruby.core.model.WebSearchEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -51,7 +56,124 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) = update { it[THEME_MODE] = mode.name }
 
-    suspend fun setColorScheme(id: ColorSchemeId) = update { it[COLOR_SCHEME] = id.name }
+    /**
+     * Manual color scheme selection: updates both active and manual fallback fields and turns off
+     * automatic wallpaper matching because the user picked a scheme explicitly.
+     *
+     * Elle renk şeması seçimi: hem etkin hem elle yedek alanlarını günceller ve kullanıcı açıkça
+     * şema seçtiği için duvar kâğıdından otomatik temayı kapatır.
+     */
+    suspend fun setColorScheme(id: ColorSchemeId) = update {
+        it[COLOR_SCHEME] = id.name
+        it[MANUAL_COLOR_SCHEME] = id.name
+        it[AUTO_PALETTE_FROM_WALLPAPER] = false
+    }
+
+    /**
+     * Manual palette selection: saves both active and manual fallback palette and disables
+     * auto-palette matching.
+     *
+     * Elle palet seçimi: hem etkin hem elle yedek paleti kaydeder ve otomatik eşlemeyi kapatır.
+     */
+    suspend fun setThemePalette(palette: ThemePalette) = update {
+        it[THEME_PALETTE] = palette.name
+        it[MANUAL_THEME_PALETTE] = palette.name
+        it[AUTO_PALETTE_FROM_WALLPAPER] = false
+    }
+
+    /**
+     * Manual Catppuccin dark flavour selection (light mode always stays Latte).
+     * Elle Catppuccin koyu mod tadı seçimi (açık mod hep Latte kalır).
+     */
+    suspend fun setCatppuccinFlavor(flavor: CatppuccinFlavor) = update {
+        it[CATPPUCCIN_FLAVOR] = flavor.name
+        it[MANUAL_CATPPUCCIN_FLAVOR] = flavor.name
+        it[AUTO_PALETTE_FROM_WALLPAPER] = false
+    }
+
+    /**
+     * Toggles automatic wallpaper palette matching. Turning it on snapshots the current manual
+     * selection first; turning it off restores the last manual palette, scheme and flavour.
+     *
+     * Duvar kâğıdından otomatik temayı açar/kapatır. Açarken mevcut elle seçimi yedekler;
+     * kapatırken son elle seçilen palet, şema ve tada döner.
+     */
+    suspend fun setAutoPaletteFromWallpaper(enabled: Boolean) = update { prefs ->
+        val wasEnabled = prefs[AUTO_PALETTE_FROM_WALLPAPER] ?: false
+        if (enabled && !wasEnabled) {
+            val defaults = Settings()
+            prefs[MANUAL_THEME_PALETTE] = prefs[THEME_PALETTE] ?: defaults.themePalette.name
+            prefs[MANUAL_COLOR_SCHEME] = prefs[COLOR_SCHEME] ?: defaults.colorScheme.name
+            prefs[MANUAL_CATPPUCCIN_FLAVOR] = prefs[CATPPUCCIN_FLAVOR] ?: defaults.catppuccinFlavor.name
+            prefs[AUTO_PALETTE_FROM_WALLPAPER] = true
+        } else if (!enabled) {
+            val defaults = Settings()
+            prefs[AUTO_PALETTE_FROM_WALLPAPER] = false
+            prefs[THEME_PALETTE] = prefs[MANUAL_THEME_PALETTE] ?: defaults.manualThemePalette.name
+            prefs[COLOR_SCHEME] = prefs[MANUAL_COLOR_SCHEME] ?: defaults.manualColorScheme.name
+            prefs[CATPPUCCIN_FLAVOR] = prefs[MANUAL_CATPPUCCIN_FLAVOR] ?: defaults.manualCatppuccinFlavor.name
+        }
+    }
+
+    /**
+     * Applies the automatically matched palette/scheme and extracted swatch colors without
+     * overwriting the user's saved manual selection or [ThemeMode].
+     *
+     * Otomatik eşleşen palet/şemayı ve çıkarılan renk noktalarını uygular; kullanıcının elle
+     * seçtiği yedeği ya da [ThemeMode]'u değiştirmez.
+     */
+    suspend fun applyAutoMatchedPalette(
+        palette: ThemePalette,
+        colorScheme: ColorSchemeId?,
+        catppuccinFlavor: CatppuccinFlavor?,
+        extractedColors: List<Int>,
+    ) = update { prefs ->
+        prefs[EXTRACTED_WALLPAPER_COLORS] = serializeColors(extractedColors)
+        if (prefs[AUTO_PALETTE_FROM_WALLPAPER] == true) {
+            prefs[THEME_PALETTE] = palette.name
+            if (palette == ThemePalette.RUBY && colorScheme != null) {
+                prefs[COLOR_SCHEME] = colorScheme.name
+            }
+            if (palette == ThemePalette.CATPPUCCIN && catppuccinFlavor != null) {
+                prefs[CATPPUCCIN_FLAVOR] = catppuccinFlavor.name
+            }
+        }
+    }
+
+    /** Saves extracted dominant wallpaper colors for preview even before auto-palette is enabled. / Çıkarılan baskın renkleri kaydeder. */
+    suspend fun setExtractedWallpaperColors(extractedColors: List<Int>) = update { prefs ->
+        prefs[EXTRACTED_WALLPAPER_COLORS] = serializeColors(extractedColors)
+    }
+
+    /** Saves all wallpaper fine-tuning adjustments atomically. / Tüm duvar kâğıdı ince ayarlarını atomik olarak kaydeder. */
+    suspend fun setWallpaperAdjustments(adjustments: WallpaperAdjustments) = update { prefs ->
+        prefs[WALLPAPER_OFFSET_X] = adjustments.offsetX.coerceIn(
+            Settings.MIN_WALLPAPER_OFFSET,
+            Settings.MAX_WALLPAPER_OFFSET,
+        )
+        prefs[WALLPAPER_OFFSET_Y] = adjustments.offsetY.coerceIn(
+            Settings.MIN_WALLPAPER_OFFSET,
+            Settings.MAX_WALLPAPER_OFFSET,
+        )
+        prefs[WALLPAPER_ZOOM] = adjustments.zoom.coerceIn(
+            Settings.MIN_WALLPAPER_ZOOM,
+            Settings.MAX_WALLPAPER_ZOOM,
+        )
+        prefs[WALLPAPER_BLUR] = adjustments.blur.coerceIn(
+            Settings.MIN_WALLPAPER_BLUR,
+            Settings.MAX_WALLPAPER_BLUR,
+        )
+        prefs[WALLPAPER_DIM] = adjustments.dim.coerceIn(
+            Settings.MIN_WALLPAPER_DIM,
+            Settings.MAX_WALLPAPER_DIM,
+        )
+        prefs[WALLPAPER_SATURATION] = adjustments.saturation.coerceIn(
+            Settings.MIN_WALLPAPER_SATURATION,
+            Settings.MAX_WALLPAPER_SATURATION,
+        )
+        prefs[WALLPAPER_SCROLL_MODE] = adjustments.scrollMode.name
+        prefs[WALLPAPER_AUTO_DIM_DARK] = adjustments.autoDimDark
+    }
 
     suspend fun setIconStyle(style: IconStyle) = update { it[ICON_STYLE] = style.name }
 
@@ -128,6 +250,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun restoreSettings(restored: Settings) = update { prefs ->
         prefs[THEME_MODE] = restored.themeMode.name
         prefs[COLOR_SCHEME] = restored.colorScheme.name
+        prefs[THEME_PALETTE] = restored.themePalette.name
+        prefs[CATPPUCCIN_FLAVOR] = restored.catppuccinFlavor.name
+        prefs[AUTO_PALETTE_FROM_WALLPAPER] = restored.autoPaletteFromWallpaper
+        prefs[MANUAL_THEME_PALETTE] = restored.manualThemePalette.name
+        prefs[MANUAL_COLOR_SCHEME] = restored.manualColorScheme.name
+        prefs[MANUAL_CATPPUCCIN_FLAVOR] = restored.manualCatppuccinFlavor.name
         prefs[ICON_STYLE] = restored.iconStyle.name
         prefs[ICON_CORNER_PERCENT] = restored.iconCornerPercent.coerceIn(
             Settings.MIN_ICON_CORNER_PERCENT,
@@ -146,6 +274,32 @@ class SettingsRepository(private val context: Context) {
         } else {
             restored.wallpaperKind.name
         }
+        prefs[WALLPAPER_OFFSET_X] = restored.wallpaperOffsetX.coerceIn(
+            Settings.MIN_WALLPAPER_OFFSET,
+            Settings.MAX_WALLPAPER_OFFSET,
+        )
+        prefs[WALLPAPER_OFFSET_Y] = restored.wallpaperOffsetY.coerceIn(
+            Settings.MIN_WALLPAPER_OFFSET,
+            Settings.MAX_WALLPAPER_OFFSET,
+        )
+        prefs[WALLPAPER_ZOOM] = restored.wallpaperZoom.coerceIn(
+            Settings.MIN_WALLPAPER_ZOOM,
+            Settings.MAX_WALLPAPER_ZOOM,
+        )
+        prefs[WALLPAPER_BLUR] = restored.wallpaperBlur.coerceIn(
+            Settings.MIN_WALLPAPER_BLUR,
+            Settings.MAX_WALLPAPER_BLUR,
+        )
+        prefs[WALLPAPER_DIM] = restored.wallpaperDim.coerceIn(
+            Settings.MIN_WALLPAPER_DIM,
+            Settings.MAX_WALLPAPER_DIM,
+        )
+        prefs[WALLPAPER_SATURATION] = restored.wallpaperSaturation.coerceIn(
+            Settings.MIN_WALLPAPER_SATURATION,
+            Settings.MAX_WALLPAPER_SATURATION,
+        )
+        prefs[WALLPAPER_SCROLL_MODE] = restored.wallpaperScrollMode.name
+        prefs[WALLPAPER_AUTO_DIM_DARK] = restored.wallpaperAutoDimDark
         prefs[ICON_SHAPE] = restored.iconShape.name
         prefs[ICON_SIZE] = restored.iconSize.name
         prefs[ICON_LABELS] = restored.labels.name
@@ -241,6 +395,13 @@ class SettingsRepository(private val context: Context) {
     internal companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val COLOR_SCHEME = stringPreferencesKey("color_scheme")
+        val THEME_PALETTE = stringPreferencesKey("theme_palette")
+        val CATPPUCCIN_FLAVOR = stringPreferencesKey("catppuccin_flavor")
+        val AUTO_PALETTE_FROM_WALLPAPER = booleanPreferencesKey("auto_palette_from_wallpaper")
+        val MANUAL_THEME_PALETTE = stringPreferencesKey("manual_theme_palette")
+        val MANUAL_COLOR_SCHEME = stringPreferencesKey("manual_color_scheme")
+        val MANUAL_CATPPUCCIN_FLAVOR = stringPreferencesKey("manual_catppuccin_flavor")
+        val EXTRACTED_WALLPAPER_COLORS = stringPreferencesKey("extracted_wallpaper_colors")
         // Legacy boolean kept read-only for migrating pre-06a installs to IconStyle.
         // 06a öncesi kurulumları IconStyle'a taşımak için yalnız okunan eski anahtar.
         val THEMED_ICONS = booleanPreferencesKey("themed_icons")
@@ -251,6 +412,14 @@ class SettingsRepository(private val context: Context) {
         val RUBY_WALLPAPER = booleanPreferencesKey("ruby_wallpaper")
         val WALLPAPER_KIND = stringPreferencesKey("wallpaper_kind")
         val WALLPAPER_PHOTO_VERSION = longPreferencesKey("wallpaper_photo_version")
+        val WALLPAPER_OFFSET_X = floatPreferencesKey("wallpaper_offset_x")
+        val WALLPAPER_OFFSET_Y = floatPreferencesKey("wallpaper_offset_y")
+        val WALLPAPER_ZOOM = floatPreferencesKey("wallpaper_zoom")
+        val WALLPAPER_BLUR = intPreferencesKey("wallpaper_blur")
+        val WALLPAPER_DIM = intPreferencesKey("wallpaper_dim")
+        val WALLPAPER_SATURATION = intPreferencesKey("wallpaper_saturation")
+        val WALLPAPER_SCROLL_MODE = stringPreferencesKey("wallpaper_scroll_mode")
+        val WALLPAPER_AUTO_DIM_DARK = booleanPreferencesKey("wallpaper_auto_dim_dark")
         val ICON_SHAPE = stringPreferencesKey("icon_shape")
         val ICON_SIZE = stringPreferencesKey("icon_size")
         val ICON_LABELS = stringPreferencesKey("icon_labels")
@@ -292,9 +461,19 @@ class SettingsRepository(private val context: Context) {
                 rawCornerPercent = prefs[ICON_CORNER_PERCENT],
             )
             val uiCornerPercent = SettingsMigration.resolveUiCornerPercent(prefs[UI_CORNER_PERCENT])
+            val activePalette = enumOrNull<ThemePalette>(prefs[THEME_PALETTE]) ?: defaults.themePalette
+            val activeScheme = enumOrNull<ColorSchemeId>(prefs[COLOR_SCHEME]) ?: defaults.colorScheme
+            val activeFlavor = enumOrNull<CatppuccinFlavor>(prefs[CATPPUCCIN_FLAVOR]) ?: defaults.catppuccinFlavor
             return Settings(
                 themeMode = enumOrNull<ThemeMode>(prefs[THEME_MODE]) ?: defaults.themeMode,
-                colorScheme = enumOrNull<ColorSchemeId>(prefs[COLOR_SCHEME]) ?: defaults.colorScheme,
+                colorScheme = activeScheme,
+                themePalette = activePalette,
+                catppuccinFlavor = activeFlavor,
+                autoPaletteFromWallpaper = prefs[AUTO_PALETTE_FROM_WALLPAPER] ?: defaults.autoPaletteFromWallpaper,
+                manualThemePalette = enumOrNull<ThemePalette>(prefs[MANUAL_THEME_PALETTE]) ?: activePalette,
+                manualColorScheme = enumOrNull<ColorSchemeId>(prefs[MANUAL_COLOR_SCHEME]) ?: activeScheme,
+                manualCatppuccinFlavor = enumOrNull<CatppuccinFlavor>(prefs[MANUAL_CATPPUCCIN_FLAVOR]) ?: activeFlavor,
+                extractedWallpaperColors = parseColors(prefs[EXTRACTED_WALLPAPER_COLORS]),
                 iconStyle = iconStyle,
                 iconCornerPercent = iconCornerPercent,
                 uiCornerPercent = uiCornerPercent,
@@ -305,6 +484,21 @@ class SettingsRepository(private val context: Context) {
                     ?: prefs[RUBY_WALLPAPER]?.let { if (it) WallpaperKind.RUBY else WallpaperKind.SYSTEM }
                     ?: defaults.wallpaperKind,
                 wallpaperPhotoVersion = prefs[WALLPAPER_PHOTO_VERSION] ?: defaults.wallpaperPhotoVersion,
+                wallpaperOffsetX = (prefs[WALLPAPER_OFFSET_X] ?: defaults.wallpaperOffsetX)
+                    .coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET),
+                wallpaperOffsetY = (prefs[WALLPAPER_OFFSET_Y] ?: defaults.wallpaperOffsetY)
+                    .coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET),
+                wallpaperZoom = (prefs[WALLPAPER_ZOOM] ?: defaults.wallpaperZoom)
+                    .coerceIn(Settings.MIN_WALLPAPER_ZOOM, Settings.MAX_WALLPAPER_ZOOM),
+                wallpaperBlur = (prefs[WALLPAPER_BLUR] ?: defaults.wallpaperBlur)
+                    .coerceIn(Settings.MIN_WALLPAPER_BLUR, Settings.MAX_WALLPAPER_BLUR),
+                wallpaperDim = (prefs[WALLPAPER_DIM] ?: defaults.wallpaperDim)
+                    .coerceIn(Settings.MIN_WALLPAPER_DIM, Settings.MAX_WALLPAPER_DIM),
+                wallpaperSaturation = (prefs[WALLPAPER_SATURATION] ?: defaults.wallpaperSaturation)
+                    .coerceIn(Settings.MIN_WALLPAPER_SATURATION, Settings.MAX_WALLPAPER_SATURATION),
+                wallpaperScrollMode = enumOrNull<WallpaperScrollMode>(prefs[WALLPAPER_SCROLL_MODE])
+                    ?: defaults.wallpaperScrollMode,
+                wallpaperAutoDimDark = prefs[WALLPAPER_AUTO_DIM_DARK] ?: defaults.wallpaperAutoDimDark,
                 iconShape = iconShape,
                 iconSize = enumOrNull<IconSize>(prefs[ICON_SIZE]) ?: defaults.iconSize,
                 labels = enumOrNull<IconLabels>(prefs[ICON_LABELS]) ?: defaults.labels,
@@ -345,5 +539,13 @@ class SettingsRepository(private val context: Context) {
 
         private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
             name?.let { value -> enumValues<E>().firstOrNull { it.name == value } }
+
+        private fun serializeColors(colors: List<Int>): String =
+            colors.take(4).joinToString(",") { it.toString() }
+
+        private fun parseColors(raw: String?): List<Int> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return raw.split(',').mapNotNull { it.trim().toIntOrNull() }.take(4)
+        }
     }
 }

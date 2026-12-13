@@ -12,6 +12,7 @@ import android.net.Uri
 import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
@@ -28,7 +29,9 @@ import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.ThemePalette
 import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.model.WallpaperScrollMode
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
 import kotlinx.coroutines.Dispatchers
@@ -192,11 +195,25 @@ class BackupRepository(
             val settingsObj = JSONObject().apply {
                 put("themeMode", settings.themeMode.name)
                 put("colorScheme", settings.colorScheme.name)
+                put("themePalette", settings.themePalette.name)
+                put("catppuccinFlavor", settings.catppuccinFlavor.name)
+                put("autoPaletteFromWallpaper", settings.autoPaletteFromWallpaper)
+                put("manualThemePalette", settings.manualThemePalette.name)
+                put("manualColorScheme", settings.manualColorScheme.name)
+                put("manualCatppuccinFlavor", settings.manualCatppuccinFlavor.name)
                 put("iconStyle", settings.iconStyle.name)
                 put("iconCornerPercent", settings.iconCornerPercent)
                 put("uiCornerPercent", settings.uiCornerPercent)
                 put("font", settings.font.name)
                 put("wallpaperKind", settings.wallpaperKind.name)
+                put("wallpaperOffsetX", settings.wallpaperOffsetX.toDouble())
+                put("wallpaperOffsetY", settings.wallpaperOffsetY.toDouble())
+                put("wallpaperZoom", settings.wallpaperZoom.toDouble())
+                put("wallpaperBlur", settings.wallpaperBlur)
+                put("wallpaperDim", settings.wallpaperDim)
+                put("wallpaperSaturation", settings.wallpaperSaturation)
+                put("wallpaperScrollMode", settings.wallpaperScrollMode.name)
+                put("wallpaperAutoDimDark", settings.wallpaperAutoDimDark)
                 put("iconShape", settings.iconShape.name)
                 put("iconSize", settings.iconSize.name)
                 put("labels", settings.labels.name)
@@ -355,14 +372,46 @@ class BackupRepository(
             }
             val searchProviderOrder = SettingsMigration.resolveSearchProviderOrder(rawOrderList)
 
+            val parsedScheme = enumOrNull<ColorSchemeId>(settingsObj.optString("colorScheme")) ?: defaults.colorScheme
+            val parsedPalette = enumOrNull<ThemePalette>(settingsObj.optString("themePalette")) ?: defaults.themePalette
+            val parsedFlavor = enumOrNull<CatppuccinFlavor>(settingsObj.optString("catppuccinFlavor"))
+                ?: defaults.catppuccinFlavor
+
             val parsedSettings = Settings(
                 themeMode = enumOrNull<ThemeMode>(settingsObj.optString("themeMode")) ?: defaults.themeMode,
-                colorScheme = enumOrNull<ColorSchemeId>(settingsObj.optString("colorScheme")) ?: defaults.colorScheme,
+                colorScheme = parsedScheme,
+                themePalette = parsedPalette,
+                catppuccinFlavor = parsedFlavor,
+                autoPaletteFromWallpaper = settingsObj.optBoolean(
+                    "autoPaletteFromWallpaper",
+                    defaults.autoPaletteFromWallpaper,
+                ),
+                manualThemePalette = enumOrNull<ThemePalette>(settingsObj.optString("manualThemePalette"))
+                    ?: parsedPalette,
+                manualColorScheme = enumOrNull<ColorSchemeId>(settingsObj.optString("manualColorScheme"))
+                    ?: parsedScheme,
+                manualCatppuccinFlavor = enumOrNull<CatppuccinFlavor>(settingsObj.optString("manualCatppuccinFlavor"))
+                    ?: parsedFlavor,
                 iconStyle = iconStyle,
                 iconCornerPercent = iconCornerPercent,
                 uiCornerPercent = uiCornerPercent,
                 font = enumOrNull<FontChoice>(settingsObj.optString("font")) ?: defaults.font,
                 wallpaperKind = enumOrNull<WallpaperKind>(settingsObj.optString("wallpaperKind")) ?: defaults.wallpaperKind,
+                wallpaperOffsetX = settingsObj.optDouble("wallpaperOffsetX", defaults.wallpaperOffsetX.toDouble())
+                    .toFloat().coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET),
+                wallpaperOffsetY = settingsObj.optDouble("wallpaperOffsetY", defaults.wallpaperOffsetY.toDouble())
+                    .toFloat().coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET),
+                wallpaperZoom = settingsObj.optDouble("wallpaperZoom", defaults.wallpaperZoom.toDouble())
+                    .toFloat().coerceIn(Settings.MIN_WALLPAPER_ZOOM, Settings.MAX_WALLPAPER_ZOOM),
+                wallpaperBlur = settingsObj.optInt("wallpaperBlur", defaults.wallpaperBlur)
+                    .coerceIn(Settings.MIN_WALLPAPER_BLUR, Settings.MAX_WALLPAPER_BLUR),
+                wallpaperDim = settingsObj.optInt("wallpaperDim", defaults.wallpaperDim)
+                    .coerceIn(Settings.MIN_WALLPAPER_DIM, Settings.MAX_WALLPAPER_DIM),
+                wallpaperSaturation = settingsObj.optInt("wallpaperSaturation", defaults.wallpaperSaturation)
+                    .coerceIn(Settings.MIN_WALLPAPER_SATURATION, Settings.MAX_WALLPAPER_SATURATION),
+                wallpaperScrollMode = enumOrNull<WallpaperScrollMode>(settingsObj.optString("wallpaperScrollMode"))
+                    ?: defaults.wallpaperScrollMode,
+                wallpaperAutoDimDark = settingsObj.optBoolean("wallpaperAutoDimDark", defaults.wallpaperAutoDimDark),
                 iconShape = iconShape,
                 iconSize = enumOrNull<IconSize>(settingsObj.optString("iconSize")) ?: defaults.iconSize,
                 labels = enumOrNull<IconLabels>(settingsObj.optString("labels")) ?: defaults.labels,

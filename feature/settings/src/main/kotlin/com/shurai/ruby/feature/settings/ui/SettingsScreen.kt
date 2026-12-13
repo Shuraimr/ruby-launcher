@@ -65,6 +65,7 @@ import com.shurai.ruby.core.model.HapticsLevel
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.ThemePalette
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.core.update.UpdateUiModel
@@ -621,7 +622,11 @@ private fun AppearanceHeroCard(
             WallpaperKind.PHOTO -> R.string.settings_wallpaper_summary_photo
         },
     )
-    val colorLabel = stringResource(colorSchemeLabelRes(settings.colorScheme))
+    val colorLabel = if (settings.themePalette == ThemePalette.RUBY) {
+        stringResource(colorSchemeLabelRes(settings.colorScheme))
+    } else {
+        stringResource(themePaletteLabelRes(settings.themePalette))
+    }
     val themeLabel = stringResource(themeModeLabelRes(settings.themeMode))
     val primarySummary = stringResource(R.string.settings_hero_summary, wallpaperLabel, colorLabel, themeLabel)
     val secondarySummary = stringResource(
@@ -659,6 +664,7 @@ private fun AppearanceHeroCard(
                     kind = settings.wallpaperKind,
                     photoVersion = settings.wallpaperPhotoVersion,
                     systemWallpaperColors = systemWallpaperColors,
+                    adjustments = settings.wallpaperAdjustments(),
                     modifier = Modifier.fillMaxSize(),
                 )
                 Row(

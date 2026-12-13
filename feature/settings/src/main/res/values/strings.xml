@@ -24,13 +24,61 @@
     <string name="settings_scheme_kehribar">Amber</string>
     <string name="settings_scheme_dinamik">From wallpaper</string>
     <string name="settings_scheme_dinamik_caption">From wallpaper · colors come from your wallpaper</string>
+    <string name="settings_scheme_unused_with_palette">Not used while a palette is selected</string>
+
+    <string name="settings_from_wallpaper_section">From wallpaper</string>
+    <string name="settings_auto_palette_title">Match theme to wallpaper</string>
+    <string name="settings_auto_palette_closest">Closest: %1$s</string>
+    <string name="settings_extracted_colors">Extracted colors</string>
+
+    <string name="settings_palettes_section">Themes</string>
+    <string name="settings_palette_ruby">RUBY</string>
+    <string name="settings_palette_ruby_scheme_name">RUBY %1$s</string>
+    <string name="settings_palette_everforest">Everforest</string>
+    <string name="settings_palette_catppuccin">Catppuccin</string>
+    <string name="settings_palette_catppuccin_latte">Catppuccin Latte</string>
+    <string name="settings_palette_catppuccin_flavor_name">Catppuccin %1$s</string>
+    <string name="settings_palette_gruvbox">Gruvbox</string>
+    <string name="settings_palette_nord">Nord</string>
+    <string name="settings_palette_rose_pine">Rosé Pine</string>
+    <string name="settings_palette_tokyo_night">Tokyo Night</string>
+    <string name="settings_catppuccin_flavor">Catppuccin flavour</string>
+    <string name="settings_catppuccin_frappe">Frappé</string>
+    <string name="settings_catppuccin_macchiato">Macchiato</string>
+    <string name="settings_catppuccin_mocha">Mocha</string>
+    <string name="settings_catppuccin_flavor_note">Applies to dark theme; light theme always uses Latte.</string>
 
     <string name="settings_wallpaper_section">Wallpaper</string>
     <string name="settings_wallpaper_ruby">RUBY crystal</string>
     <string name="settings_wallpaper_current_system">Current system</string>
     <string name="settings_wallpaper_my_photos">My photos</string>
-    <string name="settings_wallpaper_scope_note">Shown only in RUBY; your phone\'s wallpaper stays as it is.</string>
+    <string name="settings_wallpaper_change_photo_cd">Change photo</string>
+    <string name="settings_wallpaper_scope_note">Shown only in RUBY; tap the selected wallpaper to adjust.</string>
     <string name="settings_wallpaper_photo_failed">Couldn\'t open this photo. Try another one.</string>
+
+    <!-- Wallpaper adjust sub-page (W1) / Duvar kâğıdı ayarları alt sayfası (W1) -->
+    <string name="settings_wallpaper_adjust_title">Wallpaper settings</string>
+    <string name="settings_wallpaper_adjust_appearance">Appearance</string>
+    <string name="settings_wallpaper_blur">Blur</string>
+    <string name="settings_wallpaper_blur_sharp">Sharp</string>
+    <string name="settings_wallpaper_blur_blurry">Blurry</string>
+    <string name="settings_wallpaper_dim">Dim</string>
+    <string name="settings_wallpaper_dim_none">None</string>
+    <string name="settings_wallpaper_dim_dark">Dark</string>
+    <string name="settings_wallpaper_saturation">Saturation</string>
+    <string name="settings_wallpaper_saturation_gray">Gray</string>
+    <string name="settings_wallpaper_saturation_vivid">Vivid</string>
+    <string name="settings_wallpaper_scroll_section">Scrolling</string>
+    <string name="settings_wallpaper_scroll_fixed">Fixed</string>
+    <string name="settings_wallpaper_scroll_parallax">Parallax</string>
+    <string name="settings_wallpaper_scroll_page">Page</string>
+    <string name="settings_wallpaper_auto_dim_dark">Auto-dim in dark theme</string>
+    <string name="settings_wallpaper_auto_dim_dark_sub" formatted="false">Adds +35% dim in dark theme (up to 80%)</string>
+    <string name="settings_wallpaper_system_adjust_note">Only dim and scrolling are available for the system wallpaper.</string>
+    <string name="settings_wallpaper_adjust_hint">Drag · pinch to zoom</string>
+    <string name="settings_wallpaper_adjust_hint_system">Dim &amp; scroll only</string>
+    <string name="settings_wallpaper_reset">Reset</string>
+    <string name="settings_wallpaper_apply">Apply</string>
 
     <string name="settings_font">Font</string>
     <string name="settings_font_inter">Inter</string>

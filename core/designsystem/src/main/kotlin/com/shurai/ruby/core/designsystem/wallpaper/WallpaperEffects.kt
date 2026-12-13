@@ -1,0 +1,179 @@
+// Shared visual effect modifiers for RUBY crystal and user photo wallpapers:
+// pan/zoom, scroll parallax/page stepping, API 31+ RenderEffect blur, saturation and dark dimming.
+//
+// RUBY kristal ve kullanıcı fotoğrafı duvar kâğıtları için ortak görsel efekt yardımcıları:
+// kaydırma/yakınlaştırma, paralaks/sayfa adımı, API 31+ RenderEffect bulanıklık, doygunluk ve karartma.
+package com.shurai.ruby.core.designsystem.wallpaper
+
+import android.graphics.Bitmap
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader as AndroidShader
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.shurai.ruby.core.designsystem.theme.RubyMotion
+import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.WallpaperAdjustments
+import com.shurai.ruby.core.model.WallpaperScrollMode
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+private const val MAX_BLUR_DP = 40f
+private const val PARALLAX_SPEED_RATIO = 0.15f
+private const val MAX_PARALLAX_SHIFT_RATIO = 0.45f
+private const val PAGE_STEP_RATIO = 0.25f
+private const val MAX_PAGE_SHIFT_RATIO = 0.50f
+
+/**
+ * Applies zoom, normalized pan offset, horizontal scroll mode (Fixed / Parallax / Page) and
+ * API 31+ GPU RenderEffect blur (up to 40 dp) in the draw phase only.
+ *
+ * Yakınlaştırma, normalleştirilmiş konum kaydırma, yatay kaydırma kipi (Sabit / Paralaks / Sayfa)
+ * ve API 31+ GPU RenderEffect bulanıklığını (en çok 40 dp) yalnızca çizim aşamasında uygular.
+ */
+@Composable
+internal fun Modifier.wallpaperTransformAndBlur(
+    adjustments: WallpaperAdjustments,
+    scrollProgress: Float,
+    currentPage: Int,
+    pageCount: Int,
+    applyBlur: Boolean = true,
+): Modifier {
+    val density = LocalDensity.current
+    val motion = RubyTheme.motion
+    val maxBlurPx = with(density) { MAX_BLUR_DP.dp.toPx() }
+    val safePageCount = pageCount.coerceAtLeast(1)
+
+    val targetPageProgress = if (safePageCount <= 1) {
+        0.5f
+    } else {
+        (currentPage.toFloat() / (safePageCount - 1).toFloat()).coerceIn(0f, 1f)
+    }
+    val animatedPageProgress by animateFloatAsState(
+        targetValue = targetPageProgress,
+        animationSpec = motion.tweenSpec(RubyMotion.ORTA),
+        label = "wallpaperPageStep",
+    )
+
+    val scrollScale: Float
+    val scrollOffsetRatio: Float
+    when (adjustments.scrollMode) {
+        WallpaperScrollMode.FIXED -> {
+            scrollScale = 1f
+            scrollOffsetRatio = 0f
+        }
+
+        WallpaperScrollMode.PARALLAX -> {
+            val transitions = (safePageCount - 1).coerceAtLeast(0)
+            val totalShiftRatio = (PARALLAX_SPEED_RATIO * transitions).coerceAtMost(MAX_PARALLAX_SHIFT_RATIO)
+            scrollScale = 1f + totalShiftRatio
+            scrollOffsetRatio = (0.5f - scrollProgress.coerceIn(0f, 1f)) * totalShiftRatio
+        }
+
+        WallpaperScrollMode.PAGE -> {
+            val transitions = (safePageCount - 1).coerceAtLeast(0)
+            val totalShiftRatio = (PAGE_STEP_RATIO * transitions).coerceAtMost(MAX_PAGE_SHIFT_RATIO)
+            scrollScale = 1f + totalShiftRatio
+            val effectiveProgress = if (motion.animationsEnabled) animatedPageProgress else targetPageProgress
+            scrollOffsetRatio = (0.5f - effectiveProgress) * totalShiftRatio
+        }
+    }
+
+    val zoom = adjustments.zoom.coerceIn(Settings.MIN_WALLPAPER_ZOOM, Settings.MAX_WALLPAPER_ZOOM)
+    val offsetX = adjustments.offsetX.coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET)
+    val offsetY = adjustments.offsetY.coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET)
+    val blurPercent = adjustments.blur.coerceIn(Settings.MIN_WALLPAPER_BLUR, Settings.MAX_WALLPAPER_BLUR)
+
+    // Reserve slight extra scale when panned at 1x zoom so dragging never reveals empty edges.
+    // 1x yakınlaştırmada kaydırırken boş kenar görünmemesi için küçük bir ek ölçek ayır.
+    val panReserve = max(abs(offsetX), abs(offsetY)) * 0.25f
+    val effectiveScale = maxOf(zoom, scrollScale, 1f + panReserve)
+
+    val needsLayer = effectiveScale != 1f ||
+        offsetX != 0f ||
+        offsetY != 0f ||
+        scrollOffsetRatio != 0f ||
+        (applyBlur && blurPercent > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+
+    if (!needsLayer) return this
+
+    return this.graphicsLayer {
+        scaleX = effectiveScale
+        scaleY = effectiveScale
+        val maxTx = (effectiveScale - 1f) * size.width * 0.5f
+        val maxTy = (effectiveScale - 1f) * size.height * 0.5f
+        val tx = offsetX * maxTx + scrollOffsetRatio * size.width
+        val ty = offsetY * maxTy
+        translationX = tx.coerceIn(-maxTx, maxTx)
+        translationY = ty.coerceIn(-maxTy, maxTy)
+        if (applyBlur && blurPercent > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val radiusPx = (blurPercent / 100f) * maxBlurPx
+            if (radiusPx >= 0.5f) {
+                renderEffect = AndroidRenderEffect
+                    .createBlurEffect(radiusPx, radiusPx, AndroidShader.TileMode.CLAMP)
+                    .asComposeRenderEffect()
+            }
+        }
+    }
+}
+
+/**
+ * Overlay scrim applying the effective dim percentage (0..80%).
+ * Etkin karartma yüzdesini (0..%80) uygulayan siyah örtü katmanı.
+ */
+@Composable
+fun WallpaperDimScrim(
+    dimPercent: Int,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = dimPercent.coerceIn(Settings.MIN_WALLPAPER_DIM, Settings.MAX_WALLPAPER_DIM)
+    if (clamped > 0) {
+        Box(modifier = modifier.background(Color.Black.copy(alpha = clamped / 100f)))
+    }
+}
+
+/**
+ * Applies Android ColorMatrix.setToSaturation weights (Rec.709 luminance) to a single Compose Color.
+ * Tek bir Compose rengine Android ColorMatrix.setToSaturation katsayılarını uygular.
+ */
+internal fun Color.withSaturationPercent(saturationPercent: Int): Color {
+    val s = saturationPercent.coerceIn(Settings.MIN_WALLPAPER_SATURATION, Settings.MAX_WALLPAPER_SATURATION) / 100f
+    if (s == 1f) return this
+    val inv = 1f - s
+    val rw = 0.213f * inv
+    val gw = 0.715f * inv
+    val bw = 0.072f * inv
+    val r = (red * (rw + s) + green * gw + blue * bw).coerceIn(0f, 1f)
+    val g = (red * rw + green * (gw + s) + blue * bw).coerceIn(0f, 1f)
+    val b = (red * rw + green * gw + blue * (bw + s)).coerceIn(0f, 1f)
+    return Color(red = r, green = g, blue = b, alpha = alpha)
+}
+
+/**
+ * Pre-API 31 blur fallback: downscales and upscales the bitmap with bilinear filtering.
+ * API 31 altı bulanıklık yedeği: bitmap'i küçültüp çift doğrusal süzgeçle yeniden büyütür.
+ */
+internal fun downscaleBlurBitmap(source: Bitmap, blurPercent: Int): Bitmap {
+    val clamped = blurPercent.coerceIn(Settings.MIN_WALLPAPER_BLUR, Settings.MAX_WALLPAPER_BLUR)
+    if (clamped <= 0 || source.width <= 2 || source.height <= 2) return source
+    val factor = (1f - (clamped / 100f) * 0.90f).coerceIn(0.06f, 1f)
+    val smallW = (source.width * factor).roundToInt().coerceAtLeast(2)
+    val smallH = (source.height * factor).roundToInt().coerceAtLeast(2)
+    val small = Bitmap.createScaledBitmap(source, smallW, smallH, true)
+    return try {
+        Bitmap.createScaledBitmap(small, source.width, source.height, true)
+    } finally {
+        if (small !== source) small.recycle()
+    }
+}

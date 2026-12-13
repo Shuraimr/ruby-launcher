@@ -2,11 +2,13 @@
 // Varsayılan RUBY duvar kâğıdı: etkin renk şemasının vurgusundan türetilen prosedürel fasetli kristaller.
 package com.shurai.ruby.core.designsystem.wallpaper
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -16,6 +18,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import com.shurai.ruby.core.designsystem.theme.RubyColors
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.WallpaperAdjustments
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -55,8 +59,8 @@ private data class WallpaperPalette(
     }
 }
 
-private fun paletteFor(dark: Boolean, colors: RubyColors): WallpaperPalette =
-    if (dark) {
+private fun paletteFor(dark: Boolean, colors: RubyColors, saturationPercent: Int): WallpaperPalette {
+    val basePalette = if (dark) {
         WallpaperPalette(
             base = colors.zemin,
             glow = colors.vurgu,
@@ -83,6 +87,14 @@ private fun paletteFor(dark: Boolean, colors: RubyColors): WallpaperPalette =
             ),
         )
     }
+    if (saturationPercent == Settings.DEFAULT_WALLPAPER_SATURATION) return basePalette
+    return basePalette.copy(
+        base = basePalette.base.withSaturationPercent(saturationPercent),
+        glow = basePalette.glow.withSaturationPercent(saturationPercent),
+        edge = basePalette.edge.withSaturationPercent(saturationPercent),
+        stops = basePalette.stops.map { (pos, c) -> pos to c.withSaturationPercent(saturationPercent) },
+    )
+}
 
 private class Face(val path: Path, val color: Color)
 
@@ -98,41 +110,60 @@ fun RubyWallpaper(
     dark: Boolean,
     modifier: Modifier = Modifier,
     colors: RubyColors = RubyTheme.colors,
+    adjustments: WallpaperAdjustments = WallpaperAdjustments.NONE,
+    scrollProgress: Float = 0.5f,
+    currentPage: Int = 0,
+    pageCount: Int = 1,
 ) {
-    val palette = remember(dark, colors) { paletteFor(dark, colors) }
-    Spacer(
-        modifier = modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                if (w <= 0f || h <= 0f) {
-                    return@drawWithCache onDrawBehind { }
-                }
-                val sx = w / DESIGN_W
-                val sy = h / DESIGN_H
-                val sr = min(sx, sy)
-                val glow = Brush.radialGradient(
-                    colors = listOf(
-                        palette.glow.copy(alpha = palette.glowAlpha),
-                        palette.glow.copy(alpha = 0f),
-                    ),
-                    center = Offset(0.8f * w, 0.82f * h),
-                    radius = 0.7f * max(w, h),
+    val palette = remember(dark, colors, adjustments.saturation) {
+        paletteFor(dark, colors, adjustments.saturation)
+    }
+    val effectiveDim = adjustments.effectiveDimPercent(dark)
+    Box(modifier = modifier.fillMaxSize().clipToBounds()) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .wallpaperTransformAndBlur(
+                    adjustments = adjustments,
+                    scrollProgress = scrollProgress,
+                    currentPage = currentPage,
+                    pageCount = pageCount,
                 )
-                val faces = gemFaces(338f * sx, 800f * sy, 250f * sr, 0.2f, palette) +
-                    gemFaces(352f * sx, 268f * sy, 30f * sr, -0.25f, palette)
-                val edgeStroke = Stroke(width = 1f)
-                onDrawBehind {
-                    drawRect(color = palette.base)
-                    drawRect(brush = glow)
-                    for (face in faces) {
-                        drawPath(path = face.path, color = face.color)
-                        drawPath(path = face.path, color = palette.edge, style = edgeStroke)
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    if (w <= 0f || h <= 0f) {
+                        return@drawWithCache onDrawBehind { }
                     }
-                }
-            },
-    )
+                    val sx = w / DESIGN_W
+                    val sy = h / DESIGN_H
+                    val sr = min(sx, sy)
+                    val glow = Brush.radialGradient(
+                        colors = listOf(
+                            palette.glow.copy(alpha = palette.glowAlpha),
+                            palette.glow.copy(alpha = 0f),
+                        ),
+                        center = Offset(0.8f * w, 0.82f * h),
+                        radius = 0.7f * max(w, h),
+                    )
+                    val faces = gemFaces(338f * sx, 800f * sy, 250f * sr, 0.2f, palette) +
+                        gemFaces(352f * sx, 268f * sy, 30f * sr, -0.25f, palette)
+                    val edgeStroke = Stroke(width = 1f)
+                    onDrawBehind {
+                        drawRect(color = palette.base)
+                        drawRect(brush = glow)
+                        for (face in faces) {
+                            drawPath(path = face.path, color = face.color)
+                            drawPath(path = face.path, color = palette.edge, style = edgeStroke)
+                        }
+                    }
+                },
+        )
+        WallpaperDimScrim(
+            dimPercent = effectiveDim,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
 }
 
 /**

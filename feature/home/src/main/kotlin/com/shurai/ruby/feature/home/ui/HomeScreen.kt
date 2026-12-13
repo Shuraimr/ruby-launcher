@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
+import com.shurai.ruby.core.designsystem.component.WallpaperLabel
 import com.shurai.ruby.core.designsystem.component.rememberRetained
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
@@ -150,6 +151,7 @@ fun HomeScreen(
     openWidgetPickerSignal: Int = 0,
     dragController: HomeDragController = rememberHomeDragController(),
     onPagerScrollProgress: (Float) -> Unit = {},
+    onPagerPageState: (progress: Float, currentPage: Int, pageCount: Int) -> Unit = { _, _, _ -> },
     onSearchPillBoundsChanged: (ComposeRect) -> Unit = {},
     searchOpenProgress: () -> Float = { 0f },
     viewModel: HomeViewModel = koinViewModel(),
@@ -232,6 +234,7 @@ fun HomeScreen(
         modifier = modifier,
         dragController = dragController,
         onPagerScrollProgress = onPagerScrollProgress,
+        onPagerPageState = onPagerPageState,
         onSearchPillBoundsChanged = onSearchPillBoundsChanged,
         searchOpenProgress = searchOpenProgress,
         homeResetSignal = homeResetSignal,
@@ -269,6 +272,7 @@ fun HomeContent(
     dragState: HomeDragUiState? = null,
     dragController: HomeDragController? = null,
     onPagerScrollProgress: (Float) -> Unit = {},
+    onPagerPageState: (progress: Float, currentPage: Int, pageCount: Int) -> Unit = { _, _, _ -> },
     onSearchPillBoundsChanged: (ComposeRect) -> Unit = {},
     searchOpenProgress: () -> Float = { 0f },
     previewPageOffsetFraction: Float? = null,
@@ -342,18 +346,20 @@ fun HomeContent(
         }
     }
 
-    // Report normalized horizontal pager scroll (0..1) for RUBY wallpaper parallax.
-    // RUBY duvar kâğıdı paralaksı için normalize yatay kaydırma ilerlemesini (0..1) bildir.
+    // Report normalized horizontal pager scroll (0..1) and page index/count for wallpaper scroll modes.
+    // Duvar kâğıdı kaydırma kipleri için normalize yatay ilerlemeyi (0..1) ve sayfa dizini/sayısını bildir.
     LaunchedEffect(pagerState, basePageCount) {
         snapshotFlow {
-            if (basePageCount <= 1) {
+            val progress = if (basePageCount <= 1) {
                 0.5f
             } else {
                 val raw = pagerState.currentPage + pagerState.currentPageOffsetFraction
                 (raw / (basePageCount - 1).toFloat()).coerceIn(0f, 1f)
             }
-        }.distinctUntilChanged().collect { progress ->
+            Triple(progress, pagerState.currentPage.coerceIn(0, (basePageCount - 1).coerceAtLeast(0)), basePageCount)
+        }.distinctUntilChanged().collect { (progress, currentPage, pageCount) ->
             onPagerScrollProgress(progress)
+            onPagerPageState(progress, currentPage, pageCount)
         }
     }
 
@@ -1441,6 +1447,9 @@ private fun HomeGridArea(
             WidgetDimensions.CellHeight
         }
         val totalHeight = cellHeight * rows + rowGap * (rows - 1)
+        // Shrink the icon (not the label) when the row is short or the system font is large.
+        // Satır kısaysa ya da sistem yazısı büyükse etiketi değil simgeyi küçült.
+        val cellIconSize = AppIconDefaults.fittedIconSize(cellHeight, iconSize, showLabels, density)
 
         SideEffect {
             onCellMetricsMeasured(cellWidth, cellHeight)
@@ -1481,7 +1490,7 @@ private fun HomeGridArea(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 EditEmptyCellFrame(
-                                    iconSize = iconSize,
+                                    iconSize = cellIconSize,
                                     iconShape = iconShape,
                                     iconCornerPercent = iconCornerPercent,
                                     showLabel = showLabels,
@@ -1595,7 +1604,7 @@ private fun HomeGridArea(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isFolderTarget) {
-                            FolderDropRing(size = iconSize + 16.dp)
+                            FolderDropRing(size = cellIconSize + 16.dp)
                         }
 
                         val isSelected = slot.placedItemId in selectedItemIds
@@ -1606,7 +1615,7 @@ private fun HomeGridArea(
                                 iconStyle = iconStyle,
                                 iconShape = iconShape,
                                 iconCornerPercent = iconCornerPercent,
-                                iconSize = iconSize,
+                                iconSize = cellIconSize,
                                 showLabel = showLabels,
                                 hasBadge = !editMode && slot.entry.key.packageName in badgedPackages,
                                 onWallpaper = onWallpaper,
@@ -1637,7 +1646,7 @@ private fun HomeGridArea(
                                     iconStyle = iconStyle,
                                     iconShape = iconShape,
                                     iconCornerPercent = iconCornerPercent,
-                                    iconSize = iconSize,
+                                    iconSize = cellIconSize,
                                     showLabel = showLabels,
                                     showSelectionBadge = showSelectionBadge,
                                     selectionAlpha = editProgress,
@@ -2056,17 +2065,14 @@ private fun GridFolderIconCell(
             }
             if (showLabel) {
                 Spacer(Modifier.height(4.dp))
-                Text(
+                WallpaperLabel(
                     text = title,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = colors.yazi,
-                        shadow = labelShadow,
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    onWallpaper = true,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -2154,17 +2160,14 @@ private fun GridFolderBoxCell(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(
+            WallpaperLabel(
                 text = title,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.yazi,
-                    shadow = labelShadow,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                onWallpaper = true,
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
         }

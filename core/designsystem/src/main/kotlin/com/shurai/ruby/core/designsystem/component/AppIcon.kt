@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.icon.rememberAppIconImage
@@ -53,6 +55,57 @@ import com.shurai.ruby.core.model.Settings
 object AppIconDefaults {
     val IconSize: Dp = 56.dp
     val CellWidth: Dp = 80.dp
+
+    /** Label line height; fixed so grid cells can reserve exact room. / Etiket satır yüksekliği; ızgara tam yer ayırabilsin diye sabit. */
+    val LabelLineHeight = 16.sp
+
+    /**
+     * Largest icon that still leaves room for padding + spacer + one label line inside [cellHeight].
+     * The label is measured in sp, so a large system font scale (e.g. 1.17) shrinks the icon instead
+     * of cutting the label in half.
+     *
+     * [cellHeight] içinde dolgu + boşluk + tek etiket satırına yer bırakan en büyük simge. Etiket sp
+     * ile ölçülür; sistem yazı boyutu büyükse (ör. 1,17) etiket yarıya kesilmez, simge küçülür.
+     */
+    fun fittedIconSize(cellHeight: Dp, wanted: Dp, showLabel: Boolean, density: Density): Dp {
+        val labelBlock = if (showLabel) with(density) { LabelLineHeight.toDp() } + 4.dp else 0.dp
+        val room = cellHeight - 8.dp - labelBlock
+        return minOf(wanted, room).coerceAtLeast(32.dp)
+    }
+}
+
+/**
+ * Label drawn over the wallpaper in two layers: a wide soft shadow that darkens the area behind the
+ * letters, then a tight dark edge. One blurry shadow alone vanished on bright wallpapers. This is a
+ * dark scrim, not a glow: no colour, no light halo.
+ *
+ * Duvar kâğıdı üstündeki etiket iki katmanda çizilir: harflerin arkasını koyulaştıran geniş yumuşak
+ * gölge, sonra dar koyu kenar. Tek bulanık gölge açık duvar kâğıtlarında kayboluyordu. Bu parlama
+ * değil koyu perdedir: renk ya da ışık halesi yok.
+ */
+@Composable
+fun WallpaperLabel(
+    text: String,
+    style: TextStyle,
+    onWallpaper: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val base = style.copy(lineHeight = AppIconDefaults.LabelLineHeight)
+    if (!onWallpaper) {
+        Text(text, style = base, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = modifier)
+        return
+    }
+    val density = LocalDensity.current
+    val (wide, tight) = remember(density) {
+        with(density) {
+            Shadow(Color.Black.copy(alpha = 0.70f), Offset(0f, 1.dp.toPx()), 7.dp.toPx()) to
+                Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 0.75.dp.toPx()), 1.5.dp.toPx())
+        }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Text(text, style = base.copy(shadow = wide), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(text, style = base.copy(shadow = tight), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
 }
 
 /**
@@ -329,12 +382,10 @@ fun AppIcon(
         )
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
-            Text(
+            WallpaperLabel(
                 text = label,
-                style = labelStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                style = labelStyle.copy(shadow = if (labelShadow != null || onWallpaper) null else shadow),
+                onWallpaper = onWallpaper || labelShadow != null,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }

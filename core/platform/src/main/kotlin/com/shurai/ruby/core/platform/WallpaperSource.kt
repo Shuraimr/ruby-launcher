@@ -11,6 +11,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.model.WallpaperScrollMode
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -68,6 +70,77 @@ class WallpaperSource(private val context: Context) {
 
     suspend fun refreshColors() = withContext(Dispatchers.IO) {
         _colors.value = readColorsLocked()
+    }
+
+    /**
+     * Loads the user's imported photo copy downsampled to 48×48 ARGB pixels on IO for fast
+     * OKLab color matching without keeping a full-resolution bitmap in memory.
+     *
+     * Kullanıcının fotoğraf kopyasını IO üzerinde 48×48 ARGB piksel olarak okur; tam çözünürlüklü
+     * bitmap'i bellekte tutmadan hızlı OKLab renk eşlemesi sağlar.
+     */
+    suspend fun readPhotoSamplePixels(sampleSize: Int = 48): IntArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(context.filesDir, WallpaperKind.PHOTO_PATH)
+            if (!file.exists()) return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            val rawW = bounds.outWidth
+            val rawH = bounds.outHeight
+            if (rawW <= 0 || rawH <= 0) return@runCatching null
+            var sample = 1
+            while ((rawW / (sample * 2)) >= sampleSize && (rawH / (sample * 2)) >= sampleSize) {
+                sample *= 2
+            }
+            val decoded = BitmapFactory.decodeFile(
+                file.path,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                },
+            ) ?: return@runCatching null
+            val scaled = if (decoded.width == sampleSize && decoded.height == sampleSize) {
+                decoded
+            } else {
+                Bitmap.createScaledBitmap(decoded, sampleSize, sampleSize, true)
+            }
+            try {
+                IntArray(sampleSize * sampleSize).also { pixels ->
+                    scaled.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+                }
+            } finally {
+                if (scaled !== decoded) scaled.recycle()
+                decoded.recycle()
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Updates the system wallpaper horizontal offset according to [scrollMode] (best-effort;
+     * ignored silently if the window token is detached or the system wallpaper does not scroll).
+     *
+     * Sistem duvar kâğıdının yatay kaydırmasını [scrollMode]'a göre günceller (pencere belirteci
+     * yoksa ya da sistem duvar kâğıdı desteklemiyorsa sessizce yoksayılır).
+     */
+    fun updateSystemWallpaperOffset(
+        windowToken: IBinder?,
+        scrollProgress: Float,
+        currentPage: Int,
+        pageCount: Int,
+        scrollMode: WallpaperScrollMode,
+    ) {
+        if (windowToken == null) return
+        val safePages = pageCount.coerceAtLeast(1)
+        val xOffset = when (scrollMode) {
+            WallpaperScrollMode.FIXED -> 0.5f
+            WallpaperScrollMode.PARALLAX -> (0.5f + (scrollProgress.coerceIn(0f, 1f) - 0.5f) * 0.30f).coerceIn(0f, 1f)
+            WallpaperScrollMode.PAGE -> if (safePages <= 1) 0.5f else (currentPage.toFloat() / (safePages - 1).toFloat()).coerceIn(0f, 1f)
+        }
+        runCatching {
+            val step = if (safePages <= 1) 1f else 1f / (safePages - 1).toFloat()
+            wallpaperManager.setWallpaperOffsetSteps(step, 1f)
+            wallpaperManager.setWallpaperOffsets(windowToken, xOffset, 0.5f)
+        }
     }
 
     /**

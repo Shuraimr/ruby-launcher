@@ -52,6 +52,7 @@ import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.FontChoice
@@ -61,6 +62,10 @@ import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.WallpaperAdjustments
+import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.model.WallpaperScrollMode
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.platform.FilePermissionState
@@ -82,6 +87,7 @@ import com.shurai.ruby.feature.settings.ui.BackupContent
 import com.shurai.ruby.feature.settings.ui.GesturesContent
 import com.shurai.ruby.feature.settings.ui.SearchSettingsContent
 import com.shurai.ruby.feature.settings.ui.SettingsContent
+import com.shurai.ruby.feature.settings.ui.WallpaperAdjustContent
 import com.shurai.ruby.feature.settings.ui.WallpaperStyleContent
 import com.shurai.ruby.feature.settings.vm.BackupStatus
 import com.shurai.ruby.feature.settings.vm.BackupUiState
@@ -1655,6 +1661,134 @@ class EkranGoruntusuTest {
         captureHomeShot("91-klasor-acik-v6-acik", openFolderV6, widgets, iconLoader, dark = false)
     }
 
+    // 09 (v7 W1–W3): Wallpaper adjust (W1), Themes & auto-palette (W2), Everforest dark home,
+    // Catppuccin Latte light home, and Gruvbox dark drawer.
+    //
+    // 09 (v7 W1–W3): Duvar kâğıdı ayarları (W1), Temalar ve duvar kâğıdından tema (W2),
+    // Everforest koyu ana ekran, Catppuccin Latte açık ana ekran ve Gruvbox koyu çekmece.
+    @Test
+    fun duvarKagidiVePaletlerV7() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+
+        // 92: W1 — Wallpaper adjust screen (RUBY crystal, blur 0%, dim 20%, saturation 100%, Parallax).
+        captureRoboImage("build/outputs/roborazzi/92-duvar-kagidi-ayarlari.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                WallpaperAdjustContent(
+                    wallpaperKind = WallpaperKind.RUBY,
+                    photoVersion = 0L,
+                    systemWallpaperColors = SystemWallpaperColors(),
+                    adjustments = WallpaperAdjustments(
+                        blur = 0,
+                        dim = 20,
+                        saturation = 100,
+                        scrollMode = WallpaperScrollMode.PARALLAX,
+                        autoDimDark = true,
+                    ),
+                    onAdjustmentsChange = {},
+                    onReset = {},
+                    onApply = {},
+                )
+            }
+        }
+
+        // 93: W2 — Wallpaper & style scrolled to auto-palette toggle, extracted dots, dimmed color strip & Themes grid.
+        val dockKeys = listOf(
+            AppKey("com.fake.phone", "com.fake.phone.Main", 0L),
+            AppKey("com.fake.sms", "com.fake.sms.Main", 0L),
+            AppKey("com.fake.browser", "com.fake.browser.Main", 0L),
+            AppKey("com.fake.camera", "com.fake.camera.Main", 0L),
+        )
+        val extractedSwatches = listOf(
+            0xFF2D353B.toInt(),
+            0xFF5ED8C6.toInt(),
+            0xFF343F44.toInt(),
+            0xFFD3C6AA.toInt(),
+        )
+        val themesState = WallpaperStyleUiState(
+            settings = Settings(
+                themeMode = ThemeMode.DARK,
+                colorScheme = ColorSchemeId.TELA,
+                themePalette = ThemePalette.EVERFOREST,
+                autoPaletteFromWallpaper = true,
+                extractedWallpaperColors = extractedSwatches,
+            ),
+            previewDockKeys = dockKeys,
+            systemWallpaperColors = SystemWallpaperColors(),
+            matchedPalette = ThemePalette.EVERFOREST,
+            extractedColors = extractedSwatches,
+        )
+        captureRoboImage("build/outputs/roborazzi/93-duvar-kagidi-temalar.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                palette = ThemePalette.EVERFOREST,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    WallpaperStyleContent(
+                        state = themesState,
+                        onEvent = {},
+                        scrollState = ScrollState(initial = 2060),
+                    )
+                }
+            }
+        }
+
+        val styledHome = fakeHomeUiState().copy(
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+        )
+
+        // 94: Everforest dark home screen.
+        captureHomeShot(
+            name = "94-ana-ekran-everforest",
+            state = styledHome,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+            palette = ThemePalette.EVERFOREST,
+        )
+
+        // 95: Catppuccin Latte light home screen.
+        captureHomeShot(
+            name = "95-ana-ekran-catppuccin-latte",
+            state = styledHome,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = false,
+            palette = ThemePalette.CATPPUCCIN,
+            catppuccinFlavor = CatppuccinFlavor.MOCHA,
+        )
+
+        // 96: Gruvbox dark drawer.
+        val drawerState = fakeDrawerState().copy(
+            iconStyle = IconStyle.DEPTH,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+        )
+        captureRoboImage("build/outputs/roborazzi/96-cekmece-gruvbox.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                palette = ThemePalette.GRUVBOX,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    DrawerContent(
+                        state = drawerState,
+                        gridState = rememberLazyGridState(),
+                        onEvent = {},
+                        onOpenSearch = {},
+                        onOpenSettings = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+
     private fun fakeSearchFiles(): List<SearchResult.FileItem> = listOf(
         SearchResult.FileItem(
             fileId = 101L,
@@ -1711,10 +1845,14 @@ class EkranGoruntusuTest {
         dragState: HomeDragUiState? = null,
         uiCornerPercent: Int = Settings.DEFAULT_UI_CORNER_PERCENT,
         previewRecentHighlightedIndex: Int? = null,
+        palette: ThemePalette = ThemePalette.RUBY,
+        catppuccinFlavor: CatppuccinFlavor = CatppuccinFlavor.MOCHA,
     ) {
         captureRoboImage("build/outputs/roborazzi/$name.png") {
             RubyTheme(
                 themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
+                palette = palette,
+                catppuccinFlavor = catppuccinFlavor,
                 animationSpeed = AnimationSpeed.OFF,
                 uiCornerPercent = uiCornerPercent,
             ) {

@@ -11,7 +11,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.ThemePalette
 
 @Immutable
 data class RubyColors(
@@ -138,6 +141,334 @@ val RubyColorSchemes: Map<ColorSchemeId, Pair<RubyColors, RubyColors>> = mapOf(
     ColorSchemeId.LAVANTA to (LavantaDark to LavantaLight),
     ColorSchemeId.KEHRIBAR to (KehribarDark to KehribarLight),
 )
+
+// ============================================================================================
+// External MIT-licensed palettes (all RubyColors tokens derived from official values;
+// muted text adjusted where needed to guarantee WCAG AA >= 4.5:1 contrast).
+// Harici MIT lisanslı paletler (tüm RubyColors token'ları resmî değerlerden türetilir;
+// soluk metinler WCAG AA >= 4,5:1 kontrastı korumak için gerektiğinde ayarlanır).
+// ============================================================================================
+
+// Everforest (MIT) — https://github.com/sainnhe/everforest (dark medium / light medium)
+internal val EverforestDark = RubyColors(
+    zemin = Color(0xFF2D353B), // bg0
+    yuzey1 = Color(0xFF343F44), // bg1
+    yuzey2 = Color(0xFF3D484D), // bg2
+    yuzey3 = Color(0xFF475258), // bg3
+    kenar = Color(0xFF56635F), // bg5 (one step lighter than yuzey3)
+    yazi = Color(0xFFD3C6AA), // fg
+    yazi2 = Color(0xFFB2BCB3), // adjusted grey2 for WCAG AA across bg0..bg2
+    ton = lerp(Color(0xFF2D353B), Color(0xFFA7C080), 0.25f),
+    tonUstu = Color(0xFFE3F0CC),
+    vurgu = Color(0xFFA7C080), // green
+    vurguUstu = Color(0xFF232A2E), // bg_dim
+    uyari = Color(0xFFDBBC7F), // yellow
+    kritik = Color(0xFFE67E80), // red
+    durumTamam = Color(0xFF83C092), // aqua
+    durumBekliyor = Color(0xFFDBBC7F), // yellow
+)
+
+internal val EverforestLight = RubyColors(
+    zemin = Color(0xFFFDF6E3), // bg0
+    yuzey1 = Color(0xFFF4F0D9), // bg1
+    yuzey2 = Color(0xFFEFEBD4), // bg2
+    yuzey3 = Color(0xFFE6E2CC), // bg3
+    kenar = Color(0xFFC5C8B5), // one step darker than yuzey3
+    yazi = Color(0xFF5C6A72), // fg
+    yazi2 = Color(0xFF56635E), // adjusted grey for WCAG AA on bg0..bg2
+    ton = lerp(Color(0xFFFDF6E3), Color(0xFF8DA101), 0.25f),
+    tonUstu = Color(0xFF2A3200),
+    vurgu = Color(0xFF8DA101), // green
+    vurguUstu = Color(0xFF1F2629),
+    uyari = Color(0xFFDFA000), // yellow
+    kritik = Color(0xFFF85552), // red
+    durumTamam = Color(0xFF35A77C), // aqua
+    durumBekliyor = Color(0xFFDFA000), // yellow
+)
+
+// Catppuccin (MIT) — https://github.com/catppuccin/catppuccin (Mocha / Macchiato / Frappé / Latte)
+internal val CatppuccinMocha = RubyColors(
+    zemin = Color(0xFF11111B), // crust
+    yuzey1 = Color(0xFF181825), // mantle
+    yuzey2 = Color(0xFF1E1E2E), // base
+    yuzey3 = Color(0xFF313244), // surface0
+    kenar = Color(0xFF45475A), // surface1
+    yazi = Color(0xFFCDD6F4), // text
+    yazi2 = Color(0xFFA6ADC8), // subtext0
+    ton = lerp(Color(0xFF11111B), Color(0xFFCBA6F7), 0.25f),
+    tonUstu = Color(0xFFEFE3FE),
+    vurgu = Color(0xFFCBA6F7), // mauve
+    vurguUstu = Color(0xFF11111B), // crust
+    uyari = Color(0xFFF9E2AF), // yellow
+    kritik = Color(0xFFF38BA8), // red
+    durumTamam = Color(0xFFA6E3A1), // green
+    durumBekliyor = Color(0xFFFAB387), // peach
+)
+
+internal val CatppuccinMacchiato = RubyColors(
+    zemin = Color(0xFF181926), // crust
+    yuzey1 = Color(0xFF1E2030), // mantle
+    yuzey2 = Color(0xFF24273A), // base
+    yuzey3 = Color(0xFF363A4F), // surface0
+    kenar = Color(0xFF494D64), // surface1
+    yazi = Color(0xFFCAD3F5), // text
+    yazi2 = Color(0xFFA5ADCB), // subtext0
+    ton = lerp(Color(0xFF181926), Color(0xFFC6A0F6), 0.25f),
+    tonUstu = Color(0xFFECE0FD),
+    vurgu = Color(0xFFC6A0F6), // mauve
+    vurguUstu = Color(0xFF181926), // crust
+    uyari = Color(0xFFEED49F), // yellow
+    kritik = Color(0xFFED8796), // red
+    durumTamam = Color(0xFFA6DA95), // green
+    durumBekliyor = Color(0xFFF5A97F), // peach
+)
+
+internal val CatppuccinFrappe = RubyColors(
+    zemin = Color(0xFF232634), // crust
+    yuzey1 = Color(0xFF292C3C), // mantle
+    yuzey2 = Color(0xFF303446), // base
+    yuzey3 = Color(0xFF414559), // surface0
+    kenar = Color(0xFF51576D), // surface1
+    yazi = Color(0xFFC6D0F5), // text
+    yazi2 = Color(0xFFA5ADCE), // subtext0
+    ton = lerp(Color(0xFF232634), Color(0xFFCA9EE6), 0.25f),
+    tonUstu = Color(0xFFEFE0FA),
+    vurgu = Color(0xFFCA9EE6), // mauve
+    vurguUstu = Color(0xFF232634), // crust
+    uyari = Color(0xFFE5C890), // yellow
+    kritik = Color(0xFFE78284), // red
+    durumTamam = Color(0xFFA6D189), // green
+    durumBekliyor = Color(0xFFEF9F76), // peach
+)
+
+internal val CatppuccinLatte = RubyColors(
+    zemin = Color(0xFFEFF1F5), // base
+    yuzey1 = Color(0xFFE6E9EF), // mantle
+    yuzey2 = Color(0xFFF7F8FB), // elevated surface
+    yuzey3 = Color(0xFFDCE0E8), // crust
+    kenar = Color(0xFFBCC0CC), // surface1
+    yazi = Color(0xFF4C4F69), // text
+    yazi2 = Color(0xFF5C5F77), // subtext1 (WCAG AA on base & mantle)
+    ton = lerp(Color(0xFFEFF1F5), Color(0xFF8839EF), 0.25f),
+    tonUstu = Color(0xFF38106E),
+    vurgu = Color(0xFF8839EF), // mauve
+    vurguUstu = Color(0xFFFFFFFF),
+    uyari = Color(0xFFDF8E1D), // yellow
+    kritik = Color(0xFFD20F39), // red
+    durumTamam = Color(0xFF40A02B), // green
+    durumBekliyor = Color(0xFFFE640B), // peach
+)
+
+// Gruvbox (MIT) — https://github.com/morhetz/gruvbox (dark / light)
+internal val GruvboxDark = RubyColors(
+    zemin = Color(0xFF282828), // bg0
+    yuzey1 = Color(0xFF3C3836), // bg1
+    yuzey2 = Color(0xFF504945), // bg2
+    yuzey3 = Color(0xFF665C54), // bg3
+    kenar = Color(0xFF7C6F64), // bg4
+    yazi = Color(0xFFEBDBB2), // fg1
+    yazi2 = Color(0xFFCBBBA0), // adjusted fg3 for WCAG AA on bg0..bg2
+    ton = lerp(Color(0xFF282828), Color(0xFFFABD2F), 0.25f),
+    tonUstu = Color(0xFFFFF0BE),
+    vurgu = Color(0xFFFABD2F), // yellow
+    vurguUstu = Color(0xFF1D2021), // bg0_h
+    uyari = Color(0xFFFE8019), // orange
+    kritik = Color(0xFFFB4934), // red
+    durumTamam = Color(0xFF8EC07C), // aqua
+    durumBekliyor = Color(0xFFFABD2F), // yellow
+)
+
+internal val GruvboxLight = RubyColors(
+    zemin = Color(0xFFFBF1C7), // bg0
+    yuzey1 = Color(0xFFF2E5BC), // bg0_s
+    yuzey2 = Color(0xFFFBF1C7), // bg0
+    yuzey3 = Color(0xFFEBDBB2), // bg1
+    kenar = Color(0xFFD5C4A1), // bg2
+    yazi = Color(0xFF3C3836), // fg1
+    yazi2 = Color(0xFF665C54), // fg3
+    ton = lerp(Color(0xFFFBF1C7), Color(0xFFD79921), 0.25f),
+    tonUstu = Color(0xFF3B2600),
+    vurgu = Color(0xFFD79921), // yellow
+    vurguUstu = Color(0xFF1D2021),
+    uyari = Color(0xFFAF3A03), // orange
+    kritik = Color(0xFFCC241D), // red
+    durumTamam = Color(0xFF427B58), // aqua
+    durumBekliyor = Color(0xFFB57614), // dark yellow
+)
+
+// Nord (MIT) — https://github.com/nordtheme/nord (Polar Night / Snow Storm + Frost)
+internal val NordDark = RubyColors(
+    zemin = Color(0xFF2E3440), // nord0
+    yuzey1 = Color(0xFF3B4252), // nord1
+    yuzey2 = Color(0xFF434C5E), // nord2
+    yuzey3 = Color(0xFF4C566A), // nord3
+    kenar = Color(0xFF5E6A82), // one step lighter than nord3
+    yazi = Color(0xFFECEFF4), // nord6
+    yazi2 = Color(0xFFB8C3D4), // muted Snow Storm for WCAG AA across nord0..nord2
+    ton = lerp(Color(0xFF2E3440), Color(0xFF88C0D0), 0.25f),
+    tonUstu = Color(0xFFE1F5FA),
+    vurgu = Color(0xFF88C0D0), // nord8 (Frost)
+    vurguUstu = Color(0xFF1E242E),
+    uyari = Color(0xFFEBCB8B), // nord13
+    kritik = Color(0xFFBF616A), // nord11
+    durumTamam = Color(0xFFA3BE8C), // nord14
+    durumBekliyor = Color(0xFFEBCB8B), // nord13
+)
+
+internal val NordLight = RubyColors(
+    zemin = Color(0xFFECEFF4), // nord6
+    yuzey1 = Color(0xFFE5E9F0), // nord5
+    yuzey2 = Color(0xFFF7F9FC), // elevated snow
+    yuzey3 = Color(0xFFD8DEE9), // nord4
+    kenar = Color(0xFFBAC4D6), // one step darker than nord4
+    yazi = Color(0xFF2E3440), // nord0
+    yazi2 = Color(0xFF4C566A), // nord3
+    ton = lerp(Color(0xFFECEFF4), Color(0xFF3F6C94), 0.25f),
+    tonUstu = Color(0xFF162B40),
+    vurgu = Color(0xFF3F6C94), // deep Frost for WCAG AA on Snow Storm
+    vurguUstu = Color(0xFFFFFFFF),
+    uyari = Color(0xFFB8860B),
+    kritik = Color(0xFFB44852),
+    durumTamam = Color(0xFF4F7A48),
+    durumBekliyor = Color(0xFFB8860B),
+)
+
+// Rosé Pine (MIT) — https://github.com/rose-pine/rose-pine-theme (main / Dawn)
+internal val RosePineDark = RubyColors(
+    zemin = Color(0xFF191724), // base
+    yuzey1 = Color(0xFF1F1D2E), // surface
+    yuzey2 = Color(0xFF26233A), // overlay
+    yuzey3 = Color(0xFF403D52), // highlight med
+    kenar = Color(0xFF524F67), // highlight high
+    yazi = Color(0xFFE0DEF4), // text
+    yazi2 = Color(0xFF908CAA), // subtle
+    ton = lerp(Color(0xFF191724), Color(0xFFEBBCBA), 0.25f),
+    tonUstu = Color(0xFFFCEAE9),
+    vurgu = Color(0xFFEBBCBA), // rose
+    vurguUstu = Color(0xFF191724), // base
+    uyari = Color(0xFFF6C177), // gold
+    kritik = Color(0xFFEB6F92), // love
+    durumTamam = Color(0xFF9CCFD8), // foam
+    durumBekliyor = Color(0xFFF6C177), // gold
+)
+
+internal val RosePineLight = RubyColors(
+    zemin = Color(0xFFFAF4ED), // base
+    yuzey1 = Color(0xFFF2E9E1), // overlay
+    yuzey2 = Color(0xFFFFFAF3), // surface
+    yuzey3 = Color(0xFFDFDAD9), // highlight med
+    kenar = Color(0xFFCECACD), // highlight high
+    yazi = Color(0xFF575279), // text
+    yazi2 = Color(0xFF666282), // adjusted subtle for WCAG AA on base & overlay
+    ton = lerp(Color(0xFFFAF4ED), Color(0xFFD7827E), 0.25f),
+    tonUstu = Color(0xFF4A1C20),
+    vurgu = Color(0xFFD7827E), // rose
+    vurguUstu = Color(0xFF23181C),
+    uyari = Color(0xFFEA9D34), // gold
+    kritik = Color(0xFFB4637A), // love
+    durumTamam = Color(0xFF56949F), // foam
+    durumBekliyor = Color(0xFFEA9D34), // gold
+)
+
+// Tokyo Night (MIT) — https://github.com/folke/tokyonight.nvim (Night / Day)
+internal val TokyoNightDark = RubyColors(
+    zemin = Color(0xFF16161E), // bg_dark
+    yuzey1 = Color(0xFF1A1B26), // bg
+    yuzey2 = Color(0xFF24283B), // storm bg
+    yuzey3 = Color(0xFF292E42), // bg_highlight
+    kenar = Color(0xFF414868), // terminal_black
+    yazi = Color(0xFFC0CAF5), // fg
+    yazi2 = Color(0xFFA9B1D6), // fg_dark
+    ton = lerp(Color(0xFF16161E), Color(0xFF7AA2F7), 0.25f),
+    tonUstu = Color(0xFFDCE8FE),
+    vurgu = Color(0xFF7AA2F7), // blue
+    vurguUstu = Color(0xFF15161E),
+    uyari = Color(0xFFE0AF68), // yellow
+    kritik = Color(0xFFF7768E), // red
+    durumTamam = Color(0xFF9ECE6A), // green
+    durumBekliyor = Color(0xFFE0AF68), // yellow
+)
+
+internal val TokyoNightLight = RubyColors(
+    zemin = Color(0xFFE1E2E7), // bg
+    yuzey1 = Color(0xFFE9EBEF), // surface low
+    yuzey2 = Color(0xFFF4F5F8), // elevated card
+    yuzey3 = Color(0xFFD0D5E3), // bg_dark
+    kenar = Color(0xFFB4B8CC), // one step darker than bg_dark
+    yazi = Color(0xFF343B58), // deep indigo-slate fg
+    yazi2 = Color(0xFF535A75), // muted indigo-slate for WCAG AA
+    ton = lerp(Color(0xFFE1E2E7), Color(0xFF3760BF), 0.25f),
+    tonUstu = Color(0xFF182C5C),
+    vurgu = Color(0xFF3760BF), // blue
+    vurguUstu = Color(0xFFFFFFFF),
+    uyari = Color(0xFF8C6C3E), // yellow
+    kritik = Color(0xFFF52A65), // red
+    durumTamam = Color(0xFF587539), // green
+    durumBekliyor = Color(0xFF8C6C3E), // yellow
+)
+
+/**
+ * Resolves static [RubyColors] for any [ThemePalette] + dark/light + [CatppuccinFlavor].
+ * For [ThemePalette.RUBY], resolves static [ColorSchemeId] (falling back to Tela if DINAMIK).
+ *
+ * Herhangi bir [ThemePalette] + koyu/açık + [CatppuccinFlavor] için sabit [RubyColors] döner.
+ * [ThemePalette.RUBY] için sabit [ColorSchemeId] çözer (DINAMIK ise Tela'ya düşer).
+ */
+fun paletteRubyColors(
+    palette: ThemePalette,
+    dark: Boolean,
+    catppuccinFlavor: CatppuccinFlavor = CatppuccinFlavor.MOCHA,
+    rubyScheme: ColorSchemeId = ColorSchemeId.TELA,
+): RubyColors = when (palette) {
+    ThemePalette.RUBY -> {
+        val pair = RubyColorSchemes[rubyScheme] ?: RubyColorSchemes.getValue(ColorSchemeId.TELA)
+        if (dark) pair.first else pair.second
+    }
+
+    ThemePalette.EVERFOREST -> if (dark) EverforestDark else EverforestLight
+
+    ThemePalette.CATPPUCCIN -> if (dark) {
+        when (catppuccinFlavor) {
+            CatppuccinFlavor.FRAPPE -> CatppuccinFrappe
+            CatppuccinFlavor.MACCHIATO -> CatppuccinMacchiato
+            CatppuccinFlavor.MOCHA -> CatppuccinMocha
+        }
+    } else {
+        CatppuccinLatte
+    }
+
+    ThemePalette.GRUVBOX -> if (dark) GruvboxDark else GruvboxLight
+    ThemePalette.NORD -> if (dark) NordDark else NordLight
+    ThemePalette.ROSE_PINE -> if (dark) RosePineDark else RosePineLight
+    ThemePalette.TOKYO_NIGHT -> if (dark) TokyoNightDark else TokyoNightLight
+}
+
+/**
+ * Linearly interpolates every token of [RubyColors] for smooth palette switches.
+ * Akıcı palet geçişleri için [RubyColors]'ın tüm token'larını doğrusal olarak ara değerler.
+ */
+internal fun lerpRubyColors(start: RubyColors, stop: RubyColors, fraction: Float): RubyColors {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t <= 0f) return start
+    if (t >= 1f) return stop
+    return RubyColors(
+        zemin = lerp(start.zemin, stop.zemin, t),
+        yuzey1 = lerp(start.yuzey1, stop.yuzey1, t),
+        yuzey2 = lerp(start.yuzey2, stop.yuzey2, t),
+        yuzey3 = lerp(start.yuzey3, stop.yuzey3, t),
+        kenar = lerp(start.kenar, stop.kenar, t),
+        yazi = lerp(start.yazi, stop.yazi, t),
+        yazi2 = lerp(start.yazi2, stop.yazi2, t),
+        ton = lerp(start.ton, stop.ton, t),
+        tonUstu = lerp(start.tonUstu, stop.tonUstu, t),
+        vurgu = lerp(start.vurgu, stop.vurgu, t),
+        vurguUstu = lerp(start.vurguUstu, stop.vurguUstu, t),
+        uyari = lerp(start.uyari, stop.uyari, t),
+        kritik = lerp(start.kritik, stop.kritik, t),
+        durumTamam = lerp(start.durumTamam, stop.durumTamam, t),
+        durumBekliyor = lerp(start.durumBekliyor, stop.durumBekliyor, t),
+    )
+}
 
 /**
  * Maps Android 12+ Material You dynamic colors onto RUBY tokens. Falls back to Tela below API 31.

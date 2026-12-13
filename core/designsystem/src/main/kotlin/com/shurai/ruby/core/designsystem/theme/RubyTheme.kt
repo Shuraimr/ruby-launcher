@@ -4,21 +4,28 @@ package com.shurai.ruby.core.designsystem.theme
 
 import android.content.Context
 import android.provider.Settings as AndroidSettings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.HapticsLevel
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.ThemePalette
 
 private val LocalRubyColors = staticCompositionLocalOf { TelaDark }
 private val LocalRubyMotion = staticCompositionLocalOf { RubyMotion(animationsEnabled = true) }
@@ -60,10 +67,14 @@ object RubyTheme {
         get() = LocalRubySystemAnimationsEnabled.current
 }
 
+private const val PALETTE_TRANSITION_MS = 300
+
 @Composable
 fun RubyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     scheme: ColorSchemeId = ColorSchemeId.TELA,
+    palette: ThemePalette = ThemePalette.RUBY,
+    catppuccinFlavor: CatppuccinFlavor = CatppuccinFlavor.MOCHA,
     font: FontChoice = FontChoice.INTER,
     animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
     hapticsLevel: HapticsLevel = HapticsLevel.LIGHT,
@@ -77,11 +88,20 @@ fun RubyTheme(
     }
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val colors = when (scheme) {
-        ColorSchemeId.DINAMIK -> remember(context, dark, configuration) { dynamicRubyColors(context, dark) }
+    val targetColors = when {
+        palette == ThemePalette.RUBY && scheme == ColorSchemeId.DINAMIK -> {
+            remember(context, dark, configuration) { dynamicRubyColors(context, dark) }
+        }
+
         else -> {
-            val pair = RubyColorSchemes[scheme] ?: RubyColorSchemes.getValue(ColorSchemeId.TELA)
-            if (dark) pair.first else pair.second
+            remember(palette, dark, catppuccinFlavor, scheme) {
+                paletteRubyColors(
+                    palette = palette,
+                    dark = dark,
+                    catppuccinFlavor = catppuccinFlavor,
+                    rubyScheme = scheme,
+                )
+            }
         }
     }
     val systemAnimationsEnabled = remember(context) { animatorScale(context) != 0f }
@@ -93,6 +113,30 @@ fun RubyTheme(
             animationsEnabled = enabled,
             speedMultiplier = if (enabled) animationSpeed.multiplier else 0f,
         )
+    }
+
+    // Smoothly interpolate all color tokens over 300 ms when the palette/theme changes;
+    // snap immediately when animations are disabled.
+    // Palet/tema değişince tüm renk token'ları 300 ms'de yumuşak geçer; animasyon kapalıysa anında değişir.
+    var fromColors by remember { mutableStateOf(targetColors) }
+    var toColors by remember { mutableStateOf(targetColors) }
+    val colorProgress = remember { Animatable(1f) }
+    LaunchedEffect(targetColors, motion.animationsEnabled) {
+        if (!motion.animationsEnabled) {
+            fromColors = targetColors
+            toColors = targetColors
+            colorProgress.snapTo(1f)
+        } else if (toColors != targetColors) {
+            fromColors = lerpRubyColors(fromColors, toColors, colorProgress.value)
+            toColors = targetColors
+            colorProgress.snapTo(0f)
+            colorProgress.animateTo(1f, motion.tweenSpec(PALETTE_TRANSITION_MS))
+        }
+    }
+    val colors = if (!motion.animationsEnabled) {
+        targetColors
+    } else {
+        lerpRubyColors(fromColors, toColors, colorProgress.value)
     }
     val corners = remember(uiCornerPercent) {
         val clamped = uiCornerPercent.coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)

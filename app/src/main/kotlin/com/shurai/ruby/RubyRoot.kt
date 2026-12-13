@@ -30,7 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -39,10 +39,13 @@ import com.shurai.ruby.core.designsystem.icon.AppIconLoader
 import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
 import com.shurai.ruby.core.designsystem.theme.RubyMotion
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.WallpaperColorMatcher
 import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
+import com.shurai.ruby.core.designsystem.wallpaper.WallpaperDimScrim
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.platform.WallpaperSource
 import com.shurai.ruby.feature.drawer.ui.DrawerOverlay
 import com.shurai.ruby.feature.drawer.ui.rememberDrawerController
 import com.shurai.ruby.feature.home.ui.HomeScreen
@@ -55,8 +58,11 @@ import com.shurai.ruby.feature.settings.ui.HiddenAppsScreen
 import com.shurai.ruby.feature.settings.ui.SearchSettingsScreen
 import com.shurai.ruby.feature.settings.ui.SettingsScreen
 import com.shurai.ruby.feature.settings.ui.UpdatesScreen
+import com.shurai.ruby.feature.settings.ui.WallpaperAdjustScreen
 import com.shurai.ruby.feature.settings.ui.WallpaperStyleScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
 
@@ -64,6 +70,7 @@ sealed interface RubyRoute {
     data object Home : RubyRoute
     data object Settings : RubyRoute
     data object WallpaperStyle : RubyRoute
+    data object WallpaperAdjust : RubyRoute
     data object GridSettings : RubyRoute
     data object HiddenApps : RubyRoute
     data object Gestures : RubyRoute
@@ -81,11 +88,15 @@ fun RubyRoot(
 ) {
     val settingsRepository: SettingsRepository = koinInject()
     val iconLoader: AppIconLoader = koinInject()
+    val wallpaperSource: WallpaperSource = koinInject()
     val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = Settings())
+    val systemWallpaperColors by wallpaperSource.colors.collectAsStateWithLifecycle()
 
     RubyTheme(
         themeMode = settings.themeMode,
         scheme = settings.colorScheme,
+        palette = settings.themePalette,
+        catppuccinFlavor = settings.catppuccinFlavor,
         font = settings.font,
         animationSpeed = settings.animationSpeed,
         hapticsLevel = settings.haptics,
@@ -93,8 +104,51 @@ fun RubyRoot(
     ) {
         val isDark = RubyTheme.isDark
         val motion = RubyTheme.motion
+        val hostView = LocalView.current
         LaunchedEffect(isDark) {
             onDarkThemeChanged(isDark)
+        }
+
+        // Re-match wallpaper colors in the background whenever auto-palette is enabled and the
+        // wallpaper changes (including external system wallpaper changes). Never alters ThemeMode.
+        // Otomatik palet açıkken duvar kâğıdı değiştiğinde (sistem duvar kâğıdı dahil) arka planda
+        // renk eşlemesi yapar; ThemeMode'u asla değiştirmez.
+        LaunchedEffect(
+            settings.autoPaletteFromWallpaper,
+            settings.wallpaperKind,
+            settings.wallpaperPhotoVersion,
+            systemWallpaperColors,
+        ) {
+            if (!settings.autoPaletteFromWallpaper) return@LaunchedEffect
+            val pixels = when (settings.wallpaperKind) {
+                WallpaperKind.PHOTO -> wallpaperSource.readPhotoSamplePixels(WallpaperColorMatcher.SAMPLE_SIZE)
+                    ?: WallpaperColorMatcher.pixelsForRubyCrystal(isDark)
+
+                WallpaperKind.SYSTEM -> WallpaperColorMatcher.pixelsFromSwatches(
+                    listOfNotNull(
+                        systemWallpaperColors.primary,
+                        systemWallpaperColors.secondary,
+                        systemWallpaperColors.tertiary,
+                    ),
+                )
+
+                WallpaperKind.RUBY -> WallpaperColorMatcher.pixelsForRubyCrystal(isDark)
+            }
+            val match = withContext(Dispatchers.Default) {
+                WallpaperColorMatcher.matchPixels(pixels)
+            }
+            val alreadyApplied = settings.themePalette == match.palette &&
+                (match.palette != com.shurai.ruby.core.model.ThemePalette.RUBY || settings.colorScheme == match.colorScheme) &&
+                (match.palette != com.shurai.ruby.core.model.ThemePalette.CATPPUCCIN || settings.catppuccinFlavor == match.catppuccinFlavor) &&
+                settings.extractedWallpaperColors == match.dominantColorsArgb
+            if (!alreadyApplied) {
+                settingsRepository.applyAutoMatchedPalette(
+                    palette = match.palette,
+                    colorScheme = match.colorScheme,
+                    catppuccinFlavor = match.catppuccinFlavor,
+                    extractedColors = match.dominantColorsArgb,
+                )
+            }
         }
 
         CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
@@ -103,6 +157,8 @@ fun RubyRoot(
             val drawerController = rememberDrawerController()
             val homeDragController = rememberHomeDragController()
             val wallpaperParallax = remember { mutableFloatStateOf(0.5f) }
+            var wallpaperCurrentPage by remember { mutableIntStateOf(0) }
+            var wallpaperPageCount by remember { mutableIntStateOf(1) }
             val gestureScope = rememberCoroutineScope()
             var searchOpen by remember { mutableStateOf(false) }
             var searchInitialQuery by remember { mutableStateOf<String?>(null) }
@@ -195,30 +251,35 @@ fun RubyRoot(
                     when (route) {
                         RubyRoute.Home -> NavEntry(route) {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                // SYSTEM draws nothing, so the transparent window shows the system wallpaper.
-                                // RUBY crystal gets subtle internal horizontal parallax on page scroll (draw phase only).
-                                // SYSTEM hiçbir şey çizmez; şeffaf pencere sistem duvar kâğıdını gösterir.
-                                // RUBY kristali sayfa kaydırmasıyla hafif yatay paralaks alır (yalnız çizim aşaması).
+                                // Apply user fine-tuning adjustments (pan/zoom, blur, dim, saturation, scroll mode)
+                                // to RUBY crystal and PHOTO; SYSTEM applies dim scrim and WallpaperManager offsets.
+                                // İnce ayarları (konum/yakınlaştırma, bulanıklık, karartma, doygunluk, kaydırma)
+                                // RUBY kristal ve PHOTO'ya uygula; SYSTEM karartma ve WallpaperManager kaydırması alır.
+                                val wallpaperAdjustments = settings.wallpaperAdjustments()
                                 when (settings.wallpaperKind) {
                                     WallpaperKind.RUBY -> RubyWallpaper(
                                         dark = isDark,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer {
-                                                val p = wallpaperParallax.floatValue
-                                                if (p != 0.5f) {
-                                                    val shiftRange = size.width * 0.04f
-                                                    scaleX = 1.08f
-                                                    scaleY = 1.04f
-                                                    translationX = (0.5f - p) * shiftRange * 2f
-                                                }
-                                            },
-                                    )
-                                    WallpaperKind.PHOTO -> PhotoWallpaper(
-                                        version = settings.wallpaperPhotoVersion,
+                                        adjustments = wallpaperAdjustments,
+                                        scrollProgress = wallpaperParallax.floatValue,
+                                        currentPage = wallpaperCurrentPage,
+                                        pageCount = wallpaperPageCount,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    WallpaperKind.SYSTEM -> Unit
+
+                                    WallpaperKind.PHOTO -> PhotoWallpaper(
+                                        version = settings.wallpaperPhotoVersion,
+                                        dark = isDark,
+                                        adjustments = wallpaperAdjustments,
+                                        scrollProgress = wallpaperParallax.floatValue,
+                                        currentPage = wallpaperCurrentPage,
+                                        pageCount = wallpaperPageCount,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    WallpaperKind.SYSTEM -> WallpaperDimScrim(
+                                        dimPercent = wallpaperAdjustments.effectiveDimPercent(isDark),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                 }
 
                                 HomeScreen(
@@ -243,6 +304,20 @@ fun RubyRoot(
                                     openWidgetPickerSignal = openWidgetPickerSignal,
                                     dragController = homeDragController,
                                     onPagerScrollProgress = { wallpaperParallax.floatValue = it },
+                                    onPagerPageState = { progress, currentPage, pageCount ->
+                                        wallpaperParallax.floatValue = progress
+                                        wallpaperCurrentPage = currentPage
+                                        wallpaperPageCount = pageCount
+                                        if (settings.wallpaperKind == WallpaperKind.SYSTEM) {
+                                            wallpaperSource.updateSystemWallpaperOffset(
+                                                windowToken = hostView.windowToken,
+                                                scrollProgress = progress,
+                                                currentPage = currentPage,
+                                                pageCount = pageCount,
+                                                scrollMode = settings.wallpaperScrollMode,
+                                            )
+                                        }
+                                    },
                                     onSearchPillBoundsChanged = { searchPillBounds = it },
                                     searchOpenProgress = { searchOpenProgress.floatValue },
                                 )
@@ -307,8 +382,13 @@ fun RubyRoot(
                         RubyRoute.WallpaperStyle -> NavEntry(route) {
                             WallpaperStyleScreen(
                                 onBack = ::popRoute,
+                                onOpenWallpaperAdjust = { pushRoute(RubyRoute.WallpaperAdjust) },
                                 refreshSignal = refreshSystemSignal,
                             )
+                        }
+
+                        RubyRoute.WallpaperAdjust -> NavEntry(route) {
+                            WallpaperAdjustScreen(onBack = ::popRoute)
                         }
 
                         RubyRoute.GridSettings -> NavEntry(route) {

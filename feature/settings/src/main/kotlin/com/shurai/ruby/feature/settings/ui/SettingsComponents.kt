@@ -59,13 +59,16 @@ import com.shurai.ruby.core.designsystem.component.LocalRubyBottomSheetDismiss
 import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyBottomSheet
 import com.shurai.ruby.core.designsystem.component.RubyScrim
+import com.shurai.ruby.core.designsystem.component.RubySlider
 import com.shurai.ruby.core.designsystem.component.rubyMenuPressHighlight
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
+import com.shurai.ruby.core.designsystem.wallpaper.WallpaperDimScrim
 import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
@@ -79,7 +82,10 @@ import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
+import com.shurai.ruby.core.model.WallpaperScrollMode
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
@@ -717,18 +723,118 @@ internal fun SystemWallpaperSwatch(
     }
 }
 
-/** Draws the chosen RUBY wallpaper kind at any size. / Seçilen RUBY duvar kâğıdı türünü her boyutta çizer. */
+/** Draws the chosen RUBY wallpaper kind at any size, optionally with fine-tuning adjustments. / Seçilen duvar kâğıdı türünü her boyutta, isteğe bağlı ince ayarlarla çizer. */
 @Composable
 internal fun WallpaperKindPreview(
     kind: WallpaperKind,
     photoVersion: Long,
     systemWallpaperColors: SystemWallpaperColors,
     modifier: Modifier = Modifier,
+    adjustments: WallpaperAdjustments = WallpaperAdjustments.NONE,
 ) {
+    val isDark = RubyTheme.isDark
     when (kind) {
-        WallpaperKind.RUBY -> RubyWallpaper(dark = RubyTheme.isDark, modifier = modifier)
-        WallpaperKind.SYSTEM -> SystemWallpaperSwatch(wallpaperColors = systemWallpaperColors, modifier = modifier)
-        WallpaperKind.PHOTO -> PhotoWallpaper(version = photoVersion, modifier = modifier)
+        WallpaperKind.RUBY -> RubyWallpaper(
+            dark = isDark,
+            adjustments = adjustments,
+            modifier = modifier,
+        )
+
+        WallpaperKind.SYSTEM -> Box(modifier = modifier) {
+            SystemWallpaperSwatch(
+                wallpaperColors = systemWallpaperColors,
+                modifier = Modifier.fillMaxSize(),
+            )
+            WallpaperDimScrim(
+                dimPercent = adjustments.effectiveDimPercent(isDark),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        WallpaperKind.PHOTO -> PhotoWallpaper(
+            version = photoVersion,
+            dark = isDark,
+            adjustments = adjustments,
+            modifier = modifier,
+        )
+    }
+}
+
+/**
+ * Grouped `yuzey2` card housing a [RubySlider] with live value label and left/right endpoint labels.
+ * Shared by Wallpaper & style (UI/icon corners) and Wallpaper adjust (blur/dim/saturation).
+ *
+ * Canlı değer etiketi ve sol/sağ uç etiketleriyle [RubySlider] barındıran `yuzey2` kart.
+ * Duvar kâğıdı ve stil ile Duvar kâğıdı ayarları ekranlarında ortak kullanılır.
+ */
+@Composable
+internal fun SettingsSliderCard(
+    title: String,
+    valueLabel: String,
+    leftLabel: String,
+    rightLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val colors = RubyTheme.colors
+    SettingsGroupCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.yazi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = valueLabel,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.vurgu,
+                    maxLines = 1,
+                )
+            }
+            RubySlider(
+                value = value,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = leftLabel,
+                    fontSize = 12.sp,
+                    color = colors.yazi2,
+                    maxLines = 1,
+                )
+                Text(
+                    text = rightLabel,
+                    fontSize = 12.sp,
+                    color = colors.yazi2,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -736,6 +842,47 @@ internal fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
     ThemeMode.SYSTEM -> R.string.settings_theme_system
     ThemeMode.DARK -> R.string.settings_theme_dark
     ThemeMode.LIGHT -> R.string.settings_theme_light
+}
+
+internal fun themePaletteLabelRes(palette: ThemePalette): Int = when (palette) {
+    ThemePalette.RUBY -> R.string.settings_palette_ruby
+    ThemePalette.EVERFOREST -> R.string.settings_palette_everforest
+    ThemePalette.CATPPUCCIN -> R.string.settings_palette_catppuccin
+    ThemePalette.GRUVBOX -> R.string.settings_palette_gruvbox
+    ThemePalette.NORD -> R.string.settings_palette_nord
+    ThemePalette.ROSE_PINE -> R.string.settings_palette_rose_pine
+    ThemePalette.TOKYO_NIGHT -> R.string.settings_palette_tokyo_night
+}
+
+internal fun catppuccinFlavorLabelRes(flavor: CatppuccinFlavor): Int = when (flavor) {
+    CatppuccinFlavor.FRAPPE -> R.string.settings_catppuccin_frappe
+    CatppuccinFlavor.MACCHIATO -> R.string.settings_catppuccin_macchiato
+    CatppuccinFlavor.MOCHA -> R.string.settings_catppuccin_mocha
+}
+
+internal fun wallpaperScrollModeLabelRes(mode: WallpaperScrollMode): Int = when (mode) {
+    WallpaperScrollMode.FIXED -> R.string.settings_wallpaper_scroll_fixed
+    WallpaperScrollMode.PARALLAX -> R.string.settings_wallpaper_scroll_parallax
+    WallpaperScrollMode.PAGE -> R.string.settings_wallpaper_scroll_page
+}
+
+@Composable
+internal fun matchedThemeDisplayName(
+    palette: ThemePalette,
+    colorScheme: ColorSchemeId?,
+    catppuccinFlavor: CatppuccinFlavor?,
+): String = when (palette) {
+    ThemePalette.RUBY -> {
+        val schemeName = stringResource(colorSchemeLabelRes(colorScheme ?: ColorSchemeId.TELA))
+        stringResource(R.string.settings_palette_ruby_scheme_name, schemeName)
+    }
+
+    ThemePalette.CATPPUCCIN -> {
+        val flavorName = stringResource(catppuccinFlavorLabelRes(catppuccinFlavor ?: CatppuccinFlavor.MOCHA))
+        stringResource(R.string.settings_palette_catppuccin_flavor_name, flavorName)
+    }
+
+    else -> stringResource(themePaletteLabelRes(palette))
 }
 
 internal fun colorSchemeLabelRes(scheme: ColorSchemeId): Int = when (scheme) {

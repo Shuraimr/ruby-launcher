@@ -31,6 +31,79 @@ enum class WallpaperKind {
 /** New colour schemes are added here and in core:designsystem's scheme map. / Yeni renk şemaları buraya ve core:designsystem şema haritasına eklenir. */
 enum class ColorSchemeId { TELA, YAKUT, GECE, LAVANTA, KEHRIBAR, DINAMIK }
 
+/**
+ * Built-in theme palettes. RUBY keeps the classic ColorSchemeId behaviour; every other palette
+ * derives all RubyColors tokens (base, surfaces, borders, text, accent, tones) from its own official
+ * MIT-licensed palette.
+ *
+ * Yerleşik tema paletleri. RUBY klasik ColorSchemeId davranışını korur; diğer her palet tüm
+ * RubyColors token'larını (zemin, yüzeyler, kenar, yazı, vurgu, ton) kendi resmî MIT lisanslı
+ * paletinden türetir.
+ */
+enum class ThemePalette {
+    RUBY,
+    EVERFOREST,
+    CATPPUCCIN,
+    GRUVBOX,
+    NORD,
+    ROSE_PINE,
+    TOKYO_NIGHT,
+}
+
+/**
+ * Dark-mode flavour for Catppuccin. Light mode always uses Catppuccin Latte.
+ * Catppuccin koyu mod tadı. Açık mod her zaman Catppuccin Latte kullanır.
+ */
+enum class CatppuccinFlavor { FRAPPE, MACCHIATO, MOCHA }
+
+/**
+ * How the home screen wallpaper responds to horizontal page scrolling.
+ * Ana ekran duvar kâğıdının yatay sayfa kaydırmasına nasıl tepki vereceği.
+ */
+enum class WallpaperScrollMode { FIXED, PARALLAX, PAGE }
+
+/**
+ * Visual fine-tuning parameters applied to the home wallpaper (RUBY crystal, PHOTO, and dim/scroll
+ * on SYSTEM).
+ *
+ * Ana ekran duvar kâğıdına uygulanan ince ayar parametreleri (RUBY kristal, PHOTO ve SYSTEM'de
+ * karartma/kaydırma).
+ */
+data class WallpaperAdjustments(
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val zoom: Float = Settings.DEFAULT_WALLPAPER_ZOOM,
+    val blur: Int = Settings.DEFAULT_WALLPAPER_BLUR,
+    val dim: Int = Settings.DEFAULT_WALLPAPER_DIM,
+    val saturation: Int = Settings.DEFAULT_WALLPAPER_SATURATION,
+    val scrollMode: WallpaperScrollMode = WallpaperScrollMode.PARALLAX,
+    val autoDimDark: Boolean = true,
+) {
+    /**
+     * Effective dim percentage (0..80): adds +35 in dark theme when [autoDimDark] is enabled.
+     * Etkin karartma yüzdesi (0..80): [autoDimDark] açıksa koyu temada +%35 ekler.
+     */
+    fun effectiveDimPercent(dark: Boolean): Int {
+        val base = dim.coerceIn(Settings.MIN_WALLPAPER_DIM, Settings.MAX_WALLPAPER_DIM)
+        return if (dark && autoDimDark) {
+            (base + Settings.WALLPAPER_DARK_AUTO_DIM_BONUS).coerceAtMost(Settings.MAX_WALLPAPER_DIM)
+        } else {
+            base
+        }
+    }
+
+    companion object {
+        /** Default user wallpaper settings. / Varsayılan kullanıcı duvar kâğıdı ayarları. */
+        val DEFAULT = WallpaperAdjustments()
+
+        /** Neutral adjustments (no dim, blur, zoom or auto-dim) for raw previews. / Ham önizlemeler için etkisiz ayarlar. */
+        val NONE = WallpaperAdjustments(
+            scrollMode = WallpaperScrollMode.FIXED,
+            autoDimDark = false,
+        )
+    }
+}
+
 /** Visual rendering style applied to app icons. / Uygulama simgelerine uygulanan görsel stil. */
 enum class IconStyle { DEPTH, TONAL, GLASS, SYSTEM, ORIGINAL }
 
@@ -120,6 +193,20 @@ object SearchProviderIds {
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorScheme: ColorSchemeId = ColorSchemeId.TELA,
+    /** Active theme palette; RUBY preserves ColorSchemeId, others override all tokens. / Etkin tema paleti; RUBY şemayı korur, diğerleri tüm token'ları belirler. */
+    val themePalette: ThemePalette = ThemePalette.RUBY,
+    /** Dark-mode Catppuccin flavour (light mode always uses Latte). / Koyu mod Catppuccin tadı (açık mod hep Latte). */
+    val catppuccinFlavor: CatppuccinFlavor = CatppuccinFlavor.MOCHA,
+    /** Automatically picks the closest palette/scheme from the wallpaper. / Duvar kâğıdına en yakın palet/şemayı otomatik seçer. */
+    val autoPaletteFromWallpaper: Boolean = false,
+    /** Last manually selected palette, restored when autoPaletteFromWallpaper turns off. / Otomatik tema kapatılınca dönülecek son elle seçilen palet. */
+    val manualThemePalette: ThemePalette = ThemePalette.RUBY,
+    /** Last manually selected RUBY color scheme, restored when autoPaletteFromWallpaper turns off. / Otomatik tema kapatılınca dönülecek son elle seçilen RUBY şeması. */
+    val manualColorScheme: ColorSchemeId = ColorSchemeId.TELA,
+    /** Last manually selected Catppuccin flavour, restored when autoPaletteFromWallpaper turns off. / Otomatik tema kapatılınca dönülecek son elle seçilen Catppuccin tadı. */
+    val manualCatppuccinFlavor: CatppuccinFlavor = CatppuccinFlavor.MOCHA,
+    /** Dominant ARGB colors extracted from the current wallpaper (up to 4). / Mevcut duvar kâğıdından çıkarılan baskın ARGB renkler (en çok 4). */
+    val extractedWallpaperColors: List<Int> = emptyList(),
     val iconStyle: IconStyle = IconStyle.DEPTH,
     /** Corner radius percentage for ROUNDED app icons (0 = square, 50 = circle). / ROUNDED simgelerin köşe yüzdesi (0 = kare, 50 = daire). */
     val iconCornerPercent: Int = DEFAULT_ICON_CORNER_PERCENT,
@@ -129,6 +216,22 @@ data class Settings(
     val wallpaperKind: WallpaperKind = WallpaperKind.RUBY,
     /** Bumped on every new photo so cached bitmaps reload. / Her yeni fotoğrafta artar; önbellekteki görsel yenilenir. */
     val wallpaperPhotoVersion: Long = 0L,
+    /** Normalized horizontal pan (-1..1) for RUBY/PHOTO wallpaper. / Yatay konum kaydırması (-1..1). */
+    val wallpaperOffsetX: Float = 0f,
+    /** Normalized vertical pan (-1..1) for RUBY/PHOTO wallpaper. / Dikey konum kaydırması (-1..1). */
+    val wallpaperOffsetY: Float = 0f,
+    /** Wallpaper zoom scale (1.0..3.0). / Duvar kâğıdı yakınlaştırma (1,0..3,0). */
+    val wallpaperZoom: Float = DEFAULT_WALLPAPER_ZOOM,
+    /** Wallpaper blur percentage (0..100, maps up to 40 dp on API 31+). / Bulanıklık yüzdesi (0..100, API 31+ en çok 40 dp). */
+    val wallpaperBlur: Int = DEFAULT_WALLPAPER_BLUR,
+    /** Wallpaper dimming percentage (0..80). / Karartma yüzdesi (0..80). */
+    val wallpaperDim: Int = DEFAULT_WALLPAPER_DIM,
+    /** Wallpaper saturation percentage (0..200, 100 = normal). / Doygunluk yüzdesi (0..200, 100 = normal). */
+    val wallpaperSaturation: Int = DEFAULT_WALLPAPER_SATURATION,
+    /** Wallpaper horizontal scroll mode on home pages. / Ana ekran sayfalarında duvar kâğıdı kaydırma kipi. */
+    val wallpaperScrollMode: WallpaperScrollMode = WallpaperScrollMode.PARALLAX,
+    /** Automatically adds +35% dim (capped at 80%) in dark theme. / Koyu temada karartmaya +%35 ekler (üst sınır 80). */
+    val wallpaperAutoDimDark: Boolean = true,
     val iconShape: IconShape = IconShape.ROUNDED,
     val iconSize: IconSize = IconSize.MEDIUM,
     val labels: IconLabels = IconLabels.SHOW,
@@ -170,6 +273,17 @@ data class Settings(
     /** The "make RUBY default" card was closed by the user. / "RUBY'yi varsayılan yap" kartı kullanıcı tarafından kapatıldı. */
     val defaultHomePromptDismissed: Boolean = false,
 ) {
+    fun wallpaperAdjustments(): WallpaperAdjustments = WallpaperAdjustments(
+        offsetX = wallpaperOffsetX,
+        offsetY = wallpaperOffsetY,
+        zoom = wallpaperZoom,
+        blur = wallpaperBlur,
+        dim = wallpaperDim,
+        saturation = wallpaperSaturation,
+        scrollMode = wallpaperScrollMode,
+        autoDimDark = wallpaperAutoDimDark,
+    )
+
     companion object {
         val GRID_COLUMN_OPTIONS = listOf(4, 5)
         val GRID_ROW_OPTIONS = listOf(4, 5, 6)
@@ -179,5 +293,20 @@ data class Settings(
         const val MIN_UI_CORNER_PERCENT = 0
         const val MAX_UI_CORNER_PERCENT = 100
         const val DEFAULT_UI_CORNER_PERCENT = 100
+        const val MIN_WALLPAPER_OFFSET = -1f
+        const val MAX_WALLPAPER_OFFSET = 1f
+        const val MIN_WALLPAPER_ZOOM = 1f
+        const val MAX_WALLPAPER_ZOOM = 3f
+        const val DEFAULT_WALLPAPER_ZOOM = 1f
+        const val MIN_WALLPAPER_BLUR = 0
+        const val MAX_WALLPAPER_BLUR = 100
+        const val DEFAULT_WALLPAPER_BLUR = 0
+        const val MIN_WALLPAPER_DIM = 0
+        const val MAX_WALLPAPER_DIM = 80
+        const val DEFAULT_WALLPAPER_DIM = 0
+        const val WALLPAPER_DARK_AUTO_DIM_BONUS = 35
+        const val MIN_WALLPAPER_SATURATION = 0
+        const val MAX_WALLPAPER_SATURATION = 200
+        const val DEFAULT_WALLPAPER_SATURATION = 100
     }
 }
