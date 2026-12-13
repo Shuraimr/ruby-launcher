@@ -21,6 +21,9 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 Sıra kullanıcının onayıyla kesinleşir. Her madde önce Figma (`206:2`), onay, sonra brif ve kod. Her push otomatik sürüm olur.
 1. [ ] **Dock v5:** kullanıcı mevcut dock'u beğenmedi (düz kutu Material değil, az uygulama, sönük). Seçenek panosu Figma `243:3675` (A kapsız 5'li, B Expressive araç çubuğu + FAB, C kapsız 5'li + altta arama çubuğu). Seçimden sonra tek kaynağa işlenip kodlanacak; dock 4 → 5 uygulama, yedek/taşıma dahil.
 2. [ ] v0.4.0 telefon denemesinden gelen hatalar (kullanıcının listesi).
+   - [x] Çekmece arama alanı: hızlı yazımda ilk harf sona kayıyordu ("ygulamau"); filtre metni eşzamanlı Compose durumuna alındı, X önce metni siler (derlendi, telefonda doğrulanmadı)
+2a. [ ] **HyperOS esinli düzenleme modu ve klasörler** (kullanıcı isteği, 2026-12-13, referans `docs/referans/hyperos/`): Figma seçenek panosu `247:4021` (D1 düzenleme modu, D2 küçük 1×1 klasör, D3 perdesiz açık klasör, D4 Ara uzun basış). Onay bekliyor; onaydan sonra tek kaynağa (E04/E06 + açık satır) işlenip kodlanacak. Büyük 2×2 klasör seçenek olarak kalır.
+2b. [ ] **Ara hapına uzun basış = son 4 uygulama** (kullanıcı isteği, 2026-12-13): klasör benzeri açılır kart, son kullanılan 4 uygulama. Dock v5 seçimine bağlı (B'de hap yalnız sayfa noktası olur, uzun basış arama düğmesine geçer). Önce Figma, onay, sonra kod.
 3. [ ] Başka uygulamaların widget'ları (AppWidgetHost) ve kısıtlı izin rehberi (Play dışı kurulumda bildirim/erişilebilirlik izni).
 4. [ ] Cam simge stilinde gerçek bulanıklık: Haze kütüphanesi (yeni bağımlılık, kullanıcı onayı gerekli).
 5. [ ] Simge paketleri (ADW/Nova) ve Özel alan (Private Space, Android 15+).

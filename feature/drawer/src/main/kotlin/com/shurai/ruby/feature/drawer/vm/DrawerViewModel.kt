@@ -7,6 +7,10 @@ package com.shurai.ruby.feature.drawer.vm
 import android.content.Intent
 import android.graphics.Rect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -133,7 +137,17 @@ class DrawerViewModel(
     private val selectedTab = MutableStateFlow(DrawerTab.PERSONAL)
     private val appMenu = MutableStateFlow<DrawerAppMenuState?>(null)
     private val hiddenSheetOpen = MutableStateFlow(false)
-    private val filterQuery = MutableStateFlow("")
+    /**
+     * Filter text lives in Compose snapshot state, not a StateFlow: the field must read back the exact
+     * value it just wrote in the same frame. A Flow round-trip (combine -> stateIn -> collect) lags a
+     * frame, so the field briefly sees a stale value, drops the IME composing region and fast typing
+     * scrambles letters ("uygulama" -> "uy glau").
+     * Filtre metni StateFlow'da değil Compose snapshot durumunda: alan, yazdığı değeri aynı karede geri
+     * okumalı. Flow gidiş-dönüşü bir kare gecikir; alan kısa süre eski değeri görür, klavyenin composing
+     * bölgesi düşer ve hızlı yazımda harfler karışır ("uygulama" -> "uy glau").
+     */
+    var filterQuery by mutableStateOf("")
+        private set
     private val isFilterActive = MutableStateFlow(false)
     private val voiceIntent = MutableStateFlow<Intent?>(null)
     private val installTimes = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -181,7 +195,7 @@ class DrawerViewModel(
         selectedTab,
         appMenu,
         hiddenSheetOpen,
-        filterQuery,
+        snapshotFlow { filterQuery }.distinctUntilChanged(),
         isFilterActive,
     ) { tab, menu, hiddenOpen, query, filterActive ->
         LocalUiState(tab, menu, hiddenOpen, query, filterActive)
@@ -307,18 +321,18 @@ class DrawerViewModel(
 
             is DrawerEvent.FilterQueryChanged -> {
                 isFilterActive.value = true
-                filterQuery.value = event.value
+                filterQuery = event.value
             }
 
             DrawerEvent.ClearFilter -> {
-                filterQuery.value = ""
+                filterQuery = ""
                 isFilterActive.value = false
             }
 
             DrawerEvent.LaunchFirstFilteredApp -> {
                 val first = uiState.value.apps.firstOrNull() ?: return
                 appMenu.value = null
-                filterQuery.value = ""
+                filterQuery = ""
                 isFilterActive.value = false
                 viewModelScope.launch {
                     val launched = appLauncher.launch(first.key, null)
@@ -330,7 +344,7 @@ class DrawerViewModel(
                 menuLoadJob?.cancel()
                 appMenu.value = null
                 hiddenSheetOpen.value = false
-                filterQuery.value = ""
+                filterQuery = ""
                 isFilterActive.value = false
             }
         }

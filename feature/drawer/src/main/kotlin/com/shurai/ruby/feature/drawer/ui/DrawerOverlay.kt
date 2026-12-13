@@ -176,7 +176,7 @@ fun DrawerOverlay(
         when {
             state.appMenu != null -> viewModel.onEvent(DrawerEvent.DismissAppMenu)
             state.hiddenSheetOpen -> viewModel.onEvent(DrawerEvent.DismissHiddenSheet)
-            state.isFilterActive || state.filterQuery.isNotEmpty() -> viewModel.onEvent(DrawerEvent.ClearFilter)
+            state.isFilterActive || viewModel.filterQuery.isNotEmpty() -> viewModel.onEvent(DrawerEvent.ClearFilter)
             else -> onDismiss()
         }
     }
@@ -361,7 +361,9 @@ fun DrawerOverlay(
             // Opaque yuzey1 sheet translated in draw phase only (no backdrop dim, no per-frame relayout).
             // Opak yuzey1 katman yalnız çizim aşamasında kayar (arka plan karartma ve yeniden yerleşim yok).
             DrawerContent(
-                state = state,
+                // Field text read synchronously from the ViewModel (see DrawerViewModel.filterQuery).
+                // Alan metni ViewModel'den eşzamanlı okunur (bkz. DrawerViewModel.filterQuery).
+                state = state.copy(filterQuery = viewModel.filterQuery),
                 gridState = gridState,
                 onEvent = { event ->
                     if (event is DrawerEvent.OpenAppMenu && state.canAddToHome) {
@@ -673,7 +675,17 @@ fun DrawerContent(
             voiceSearchAvailable = state.voiceSearchAvailable,
             onActivateFilter = { onEvent(DrawerEvent.ActivateFilter) },
             onFilterQueryChange = { onEvent(DrawerEvent.FilterQueryChanged(it)) },
-            onClearFilter = { onEvent(DrawerEvent.ClearFilter) },
+            // X first clears the typed text and keeps the field and keyboard; a second tap on the empty
+            // field closes the filter. The drawer itself stays open either way.
+            // X önce yazılanı siler, alan ve klavye kalır; boş alanda ikinci dokunuş süzgeci kapatır.
+            // Çekmecenin kendisi her iki durumda da açık kalır.
+            onClearFilter = {
+                if (state.filterQuery.isNotEmpty()) {
+                    onEvent(DrawerEvent.FilterQueryChanged(""))
+                } else {
+                    onEvent(DrawerEvent.ClearFilter)
+                }
+            },
             onSubmitFilter = {
                 if (state.apps.isNotEmpty()) {
                     onEvent(DrawerEvent.LaunchFirstFilteredApp)
