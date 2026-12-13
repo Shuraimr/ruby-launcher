@@ -17,6 +17,15 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
 - [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
 
+## Sonraki geliştirme: v0.5 (plan, 2026-12-13)
+Sıra kullanıcının onayıyla kesinleşir. Her madde önce Figma (`206:2`), onay, sonra brif ve kod. Her push otomatik sürüm olur.
+1. [ ] **Dock v5:** kullanıcı mevcut dock'u beğenmedi (düz kutu Material değil, az uygulama, sönük). Seçenek panosu Figma `243:3675` (A kapsız 5'li, B Expressive araç çubuğu + FAB, C kapsız 5'li + altta arama çubuğu). Seçimden sonra tek kaynağa işlenip kodlanacak; dock 4 → 5 uygulama, yedek/taşıma dahil.
+2. [ ] v0.4.0 telefon denemesinden gelen hatalar (kullanıcının listesi).
+3. [ ] Başka uygulamaların widget'ları (AppWidgetHost) ve kısıtlı izin rehberi (Play dışı kurulumda bildirim/erişilebilirlik izni).
+4. [ ] Cam simge stilinde gerçek bulanıklık: Haze kütüphanesi (yeni bağımlılık, kullanıcı onayı gerekli).
+5. [ ] Simge paketleri (ADW/Nova) ve Özel alan (Private Space, Android 15+).
+6. [ ] Baseline Profile + açılış ölçümü (akıcılık).
+
 ## Arama (görev 06b, Figma `206:2` E14–E17 ve E24–E25, 2026-12-13, telefonda doğrulanmadı)
 - [x] Derleme, birim testleri ve ekran görüntüleri 70–78 Figma ile karşılaştırıldı (dock B ve cümle düzeni başlıklar sonradan eşitlendi)
 - [ ] Telefonda: hap → kap dönüşümüyle açılış/kapanış, kaydırırken hap yalnız noktalar, klavye üstündeki alan
@@ -35,10 +44,6 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Klasör oluşturma/açma/ad değiştirme/çözülme
 - [ ] Varsayılan düzene dön: Xiaomi'de kategori dağılımı mantıklı mı
 - [ ] Sayfa kaydırma ile yukarı/aşağı hareketleri karışıyor mu
-
-## v0.3.0 sonrası (kullanıcıya yeniden sor)
-- [ ] Başka uygulamaların widget'ları (AppWidgetHost)
-- [ ] Kısıtlı izin rehberi (Play dışı kurulumda bildirim/erişilebilirlik izni engelleniyor)
 
 ## v0.2.0 (2026-12-12, telefonda doğrulanmadı)
 - [ ] Widget'lar (müzik, takvim, saat, pil, hızlı ayarlar, kişiler) telefonda: bildirim erişimi, takvim ve Bluetooth izinleri
