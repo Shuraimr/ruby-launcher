@@ -187,6 +187,27 @@ class HomeRepository(
     /** Removes any home item (app, folder or widget). / Herhangi bir ana ekran öğesini kaldırır. */
     suspend fun removeItem(itemId: Long) = remove(itemId)
 
+    /**
+     * Removes multiple home items (apps, folders, widgets) using the same removal path as [remove]
+     * and compacts any pages left empty afterwards.
+     *
+     * Birden çok ana ekran öğesini (uygulama, klasör, widget) [remove] ile aynı yoldan kaldırır
+     * ve boşalan sayfaları temizler.
+     */
+    suspend fun removeItems(itemIds: Collection<Long>) = mutex.withLock {
+        if (itemIds.isEmpty()) return@withLock
+        val idSet = itemIds.toSet()
+        val rows = dao.items().filter { it.id in idSet }
+        val folderIds = rows.mapNotNull { if (it.type == TYPE_FOLDER) it.folderId else null }.distinct()
+        val nonFolderIds = rows.mapNotNull { if (it.type != TYPE_FOLDER) it.id else null }
+        for (folderId in folderIds) {
+            dao.deleteFolder(folderId)
+        }
+        if (nonFolderIds.isNotEmpty()) {
+            dao.deleteItems(nonFolderIds)
+        }
+    }
+
     suspend fun remove(itemId: Long) = mutex.withLock {
         val row = dao.items().firstOrNull { it.id == itemId } ?: return@withLock
         val folderId = row.folderId

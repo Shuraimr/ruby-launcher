@@ -639,7 +639,6 @@ class EkranGoruntusuTest {
             iconCornerPercent = 50,
             dockItems = dock,
             gridItems = grid,
-            voiceSearchAvailable = true,
         )
     }
 
@@ -1386,6 +1385,154 @@ class EkranGoruntusuTest {
             },
             Description.createTestDescription(EkranGoruntusuTest::class.java, "aramaAcilisYarim"),
         ).evaluate()
+    }
+
+    // 07 (v5 D1–D4): edit mode (idle, 2 selected, light), 1×1 small folders home,
+    // scrimless open folder (dark & light), and Search-pill long-press Recent 4 apps card.
+    // 07 (v5 D1–D4): düzenleme modu (boşta, 2 seçili, açık tema), 1×1 küçük klasörlü ana ekran,
+    // perdesiz açık klasör (koyu ve açık) ve Ara hapı uzun basış Son 4 uygulama kartı.
+    @Test
+    fun duzenlemeModuVeKlasorlerV5() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+
+        fun appEntry(pkg: String, label: String) =
+            AppEntry(AppKey("com.fake.$pkg", "com.fake.$pkg.Main", 0L), label, isWork = false)
+
+        fun appSlot(id: Long, pkg: String, label: String, x: Int, y: Int) = HomeGridSlot.App(
+            placedItemId = id,
+            entry = appEntry(pkg, label),
+            x = x,
+            y = y,
+        )
+
+        val socialApps = listOf(
+            appEntry("wa", "WhatsApp"),
+            appEntry("tg", "Telegram"),
+            appEntry("ig", "Instagram"),
+            appEntry("dc", "Discord"),
+            appEntry("sig", "Signal"),
+            appEntry("x", "X"),
+            appEntry("red", "Reddit"),
+            appEntry("li", "LinkedIn"),
+        )
+        val prodApps = listOf(
+            appEntry("gmail", "Gmail"),
+            appEntry("drive", "Drive"),
+            appEntry("notion", "Notion"),
+            appEntry("obs", "Obsidian"),
+        )
+        val photoApps = listOf(
+            appEntry("photos", "Fotoğraflar"),
+            appEntry("gal", "Galeri"),
+            appEntry("cam", "Kamera"),
+            appEntry("snap", "Snapseed"),
+        )
+
+        val dock5 = listOf(
+            appSlot(1L, "phone", "Telefon", 0, 0),
+            appSlot(2L, "sms", "Mesajlar", 1, 0),
+            appSlot(3L, "browser", "Tarayıcı", 2, 0),
+            appSlot(4L, "gallery", "Galeri", 3, 0),
+            appSlot(5L, "music", "Müzik", 4, 0),
+        )
+
+        // D1 layout: Clock + Battery widgets, 1×1 small folder + apps with several empty cells visible.
+        // D1 düzeni: Saat + Pil widget'ları, 1×1 küçük klasör + uygulamalar ve görünür boş hücreler.
+        val editPage = listOf(
+            HomeGridSlot.Widget(801L, WidgetKind.CLOCK, x = 0, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(802L, WidgetKind.BATTERY, x = 2, y = 0, spanX = 2, spanY = 2),
+            appSlot(810L, "calendar", "Takvim", 0, 2),
+            HomeGridSlot.Folder(
+                placedItemId = 811L,
+                name = "Sosyal",
+                apps = socialApps,
+                x = 1,
+                y = 2,
+                spanX = 1,
+                spanY = 1,
+            ),
+            appSlot(812L, "notes", "Notlar", 0, 4),
+            appSlot(813L, "musicapp", "Müzik", 2, 4),
+            appSlot(814L, "clockapp", "Saat", 3, 4),
+        )
+        val extraPage = listOf(appSlot(820L, "maps", "Haritalar", 0, 4))
+        val editBase = HomeUiState(
+            atAGlance = AtAGlanceInfo("Cumartesi, 12 Aralık", "07:30"),
+            glanceEnabled = false,
+            gridColumns = 4,
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+            dockItems = dock5,
+            gridItems = editPage,
+            pages = listOf(editPage, extraPage, extraPage),
+            initialPage = 0,
+            editMode = true,
+        )
+
+        // 80: D1 edit mode (no selection, dark).
+        captureHomeShot("80-duzenleme-modu", editBase, widgets, iconLoader, dark = true)
+
+        // 81: D1 edit mode with 2 items selected -> "Ana ekrandan kaldır (2)" kritik pill.
+        captureHomeShot(
+            name = "81-duzenleme-modu-secili",
+            state = editBase.copy(selectedItemIds = setOf(810L, 811L)),
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 82: D1 edit mode (light theme).
+        captureHomeShot("82-duzenleme-modu-acik", editBase, widgets, iconLoader, dark = false)
+
+        // 83: D2 home screen with translucent 1×1 small folders alongside apps, widgets and 5-icon dock.
+        val smallFoldersPage = listOf(
+            HomeGridSlot.Widget(831L, WidgetKind.CLOCK, x = 0, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(832L, WidgetKind.BATTERY, x = 2, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Folder(833L, "Sosyal", socialApps, x = 0, y = 2, spanX = 1, spanY = 1),
+            HomeGridSlot.Folder(834L, "Üretkenlik", prodApps, x = 1, y = 2, spanX = 1, spanY = 1),
+            appSlot(835L, "calendar", "Takvim", 2, 2),
+            HomeGridSlot.Folder(836L, "Fotoğraf", photoApps, x = 0, y = 3, spanX = 1, spanY = 1),
+            appSlot(837L, "calendar2", "Takvim", 0, 4),
+            appSlot(838L, "clockapp", "Saat", 1, 4),
+            appSlot(839L, "notes", "Notlar", 2, 4),
+            appSlot(840L, "musicapp", "Müzik", 3, 4),
+        )
+        val smallFoldersHome = editBase.copy(
+            editMode = false,
+            gridItems = smallFoldersPage,
+            pages = listOf(smallFoldersPage, extraPage, extraPage),
+        )
+        captureHomeShot("83-kucuk-klasorler", smallFoldersHome, widgets, iconLoader, dark = true)
+
+        // 84 & 85: D3 scrimless & cardless open folder (dark & light); labels forced on even if home hides them.
+        val scrimlessOpenFolderHome = smallFoldersHome.copy(
+            showLabels = false,
+            openFolder = OpenFolderState(
+                placedItemId = 833L,
+                name = "Sosyal",
+                apps = socialApps,
+            ),
+        )
+        captureHomeShot("84-klasor-acik-perdesiz", scrimlessOpenFolderHome, widgets, iconLoader, dark = true)
+        captureHomeShot("85-klasor-acik-perdesiz-acik", scrimlessOpenFolderHome, widgets, iconLoader, dark = false)
+
+        // 86: D4 Search-pill long-press Recent 4 apps card above the 5-icon dock (grid & widgets at 35%).
+        val recentCardPage = listOf(
+            HomeGridSlot.Widget(851L, WidgetKind.CLOCK, x = 0, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(852L, WidgetKind.BATTERY, x = 2, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(853L, WidgetKind.MUSIC, x = 0, y = 2, spanX = 4, spanY = 2),
+            appSlot(854L, "calendar", "Takvim", 0, 4),
+            appSlot(855L, "notes", "Notlar", 1, 4),
+        )
+        val recentCardHome = smallFoldersHome.copy(
+            gridItems = recentCardPage,
+            pages = listOf(recentCardPage, extraPage),
+            recentAppsOpen = true,
+            recentApps = socialApps.take(4),
+        )
+        captureHomeShot("86-son-kullanilanlar", recentCardHome, widgets, iconLoader, dark = true)
     }
 
     private fun fakeSearchFiles(): List<SearchResult.FileItem> = listOf(

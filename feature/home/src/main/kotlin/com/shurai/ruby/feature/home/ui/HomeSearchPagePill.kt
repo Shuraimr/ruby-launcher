@@ -78,7 +78,7 @@ import kotlin.math.roundToInt
  * - Right (multi-page only): niri/DMS page indicator dots (5 dp passive `yazi2` 50%, 14×5 dp active `vurgu`).
  *
  * Pressing the search side springs the pill 40 -> 44 dp with `ton`/`tonUstu` and light haptic feedback;
- * tapping opens global search via container transform; long-pressing launches voice search.
+ * tapping opens global search via container transform; long-pressing opens the Recent 4 apps card (D4).
  * Swiping home pages collapses the search side and expands the dots (6 dp, 7 dp gap, 20..42 dp flowing pill),
  * restoring "Search" ~350 ms after scrolling settles.
  *
@@ -88,7 +88,7 @@ import kotlin.math.roundToInt
  * - Sağ (çok sayfada): niri/DMS sayfa göstergesi (5 dp pasif `yazi2` %50, 14×5 dp etkin `vurgu`).
  *
  * "Ara" tarafına basınca hap 40 → 44 dp (yay) büyür, `ton`/`tonUstu` olur ve hafif titreşim verir;
- * dokununca kap dönüşümüyle genel aramayı, uzun basınca sesli aramayı açar.
+ * dokununca kap dönüşümüyle genel aramayı, uzun basınca son kullanılan 4 uygulama kartını (D4) açar.
  * Sayfa kaydırırken "Ara" içeri çekilir, noktalar büyüyüp akar; durduktan ~350 ms sonra "Ara" geri açılır.
  */
 @Composable
@@ -97,9 +97,8 @@ internal fun HomeSearchPagePill(
     currentPage: Int,
     pageOffsetFraction: Float,
     isScrolling: Boolean,
-    voiceSearchAvailable: Boolean,
     onSearchClick: () -> Unit,
-    onVoiceSearchClick: () -> Unit,
+    onLongPress: () -> Unit,
     onSelectPage: (Int) -> Unit,
     onBoundsChanged: (Rect) -> Unit,
     modifier: Modifier = Modifier,
@@ -164,11 +163,10 @@ internal fun HomeSearchPagePill(
     )
 
     val currentOnSearchClick by rememberUpdatedState(onSearchClick)
-    val currentOnVoiceClick by rememberUpdatedState(onVoiceSearchClick)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentOnSelectPage by rememberUpdatedState(onSelectPage)
     val currentPageState by rememberUpdatedState(currentPage)
     val pageCountState by rememberUpdatedState(pageCount)
-    val voiceAvailableState by rememberUpdatedState(voiceSearchAvailable)
 
     val swipeThresholdPx = with(density) { PILL_SWIPE_THRESHOLD_DP.dp.toPx() }
     val touchSlopPx = viewConfig.touchSlop
@@ -258,13 +256,11 @@ internal fun HomeSearchPagePill(
                                             finishedBeforeTimeout = true
                                         }
                                         if (!finishedBeforeTimeout) {
-                                            // Genuine long-press timeout while finger is held down.
-                                            // Parmak basılıyken gerçek uzun basma zaman aşımı.
+                                            // Genuine long-press timeout while finger is held down: open Recent 4 card.
+                                            // Parmak basılıyken gerçek uzun basma: Son kullanılan 4 kartını aç.
                                             isSearchPressed = false
-                                            if (voiceAvailableState) {
-                                                haptics.longPress()
-                                                currentOnVoiceClick()
-                                            }
+                                            haptics.longPress()
+                                            currentOnLongPress()
                                             waitForUpOrCancellation()
                                         } else {
                                             isSearchPressed = false

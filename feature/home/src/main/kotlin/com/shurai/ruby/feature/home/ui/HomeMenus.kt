@@ -1,12 +1,13 @@
 // Home screen overlays using 05a's RubyScrim + RubyAnimatedPopup:
-// app long-press menu (icon lifted ×1.1 above scrim), empty-space menu, widget menu (with 2 dp ton
-// highlight & resize handle), folder menu, and open folder card (corner 28, inline rename, scrollable 4-col grid).
+// app long-press menu (icon lifted ×1.1 above scrim), widget menu (with 2 dp ton highlight & resize
+// handle), folder menu (rename, Small/Large size segment, remove), and D3 scrimless open folder.
 //
 // 05a'nın RubyScrim + RubyAnimatedPopup bileşenleriyle ana ekran katmanları:
-// uygulama menüsü (simge ×1.1 kalkar), boş alan menüsü, widget menüsü (2 dp ton çerçeve ve boyut tutamacı),
-// klasör menüsü ve açık klasör kartı (köşe 28, satır içi ad düzenleme, kaydırılabilir 4 sütunlu ızgara).
+// uygulama menüsü (simge ×1.1 kalkar), widget menüsü (2 dp ton çerçeve ve boyut tutamacı),
+// klasör menüsü (yeniden adlandır, Küçük/Büyük boyut segmenti, kaldır) ve D3 perdesiz açık klasör.
 package com.shurai.ruby.feature.home.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -21,7 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -49,13 +52,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,9 +88,9 @@ import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyScrim
-import com.shurai.ruby.core.designsystem.component.RubySwitch
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
@@ -94,7 +101,6 @@ import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.vm.AppMenuState
 import com.shurai.ruby.feature.home.vm.FolderMenuState
 import com.shurai.ruby.feature.home.vm.MenuAnchor
-import com.shurai.ruby.feature.home.vm.MenuPoint
 import com.shurai.ruby.feature.home.vm.OpenFolderState
 import com.shurai.ruby.feature.home.vm.ShortcutRow
 import com.shurai.ruby.feature.home.vm.WidgetMenuState
@@ -353,104 +359,6 @@ private fun MenuFooterButton(
 }
 
 /**
- * Long-press menu on empty home space: 248 dp card expanding from the touched point via [RubyAnimatedPopup].
- * Boş ana ekran alanına uzun basma menüsü: dokunulan noktadan [RubyAnimatedPopup] ile açılan 248 dp kart.
- */
-@Composable
-internal fun HomeEmptySpaceMenuOverlay(
-    visible: Boolean,
-    point: MenuPoint,
-    layoutLocked: Boolean,
-    onDismiss: () -> Unit,
-    onExitFinished: () -> Unit,
-    onAddWidget: () -> Unit,
-    onWallpaper: () -> Unit,
-    onSettings: () -> Unit,
-    onToggleLock: (Boolean) -> Unit = {},
-) {
-    val colors = RubyTheme.colors
-    val density = LocalDensity.current
-    val statusTopPx = WindowInsets.statusBars.getTop(density)
-    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val marginPx = with(density) { 12.dp.roundToPx() }
-    val menuWidthPx = with(density) { 248.dp.roundToPx() }
-    var menuSize by remember { mutableStateOf(IntSize.Zero) }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val screenW = constraints.maxWidth
-        val screenH = constraints.maxHeight
-        val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
-        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 216.dp.roundToPx() }
-        val minY = statusTopPx + marginPx
-        val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
-        val menuX = (point.x.roundToInt() - effectiveW / 2)
-            .coerceIn(marginPx, (screenW - marginPx - effectiveW).coerceAtLeast(marginPx))
-        val menuY = (point.y.roundToInt() - effectiveH / 2).coerceIn(minY, maxY)
-
-        val pivotX = ((point.x - menuX) / effectiveW.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
-        val pivotY = ((point.y - menuY) / effectiveH.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
-
-        RubyScrim(visible = visible, onClick = onDismiss, alpha = 0.5f)
-
-        Box(modifier = Modifier.offset { IntOffset(menuX, menuY) }) {
-            RubyAnimatedPopup(
-                visible = visible,
-                transformOrigin = TransformOrigin(pivotX, pivotY),
-                onExitFinished = onExitFinished,
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .width(248.dp)
-                        .onSizeChanged { menuSize = it }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                    shape = RubyTheme.corners.shape(20.dp),
-                    color = colors.yuzey2,
-                    border = BorderStroke(1.dp, colors.kenar),
-                    shadowElevation = 6.dp,
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        if (!layoutLocked) {
-                            EmptyMenuRow(
-                                icon = RubyIcons.Widgets,
-                                label = stringResource(R.string.home_menu_add_widget),
-                                onClick = onAddWidget,
-                            )
-                            HorizontalDivider(thickness = 1.dp, color = colors.kenar)
-                        }
-                        EmptyMenuRow(
-                            icon = RubyIcons.Wallpaper,
-                            label = stringResource(R.string.home_menu_wallpaper),
-                            onClick = onWallpaper,
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = colors.kenar)
-                        EmptyMenuRow(
-                            icon = RubyIcons.Settings,
-                            label = stringResource(R.string.home_menu_settings),
-                            onClick = onSettings,
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = colors.kenar)
-                        // Lock toggle lives here too (Figma E06) so the layout can be frozen without opening Settings.
-                        // Kilit anahtarı burada da var (Figma E06): Ayarlar'a girmeden düzen dondurulabilsin.
-                        EmptyMenuRow(
-                            icon = RubyIcons.Lock,
-                            label = stringResource(R.string.home_menu_lock_layout),
-                            onClick = { onToggleLock(!layoutLocked) },
-                            trailing = {
-                                RubySwitch(checked = layoutLocked, onCheckedChange = null)
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * Long-press menu for a placed widget: highlights the widget with a 2 dp `ton` border + bottom
  * 40×6 dp `ton` resize handle (for resizable Music & Calendar widgets) and shows size/remove actions.
  *
@@ -584,8 +492,8 @@ internal fun HomeWidgetMenuOverlay(
 }
 
 /**
- * Long-press menu for a folder (1×1 or 2×2): rename, toggle 1×1 ↔ 2×2 size, remove from home.
- * Klasör uzun basma menüsü (1×1 veya 2×2): yeniden adlandır, 1×1 ↔ 2×2 boyut değişimi, ekrandan al.
+ * Long-press menu for a folder (1×1 or 2×2): rename, Small/Large segmented size control (D2), remove from home.
+ * Klasör uzun basma menüsü (1×1 veya 2×2): yeniden adlandır, Küçük/Büyük boyut segmenti (D2), ekrandan al.
  */
 @Composable
 internal fun HomeFolderMenuOverlay(
@@ -604,7 +512,7 @@ internal fun HomeFolderMenuOverlay(
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
     val gapPx = with(density) { 10.dp.roundToPx() }
     val marginPx = with(density) { 12.dp.roundToPx() }
-    val menuWidthPx = with(density) { 224.dp.roundToPx() }
+    val menuWidthPx = with(density) { 244.dp.roundToPx() }
     var menuSize by remember { mutableStateOf(IntSize.Zero) }
     val isLarge = state.spanX >= 2 && state.spanY >= 2
 
@@ -613,7 +521,7 @@ internal fun HomeFolderMenuOverlay(
         val screenH = constraints.maxHeight
         val anchorCenterX = ((state.anchor.left + state.anchor.right) * 0.5f).roundToInt()
         val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
-        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 156.dp.roundToPx() }
+        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 196.dp.roundToPx() }
         val minY = statusTopPx + marginPx
         val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
         val aboveY = state.anchor.top.roundToInt() - gapPx - effectiveH
@@ -638,7 +546,7 @@ internal fun HomeFolderMenuOverlay(
             ) {
                 Surface(
                     modifier = Modifier
-                        .width(224.dp)
+                        .width(244.dp)
                         .onSizeChanged { menuSize = it }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -658,13 +566,13 @@ internal fun HomeFolderMenuOverlay(
                         )
                         if (!layoutLocked) {
                             HorizontalDivider(thickness = 1.dp, color = colors.kenar)
-                            EmptyMenuRow(
-                                icon = RubyIcons.AspectRatio,
-                                label = stringResource(
-                                    if (isLarge) R.string.folder_action_size_small else R.string.folder_action_size_large,
-                                ),
-                                onClick = {
-                                    if (isLarge) onResize(1, 1) else onResize(2, 2)
+                            FolderSizeSegmentRow(
+                                isLarge = isLarge,
+                                onSelectSmall = {
+                                    if (isLarge) onResize(1, 1) else onDismiss()
+                                },
+                                onSelectLarge = {
+                                    if (!isLarge) onResize(2, 2) else onDismiss()
                                 },
                             )
                             HorizontalDivider(thickness = 1.dp, color = colors.kenar)
@@ -678,6 +586,106 @@ internal fun HomeFolderMenuOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FolderSizeSegmentRow(
+    isLarge: Boolean,
+    onSelectSmall: () -> Unit,
+    onSelectLarge: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val haptics = rememberRubyHaptics()
+    val pill = corners.pill
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = RubyIcons.AspectRatio,
+                contentDescription = null,
+                tint = colors.yazi2,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.folder_action_size),
+                color = colors.yazi2,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(pill)
+                .background(colors.yuzey3)
+                .border(BorderStroke(1.dp, colors.kenarInce), pill)
+                .padding(3.dp)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FolderSizeSegmentOption(
+                label = stringResource(R.string.folder_size_small),
+                selected = !isLarge,
+                onClick = {
+                    haptics.tick()
+                    onSelectSmall()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            FolderSizeSegmentOption(
+                label = stringResource(R.string.folder_size_large),
+                selected = isLarge,
+                onClick = {
+                    haptics.tick()
+                    onSelectLarge()
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FolderSizeSegmentOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val pill = RubyTheme.corners.pill
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(pill)
+            .background(if (selected) colors.ton else Color.Transparent)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) colors.tonUstu else colors.yazi2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -717,13 +725,13 @@ private fun EmptyMenuRow(
 }
 
 /**
- * Open folder card (Figma D): [RubyScrim] + [FolderContainerTransform] growing out of the tapped folder tile,
- * `yuzey2` corner 28 card, tap-to-edit title saving on IME Done, scrollable 4-column app grid,
- * long-press for app menu or drag out to remove from folder onto home.
+ * Open folder overlay (D3, Figma v5): scrimless and cardless over the bare wallpaper while home
+ * items fade out behind it. Left-aligned 36 sp Regular title (36 dp start inset, tap to edit inline)
+ * over a scrollable 4-column app grid that always shows labels with a soft readability shadow.
  *
- * Açık klasör kartı (Figma D): dokunulan klasör kutusunun içinden büyüyen [RubyScrim] + [FolderContainerTransform],
- * köşe 28 `yuzey2` kart, dokununca satır içi düzenlenip Tamam'da kaydedilen başlık, kaydırılabilir
- * 4 sütunlu simge ızgarası, uzun basmada menü ve dışarı sürükleyerek klasörden çıkarma.
+ * Açık klasör katmanı (D3, Figma v5): ana ekran öğeleri solarken doğrudan duvar kâğıdının üstünde
+ * perdesiz ve kartsız görünür. Solda 36 sp Regular başlık (36 dp sol kenar, dokununca satır içi
+ * düzenleme) ve altında etiketleri her zaman okunurluk gölgesiyle gösteren 4 sütunlu simge ızgarası.
  */
 @Composable
 internal fun HomeFolderOverlay(
@@ -733,9 +741,9 @@ internal fun HomeFolderOverlay(
     iconShape: IconShape,
     iconCornerPercent: Int,
     iconSize: Dp,
-    showLabels: Boolean,
     badgedPackages: Set<String>,
     layoutLocked: Boolean,
+    onProgressChanged: (Float) -> Unit,
     onDismiss: () -> Unit,
     onExitFinished: () -> Unit,
     onRename: (String) -> Unit,
@@ -743,11 +751,26 @@ internal fun HomeFolderOverlay(
     onAppLongClick: (AppEntry, MenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val motion = RubyTheme.motion
+    val density = LocalDensity.current
     val untitled = stringResource(R.string.home_folder_untitled)
     var editing by remember(folder.placedItemId, folder.startEditing) { mutableStateOf(folder.startEditing) }
     var draftName by remember(folder.placedItemId, folder.name) { mutableStateOf(folder.name) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val currentOnProgressChanged by rememberUpdatedState(onProgressChanged)
+
+    // Subtle dark drop shadow in dark theme so light text remains readable on bright photo wallpapers.
+    // Koyu temadaki açık yazının parlak fotoğraf duvar kâğıtlarında okunması için hafif okunurluk gölgesi.
+    val readabilityShadow = if (RubyTheme.isDark) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.35f),
+            offset = Offset(0f, with(density) { 1.dp.toPx() }),
+            blurRadius = with(density) { 4.dp.toPx() },
+        )
+    } else {
+        null
+    }
 
     fun commitRename() {
         editing = false
@@ -764,25 +787,16 @@ internal fun HomeFolderOverlay(
         }
     }
 
-    // Title row and app grid; shared by the container transform and the fallback popup.
-    // Başlık satırı ve simge ızgarası; kap dönüşümü ile yedek açılır pencere ortak kullanır.
+    // Cardless title + 4-column app grid; shared by the container transform and the fallback popup.
+    // Kartsız başlık ve 4 sütunlu simge ızgarası; kap dönüşümü ile yedek açılır katman ortak kullanır.
     val panelContent: @Composable () -> Unit = {
-        Column(modifier = Modifier.padding(18.dp)) {
-            // Folder title row: tap to edit inline, save on keyboard Done.
-            // Klasör başlık satırı: dokun → satır içi düzenleme, klavye Tamam'da kaydet.
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Left-aligned 36 sp Regular title (36 dp start padding); tap to edit inline.
+            // Solda 36 sp Regular başlık (36 dp sol kenar); dokununca satır içi düzenleme açılır.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 44.dp)
-                    .clip(RubyTheme.corners.shape(12.dp))
-                    .then(
-                        if (!editing && !layoutLocked) {
-                            Modifier.clickable(role = Role.Button) { editing = true }
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(start = 36.dp, end = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (editing) {
@@ -790,9 +804,11 @@ internal fun HomeFolderOverlay(
                         value = draftName,
                         onValueChange = { draftName = it },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
+                        textStyle = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Normal,
                             color = colors.yazi,
+                            shadow = readabilityShadow,
                         ),
                         cursorBrush = SolidColor(colors.vurgu),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -802,8 +818,12 @@ internal fun HomeFolderOverlay(
                                 if (draftName.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.folder_name_placeholder),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.yazi2,
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontSize = 36.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = colors.yazi2,
+                                            shadow = readabilityShadow,
+                                        ),
                                     )
                                 }
                                 inner()
@@ -813,6 +833,7 @@ internal fun HomeFolderOverlay(
                             .weight(1f)
                             .focusRequester(focusRequester),
                     )
+                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -824,41 +845,46 @@ internal fun HomeFolderOverlay(
                             imageVector = RubyIcons.Check,
                             contentDescription = null,
                             tint = colors.vurgu,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 } else {
                     Text(
                         text = folder.name.ifBlank { untitled },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.yazi,
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = colors.yazi,
+                            shadow = readabilityShadow,
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .clip(RubyTheme.corners.shape(12.dp))
+                            .then(
+                                if (!layoutLocked) {
+                                    Modifier.clickable(role = Role.Button) { editing = true }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(vertical = 4.dp),
                     )
-                    if (!layoutLocked) {
-                        Icon(
-                            imageVector = RubyIcons.Edit,
-                            contentDescription = stringResource(R.string.folder_action_rename),
-                            tint = colors.yazi2,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // 4-column app grid; scrolls internally when a folder holds many apps.
-            // 4 sütunlu simge ızgarası; uzun klasörlerde kendi içinde kayar.
+            // 4-column app grid; labels are always visible inside an open folder even when hidden on home.
+            // 4 sütunlu simge ızgarası; ana ekranda etiket kapalı olsa bile açık klasörde etiket görünür.
             val rows = folder.apps.chunked(4)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .padding(horizontal = 20.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 rows.forEach { rowApps ->
                     Row(
@@ -878,7 +904,7 @@ internal fun HomeFolderOverlay(
                                         iconShape = iconShape,
                                         iconCornerPercent = iconCornerPercent,
                                         iconSize = iconSize,
-                                        showLabels = showLabels,
+                                        labelShadow = readabilityShadow,
                                         hasBadge = entry.key.packageName in badgedPackages,
                                         onClick = { onAppClick(entry.key) },
                                         onLongClick = { anchor -> onAppLongClick(entry, anchor) },
@@ -892,13 +918,25 @@ internal fun HomeFolderOverlay(
         }
     }
 
-    RubyScrim(
-        visible = visible,
-        onClick = {
-            if (editing) commitRename()
-            onDismiss()
-        },
-        alpha = 0.55f,
+    // Transparent full-screen touch target behind the folder: tapping any empty space dismisses it.
+    // Klasörün arkasında tam ekran şeffaf dokunma alanı: herhangi bir boşluğa dokunmak klasörü kapatır.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (visible) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            if (editing) commitRename()
+                            onDismiss()
+                        },
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 
     val source = folder.anchor
@@ -910,19 +948,40 @@ internal fun HomeFolderOverlay(
             iconStyle = iconStyle,
             iconShape = iconShape,
             iconCornerPercent = iconCornerPercent,
-            onPanelTap = { if (editing) commitRename() },
+            onProgressChanged = onProgressChanged,
             onExitFinished = onExitFinished,
             content = panelContent,
         )
         return
     }
 
-    // Fallback without a known tile position (e.g. a folder just created by dragging): plain centred popup.
-    // Kutunun konumu bilinmiyorsa (ör. sürükleyerek yeni oluşturulan klasör): ortada düz açılır pencere.
+    // Fallback without a known tile position (e.g. a folder just created by dragging or preview state):
+    // centered cardless content with RubyAnimatedPopup driving home fade progress.
+    // Kutunun konumu bilinmiyorsa (ör. yeni klasör ya da önizleme): ortada kartsız RubyAnimatedPopup.
+    val fallbackProgress = remember { Animatable(if (visible && !motion.animationsEnabled) 1f else 0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            if (motion.animationsEnabled) {
+                fallbackProgress.animateTo(1f, motion.menuEnter())
+            } else {
+                fallbackProgress.snapTo(1f)
+            }
+        } else {
+            if (motion.animationsEnabled) {
+                fallbackProgress.animateTo(0f, motion.menuExit())
+            } else {
+                fallbackProgress.snapTo(0f)
+            }
+        }
+    }
+    LaunchedEffect(fallbackProgress) {
+        snapshotFlow { fallbackProgress.value }.collect { value ->
+            currentOnProgressChanged(value.coerceIn(0f, 1f))
+        }
+    }
+
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         RubyAnimatedPopup(
@@ -930,19 +989,10 @@ internal fun HomeFolderOverlay(
             transformOrigin = TransformOrigin.Center,
             onExitFinished = onExitFinished,
         ) {
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 360.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { if (editing) commitRename() },
-                    ),
-                shape = RubyTheme.corners.shape(28.dp),
-                color = colors.yuzey2,
-                border = BorderStroke(1.dp, colors.kenar),
-                shadowElevation = 8.dp,
+                    .widthIn(max = 420.dp),
             ) {
                 panelContent()
             }
@@ -957,7 +1007,7 @@ private fun FolderAppIconCell(
     iconShape: IconShape,
     iconCornerPercent: Int,
     iconSize: Dp,
-    showLabels: Boolean,
+    labelShadow: Shadow?,
     hasBadge: Boolean,
     onClick: () -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
@@ -969,12 +1019,13 @@ private fun FolderAppIconCell(
         style = iconStyle,
         onClick = onClick,
         onLongClick = { anchor?.let(onLongClick) },
-        showLabel = showLabels,
-        onWallpaper = false,
+        showLabel = true,
+        onWallpaper = true,
         iconShape = iconShape,
         cornerPercent = iconCornerPercent,
         iconSize = iconSize,
         badge = hasBadge,
+        labelShadow = labelShadow,
         modifier = Modifier.onGloballyPositioned { coords ->
             val rect = coords.boundsInRoot()
             anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)

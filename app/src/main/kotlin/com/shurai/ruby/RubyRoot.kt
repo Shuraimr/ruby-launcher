@@ -235,6 +235,7 @@ fun RubyRoot(
                                     },
                                     onOpenSettings = { pushRoute(RubyRoute.Settings) },
                                     onOpenWallpaperStyle = { pushRoute(RubyRoute.WallpaperStyle) },
+                                    onOpenEffects = { pushRoute(RubyRoute.Settings) },
                                     onRequestDefaultHome = onRequestDefaultHome,
                                     homeResetSignal = homeResetSignal,
                                     refreshSystemSignal = refreshSystemSignal,

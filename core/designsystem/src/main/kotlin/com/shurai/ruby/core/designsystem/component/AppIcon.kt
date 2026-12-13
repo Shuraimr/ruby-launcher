@@ -283,6 +283,7 @@ fun AppIcon(
     cornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     iconSize: Dp = AppIconDefaults.IconSize,
     badge: Boolean = false,
+    labelShadow: Shadow? = null,
 ) {
     val colors = RubyTheme.colors
     val haptics = rememberRubyHaptics()
@@ -292,7 +293,7 @@ fun AppIcon(
             action()
         }
     }
-    val shadow = if (onWallpaper && RubyTheme.isDark) {
+    val shadow = labelShadow ?: if (onWallpaper && RubyTheme.isDark) {
         Shadow(color = colors.zemin.copy(alpha = 0.7f), offset = Offset(0f, 1f), blurRadius = 4f)
     } else {
         null

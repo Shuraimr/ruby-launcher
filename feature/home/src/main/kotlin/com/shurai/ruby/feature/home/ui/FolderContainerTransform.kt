@@ -1,11 +1,12 @@
-// Container transform for opening a folder: the folder tile itself grows into the open folder card.
-// Klasör açılışı için kap dönüşümü: klasör kutusunun kendisi büyüyüp açık klasör kartına dönüşür.
+// Container transform for opening a folder (D3, scrimless & cardless): the folder content itself
+// scales smoothly out of the tapped folder tile over the bare wallpaper and shrinks back on close.
+//
+// Klasör açılışı için kap dönüşümü (D3, perdesiz ve kartsız): klasör içeriği doğrudan duvar kâğıdı
+// üstünde dokunulan klasör kutusundan ölçeklenerek büyür, kapanırken ona geri küçülür.
 package com.shurai.ruby.feature.home.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,15 +15,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -40,24 +36,16 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Grows the open folder out of the tapped folder tile, like iOS and Pixel launchers, instead of popping a
- * separate card over it. The container's bounds, corner and colour morph from the tile to the centred card;
- * the tile's 2×2 preview fades out early and the folder content fades in once the container is large enough
- * to read. Closing runs the same path backwards, so the folder shrinks back into its tile.
+ * Scales the cardless open folder out of the tapped folder tile and shrinks it back on close.
+ * No scrim or card background is drawn (D3): the tile's 2×2 preview fades out early while the
+ * open folder title and 4-column grid scale uniformly into vertical center over the bare wallpaper.
  *
- * The background is drawn by the parent at the interpolated rect (never scaled, so corners stay round);
- * the content is scaled uniformly to the current width so it never stretches.
+ * Kartsız açık klasörü dokunulan klasör kutusundan büyütür ve kapanışta ona geri küçültür.
+ * Perde ya da kart zemini çizilmez (D3): kutudaki 2×2 önizleme erkenden söner, açık klasör
+ * başlığı ve 4 sütunlu ızgara duvar kâğıdının üstünde ekranın ortasına doğru eşit ölçekle büyür.
  *
- * Açık klasörü, üstüne ayrı bir kart açmak yerine iOS ve Pixel başlatıcılarındaki gibi dokunulan klasör
- * kutusunun içinden büyütür. Kabın sınırları, köşesi ve rengi kutudan ortadaki karta doğru değişir; kutudaki
- * 2×2 önizleme erkenden söner, klasör içeriği ise kap okunacak kadar büyüyünce belirir. Kapanış aynı yolu
- * tersten izler, klasör yeniden kutusuna küçülür.
- *
- * Zemin, ara dikdörtgende ebeveyn tarafından çizilir (ölçeklenmez, köşeler yuvarlak kalır); içerik ise
- * esnemesin diye o anki genişliğe göre eşit oranla ölçeklenir.
- *
- * [source] must be the tile container's bounds in root pixels (circle or box, without the label).
- * [source], kutunun kök piksel cinsinden sınırları olmalı (ad hariç, daire ya da kutu).
+ * [source] must be the tile container's bounds in root pixels (without the label).
+ * [source], kutunun kök piksel cinsinden sınırları olmalı (ad hariç).
  */
 @Composable
 internal fun FolderContainerTransform(
@@ -67,21 +55,20 @@ internal fun FolderContainerTransform(
     iconStyle: IconStyle,
     iconShape: IconShape,
     iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
-    onPanelTap: () -> Unit,
+    onProgressChanged: (Float) -> Unit,
     onExitFinished: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val colors = RubyTheme.colors
-    val corners = RubyTheme.corners
     val motion = RubyTheme.motion
     val density = LocalDensity.current
     val currentOnExitFinished by rememberUpdatedState(onExitFinished)
+    val currentOnProgressChanged by rememberUpdatedState(onProgressChanged)
 
     val progress = remember { Animatable(if (motion.animationsEnabled) 0f else 1f) }
     LaunchedEffect(visible) {
         if (visible) {
-            // Slightly under-damped so the card settles with a small, physical overshoot.
-            // Kart küçük, fiziksel bir taşmayla otursun diye sönümleme biraz düşük.
+            // Slightly under-damped so the open grid settles with a subtle physical spring.
+            // Açık ızgara hafif fiziksel bir yaylanmayla otursun diye sönümleme biraz düşük.
             if (motion.animationsEnabled) {
                 progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
             } else {
@@ -99,28 +86,21 @@ internal fun FolderContainerTransform(
         }
     }
 
+    LaunchedEffect(progress) {
+        snapshotFlow { progress.value }.collect { value ->
+            currentOnProgressChanged(value.coerceIn(0f, 1f))
+        }
+    }
+
     val sourceRect = Rect(source.left, source.top, source.right, source.bottom)
     val sourceWidthDp = with(density) { sourceRect.width.toDp() }
-    // A 1×1 folder follows the icon corner percent, while a 2×2 folder box uses the scaled 32 dp UI corner.
-    // 1×1 klasör simge köşe yüzdesini izler; 2×2 klasör kutusu ölçekli 32 dp arayüz köşesini kullanır.
     val isBox = sourceWidthDp > 100.dp
-    val clampedIconCorner = iconCornerPercent.coerceIn(
-        Settings.MIN_ICON_CORNER_PERCENT,
-        Settings.MAX_ICON_CORNER_PERCENT,
-    )
-    val sourceCornerPx = if (isBox) {
-        with(density) { corners.dp(32.dp).toPx() }
-    } else {
-        min(sourceRect.width, sourceRect.height) * (clampedIconCorner / 100f)
-    }
-    val targetCornerPx = with(density) { corners.dp(28.dp).toPx() }
-    val borderPx = with(density) { 1.dp.toPx() }
-    val sourceColor = if (isBox) colors.yuzey2.copy(alpha = 0.92f) else colors.yuzey3
-    val targetColor = colors.yuzey2
-    val borderColor = colors.kenar
+    val smallPad = sourceWidthDp * SMALL_FOLDER_PADDING_RATIO
+    val smallGap = sourceWidthDp * SMALL_FOLDER_GAP_RATIO
+    val smallMini = ((sourceWidthDp - smallPad * 2 - smallGap) / 2f).coerceAtLeast(8.dp)
 
-    // Target rect is known only after measuring; layout writes it, draw reads it in the same frame.
-    // Hedef dikdörtgen ancak ölçümden sonra bilinir; yerleşim yazar, çizim aynı karede okur.
+    // Target rect is known only after measuring; layout writes it, placement reads it in the same frame.
+    // Hedef dikdörtgen ancak ölçümden sonra bilinir; yerleşim yazar, konumlama aynı karede okur.
     val geometry = remember { FolderMorphGeometry() }
 
     fun currentRect(f: Float): Rect {
@@ -135,13 +115,7 @@ internal fun FolderContainerTransform(
 
     Layout(
         content = {
-            Box(
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onPanelTap,
-                ),
-            ) {
+            Box {
                 content()
             }
             Box(modifier = Modifier.fillMaxSize()) {
@@ -150,37 +124,24 @@ internal fun FolderContainerTransform(
                     iconStyle = iconStyle,
                     iconShape = iconShape,
                     iconCornerPercent = iconCornerPercent,
-                    miniSize = if (isBox) 48.dp else 18.dp,
-                    gap = if (isBox) 12.dp else 4.dp,
-                    modifier = Modifier.padding(if (isBox) 14.dp else 8.dp),
+                    miniSize = if (isBox) 48.dp else smallMini,
+                    gap = if (isBox) 12.dp else smallGap,
+                    modifier = Modifier.padding(if (isBox) 14.dp else smallPad),
                 )
             }
         },
         modifier = Modifier
             .fillMaxSize()
-            .drawWithContent {
-                val f = progress.value
-                val rect = currentRect(f)
-                val corner = lerp(sourceCornerPx, targetCornerPx, f.coerceIn(0f, 1f))
-                val path = Path().apply {
-                    addRoundRect(RoundRect(rect, CornerRadius(corner)))
-                }
-                val bg = androidx.compose.ui.graphics.lerp(sourceColor, targetColor, f.coerceIn(0f, 1f))
-                drawPath(path, bg)
-                clipPath(path) { this@drawWithContent.drawContent() }
-                drawPath(path, borderColor, style = Stroke(width = borderPx))
-            }
             .then(if (visible) Modifier else Modifier.blockAllTouches()),
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val margin = 24.dp.roundToPx()
-        val targetWidth = min(width - margin * 2, 360.dp.roundToPx()).coerceAtLeast(1)
+        val targetWidth = min(width, 420.dp.roundToPx()).coerceAtLeast(1)
         val panel = measurables[0].measure(
             Constraints(
                 minWidth = targetWidth,
                 maxWidth = targetWidth,
-                maxHeight = (height - margin * 2).coerceAtLeast(0),
+                maxHeight = (height - 48.dp.roundToPx()).coerceAtLeast(0),
             ),
         )
         val targetHeight = panel.height.coerceAtLeast(1)
@@ -196,32 +157,32 @@ internal fun FolderContainerTransform(
             panel.placeWithLayer(0, 0) {
                 val f = progress.value
                 val rect = currentRect(f)
-                val s = rect.width / targetWidth
+                val s = (rect.width / targetWidth).coerceAtLeast(0.05f)
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = s
                 scaleY = s
                 translationX = rect.left
                 translationY = rect.top + (rect.height - targetHeight * s) / 2f
-                // Content appears only once the container is big enough to read.
-                // İçerik ancak kap okunacak kadar büyüyünce belirir.
-                alpha = ((f - 0.3f) / 0.5f).coerceIn(0f, 1f)
+                // Content fades in smoothly once the scale leaves the small tile footprint.
+                // İçerik küçük kutu boyutundan ayrılınca yumuşakça belirir.
+                alpha = ((f - 0.15f) / 0.50f).coerceIn(0f, 1f)
             }
             preview.placeWithLayer(0, 0) {
                 val f = progress.value
                 val rect = currentRect(f)
-                val s = rect.width / previewW
+                val s = (rect.width / previewW).coerceAtLeast(0.05f)
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = s
                 scaleY = s
                 translationX = rect.left
                 translationY = rect.top + (rect.height - previewH * s) / 2f
-                alpha = (1f - f / 0.3f).coerceIn(0f, 1f)
+                alpha = (1f - f / 0.28f).coerceIn(0f, 1f)
             }
         }
     }
 }
 
-/** Plain holder (not state): written during layout, read during draw of the same frame. */
+/** Plain holder (not state): written during layout, read during placement of the same frame. */
 private class FolderMorphGeometry {
     var target: Rect = Rect.Zero
 }

@@ -5,7 +5,6 @@
 // Widget kaynakları YALNIZ o widget ana ekrandayken ya da widget seçici açıkken dinlenir.
 package com.shurai.ruby.feature.home.vm
 
-import android.content.Intent
 import android.graphics.Rect
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -14,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import com.shurai.ruby.core.data.AppsRepository
 import com.shurai.ruby.core.data.HomeRepository
 import com.shurai.ruby.core.data.SettingsRepository
+import com.shurai.ruby.core.data.UsageCounter
+import com.shurai.ruby.core.data.UsageSnapshot
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
@@ -79,10 +80,6 @@ import kotlinx.coroutines.launch
 /** Screen-space anchor rectangle in root pixels, kept UI-toolkit-neutral inside UiState. */
 @Immutable
 data class MenuAnchor(val left: Float, val top: Float, val right: Float, val bottom: Float)
-
-/** Screen-space point in root pixels for the empty-space context menu. */
-@Immutable
-data class MenuPoint(val x: Float, val y: Float)
 
 /** One shortcut row inside the app long-press menu. */
 @Immutable
@@ -188,25 +185,31 @@ data class HomeUiState(
     val gridItems: List<HomeGridSlot> = emptyList(),
     val pages: List<List<HomeGridSlot>> = if (gridItems.isNotEmpty()) listOf(gridItems) else listOf(emptyList()),
     val initialPage: Int = 0,
-    val voiceSearchAvailable: Boolean = false,
     val showDefaultHomePrompt: Boolean = false,
+    val editMode: Boolean = false,
+    val selectedItemIds: Set<Long> = emptySet(),
+    val recentAppsOpen: Boolean = false,
+    val recentApps: List<AppEntry> = emptyList(),
     val appMenu: AppMenuState? = null,
     val widgetMenu: WidgetMenuState? = null,
     val folderMenu: FolderMenuState? = null,
-    val emptyMenuPoint: MenuPoint? = null,
     val openFolder: OpenFolderState? = null,
     val widgetPickerOpen: Boolean = false,
     val noSpaceBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
     val removingWidgetIds: Set<Long> = emptySet(),
 ) {
-    val hasOverlay: Boolean
+    /** True when a modal overlay blocks page swipes and widget interactions. / Sayfa kaydırmayı ve widget etkileşimini kapatan katman açıkken true. */
+    val hasBlockingOverlay: Boolean
         get() = appMenu != null ||
             widgetMenu != null ||
             folderMenu != null ||
-            emptyMenuPoint != null ||
             openFolder != null ||
+            recentAppsOpen ||
             widgetPickerOpen
+
+    val hasOverlay: Boolean
+        get() = editMode || hasBlockingOverlay
 }
 
 sealed interface HomeEvent {
@@ -277,15 +280,17 @@ sealed interface HomeEvent {
         val reflowMoves: Map<Long, HomeCell> = emptyMap(),
     ) : HomeEvent
     data class UninstallOrDisable(val key: AppKey, val isSystemApp: Boolean) : HomeEvent
-    data class OpenEmptyMenu(val point: MenuPoint) : HomeEvent
-    data object DismissEmptyMenu : HomeEvent
+    data object EnterEditMode : HomeEvent
+    data object ExitEditMode : HomeEvent
+    data class ToggleEditSelection(val placedItemId: Long) : HomeEvent
+    data object RemoveSelectedItems : HomeEvent
+    data object OpenRecentApps : HomeEvent
+    data object DismissRecentApps : HomeEvent
     data object OpenWidgetPicker : HomeEvent
-    data class SetLayoutLocked(val locked: Boolean) : HomeEvent
     data object DismissWidgetPicker : HomeEvent
     data class AddWidget(val kind: WidgetKind, val page: Int = 0) : HomeEvent
     data object OpenCalendar : HomeEvent
     data object OpenAlarms : HomeEvent
-    data object LaunchVoiceSearch : HomeEvent
     data object ExpandNotifications : HomeEvent
     data object ExpandQuickSettings : HomeEvent
     data object LockScreen : HomeEvent
@@ -303,10 +308,12 @@ sealed interface HomeEvent {
 }
 
 private data class HomeOverlayState(
+    val editMode: Boolean = false,
+    val selectedItemIds: Set<Long> = emptySet(),
+    val recentAppsOpen: Boolean = false,
     val appMenu: AppMenuState? = null,
     val widgetMenu: WidgetMenuState? = null,
     val folderMenu: FolderMenuState? = null,
-    val emptyMenuPoint: MenuPoint? = null,
     val openFolderId: Long? = null,
     val openFolderAnchor: MenuAnchor? = null,
     val openFolderStartEditing: Boolean = false,
@@ -317,7 +324,6 @@ private data class HomeOverlayState(
 )
 
 private data class HomeSystemFlags(
-    val voiceIntent: Intent? = null,
     val isDefaultHome: Boolean = true,
 )
 
@@ -326,6 +332,8 @@ class HomeViewModel(
     private val homeRepository: HomeRepository,
     appsRepository: AppsRepository,
     private val settingsRepository: SettingsRepository,
+    private val usageCounter: UsageCounter,
+    private val ownPackageName: String = "",
     private val appLauncher: AppLauncher,
     private val shortcutsSource: ShortcutsSource,
     private val systemActions: SystemActions,
@@ -353,6 +361,7 @@ class HomeViewModel(
         val allApps: List<AppEntry>,
         val settings: Settings,
         val activeNotificationPackages: Set<String>,
+        val usage: UsageSnapshot,
     )
 
     private val dataState = combine(
@@ -360,8 +369,9 @@ class HomeViewModel(
         appsRepository.allApps,
         settingsRepository.settings,
         notificationBridge.activePackages,
-    ) { layout, allApps, settings, notifPackages ->
-        HomeDataBundle(layout, allApps, settings, notifPackages)
+        usageCounter.snapshot,
+    ) { layout, allApps, settings, notifPackages, usage ->
+        HomeDataBundle(layout, allApps, settings, notifPackages, usage)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -369,15 +379,15 @@ class HomeViewModel(
         atAGlanceSource.info,
         overlays,
         systemFlags,
-    ) { bundle, atAGlance, overlay, flags ->
+    ) { bundle, atAGlance, overlay, _ ->
         buildUiState(
             layout = bundle.layout,
             allApps = bundle.allApps,
             settings = bundle.settings,
             activeNotificationPackages = bundle.activeNotificationPackages,
+            usage = bundle.usage,
             atAGlance = atAGlance,
             overlay = overlay,
-            flags = flags,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -460,6 +470,7 @@ class HomeViewModel(
 
     init {
         refreshSystemState()
+        viewModelScope.launch { usageCounter.load() }
     }
 
     /** Async system-app lookup for drag top-target pill ("Disable" vs "Uninstall"). */
@@ -473,7 +484,12 @@ class HomeViewModel(
         when (event) {
             is HomeEvent.LaunchApp -> {
                 overlays.value = clearTransientOverlays()
-                viewModelScope.launch { appLauncher.launch(event.key, event.sourceBounds) }
+                viewModelScope.launch {
+                    val launched = appLauncher.launch(event.key, event.sourceBounds)
+                    if (launched) {
+                        usageCounter.recordLaunch(event.key)
+                    }
+                }
             }
 
             is HomeEvent.OpenFolder -> {
@@ -594,26 +610,28 @@ class HomeViewModel(
             }
 
             is HomeEvent.RemoveFromHome -> {
-                overlays.value = clearTransientOverlays()
+                overlays.value = clearTransientOverlays(keepEditMode = true).copy(
+                    selectedItemIds = overlays.value.selectedItemIds - event.placedItemId,
+                )
                 viewModelScope.launch { homeRepository.removeItem(event.placedItemId) }
             }
 
             is HomeEvent.MoveItemWithReflow -> {
-                overlays.value = clearTransientOverlays()
+                overlays.value = clearTransientOverlays(keepEditMode = true)
                 viewModelScope.launch {
                     homeRepository.moveWithReflow(event.placedItemId, event.targetCell, event.reflowMoves)
                 }
             }
 
             is HomeEvent.AddExternalAppAt -> {
-                overlays.value = clearTransientOverlays()
+                overlays.value = clearTransientOverlays(keepEditMode = true)
                 viewModelScope.launch {
                     homeRepository.addExternalAppAt(event.key, event.targetCell, event.reflowMoves)
                 }
             }
 
             is HomeEvent.CreateFolder -> {
-                overlays.value = clearTransientOverlays()
+                overlays.value = clearTransientOverlays(keepEditMode = true)
                 viewModelScope.launch {
                     homeRepository.createFolder(
                         targetItemId = event.targetItemId,
@@ -625,7 +643,7 @@ class HomeViewModel(
             }
 
             is HomeEvent.AddAppToFolder -> {
-                overlays.value = clearTransientOverlays()
+                overlays.value = clearTransientOverlays(keepEditMode = true)
                 viewModelScope.launch {
                     homeRepository.addAppToFolder(
                         folderTileId = event.folderTileId,
@@ -637,7 +655,7 @@ class HomeViewModel(
             }
 
             is HomeEvent.RemoveAppFromFolder -> {
-                overlays.value = clearTransientOverlays()
+                overlays.value = clearTransientOverlays(keepEditMode = true)
                 viewModelScope.launch {
                     homeRepository.removeAppFromFolder(
                         folderTileId = event.folderTileId,
@@ -659,24 +677,51 @@ class HomeViewModel(
                 }
             }
 
-            is HomeEvent.OpenEmptyMenu -> {
+            HomeEvent.EnterEditMode -> {
+                if (uiState.value.layoutLocked) return
                 menuLoadJob?.cancel()
-                overlays.value = clearTransientOverlays().copy(emptyMenuPoint = event.point)
+                overlays.value = clearTransientOverlays().copy(
+                    editMode = true,
+                    selectedItemIds = emptySet(),
+                )
             }
 
-            HomeEvent.DismissEmptyMenu -> {
-                overlays.value = overlays.value.copy(emptyMenuPoint = null)
+            HomeEvent.ExitEditMode -> {
+                overlays.value = overlays.value.copy(
+                    editMode = false,
+                    selectedItemIds = emptySet(),
+                )
             }
 
-            is HomeEvent.SetLayoutLocked -> {
-                // Persisted like the Settings toggle; uiState picks it up from the settings flow.
-                // Ayarlar'daki anahtar gibi kalıcı yazılır; uiState ayar akışından alır.
-                overlays.value = overlays.value.copy(emptyMenuPoint = null)
-                viewModelScope.launch { settingsRepository.setLayoutLocked(event.locked) }
+            is HomeEvent.ToggleEditSelection -> {
+                if (!overlays.value.editMode) return
+                val current = overlays.value.selectedItemIds
+                val updated = if (event.placedItemId in current) {
+                    current - event.placedItemId
+                } else {
+                    current + event.placedItemId
+                }
+                overlays.value = overlays.value.copy(selectedItemIds = updated)
+            }
+
+            HomeEvent.RemoveSelectedItems -> {
+                val ids = overlays.value.selectedItemIds
+                if (ids.isEmpty()) return
+                overlays.value = overlays.value.copy(selectedItemIds = emptySet())
+                viewModelScope.launch { homeRepository.removeItems(ids) }
+            }
+
+            HomeEvent.OpenRecentApps -> {
+                menuLoadJob?.cancel()
+                overlays.value = clearTransientOverlays().copy(recentAppsOpen = true)
+            }
+
+            HomeEvent.DismissRecentApps -> {
+                overlays.value = overlays.value.copy(recentAppsOpen = false)
             }
 
             HomeEvent.OpenWidgetPicker -> {
-                overlays.value = clearTransientOverlays().copy(
+                overlays.value = clearTransientOverlays(keepEditMode = true).copy(
                     widgetPickerOpen = true,
                     noSpaceBannerVisible = false,
                 )
@@ -707,10 +752,6 @@ class HomeViewModel(
 
             HomeEvent.OpenCalendar -> viewModelScope.launch { extras.openCalendar() }
             HomeEvent.OpenAlarms -> viewModelScope.launch { extras.openAlarms() }
-            HomeEvent.LaunchVoiceSearch -> {
-                val intent = systemFlags.value.voiceIntent ?: return
-                viewModelScope.launch { extras.launchVoiceSearch(intent) }
-            }
 
             HomeEvent.ExpandNotifications -> viewModelScope.launch { systemActions.expandNotifications() }
             HomeEvent.ExpandQuickSettings -> viewModelScope.launch { systemActions.expandQuickSettings() }
@@ -824,7 +865,9 @@ class HomeViewModel(
         }
     }
 
-    private fun clearTransientOverlays(): HomeOverlayState = HomeOverlayState(
+    private fun clearTransientOverlays(keepEditMode: Boolean = false): HomeOverlayState = HomeOverlayState(
+        editMode = if (keepEditMode) overlays.value.editMode else false,
+        selectedItemIds = if (keepEditMode && overlays.value.editMode) overlays.value.selectedItemIds else emptySet(),
         removingWidgetIds = overlays.value.removingWidgetIds,
     )
 
@@ -880,9 +923,8 @@ class HomeViewModel(
 
     private fun refreshSystemState() {
         viewModelScope.launch {
-            val voiceIntent = extras.resolveVoiceSearchIntent()
             val isDefault = systemActions.isDefaultHome()
-            systemFlags.value = HomeSystemFlags(voiceIntent = voiceIntent, isDefaultHome = isDefault)
+            systemFlags.value = HomeSystemFlags(isDefaultHome = isDefault)
         }
     }
 
@@ -891,9 +933,9 @@ class HomeViewModel(
         allApps: List<AppEntry>,
         settings: Settings,
         activeNotificationPackages: Set<String>,
+        usage: UsageSnapshot,
         atAGlance: AtAGlanceInfo,
         overlay: HomeOverlayState,
-        flags: HomeSystemFlags,
     ): HomeUiState {
         val appByKey = allApps.associateBy { it.key }
 
@@ -988,6 +1030,24 @@ class HomeViewModel(
                 }
         }
 
+        // Drop stale selection IDs if an item was uninstalled or removed outside edit mode.
+        // Öğe kaldırıldıysa ya da silindiyse eski seçim kimliklerini temizle.
+        val existingPageItemIds = pages.asSequence().flatten().mapTo(HashSet()) { it.placedItemId }
+        val activeEditMode = overlay.editMode && !settings.layoutLocked
+        val validSelection = if (activeEditMode) {
+            overlay.selectedItemIds.filterTo(HashSet()) { it in existingPageItemIds }
+        } else {
+            emptySet()
+        }
+
+        val recentApps = usage.topRecent(
+            candidates = allApps,
+            hiddenAppIds = settings.hiddenApps,
+            dockKeys = dockKeys,
+            ownPackageName = ownPackageName.ifBlank { null },
+            limit = RECENT_APPS_LIMIT,
+        )
+
         return HomeUiState(
             atAGlance = atAGlance,
             // Hide at-a-glance when the Clock widget is on page 0 to avoid repeating date/alarm.
@@ -1008,12 +1068,14 @@ class HomeViewModel(
             dockItems = dockItems,
             gridItems = pages.firstOrNull().orEmpty(),
             pages = pages,
-            voiceSearchAvailable = flags.voiceIntent != null,
             showDefaultHomePrompt = false,
+            editMode = activeEditMode,
+            selectedItemIds = validSelection,
+            recentAppsOpen = overlay.recentAppsOpen,
+            recentApps = recentApps,
             appMenu = overlay.appMenu,
             widgetMenu = overlay.widgetMenu,
             folderMenu = overlay.folderMenu,
-            emptyMenuPoint = overlay.emptyMenuPoint,
             openFolder = openFolder,
             widgetPickerOpen = overlay.widgetPickerOpen,
             noSpaceBannerVisible = overlay.noSpaceBannerVisible,
@@ -1024,6 +1086,7 @@ class HomeViewModel(
 
     private companion object {
         const val MAX_DOCK_ITEMS = 5
+        const val RECENT_APPS_LIMIT = 4
         const val WIDGET_ANIM_MS = 200L
         const val NO_SPACE_BANNER_MS = 2_800L
     }

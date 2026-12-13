@@ -48,6 +48,40 @@ data class UsageSnapshot(
             .toList()
     }
 
+    /**
+     * Returns up to [limit] most recently launched apps from [candidates], ordered newest-first
+     * by [lastLaunchedAt]. Excludes never-launched apps, hidden apps, RUBY's own package, and
+     * apps sitting in the dock so the home "Recent" card never duplicates dock shortcuts.
+     *
+     * [candidates] içinden [lastLaunchedAt] değerine göre en yeniden eskiye en fazla [limit]
+     * uygulamayı döner. Hiç açılmamışlar, gizli uygulamalar, RUBY'nin kendisi ve dock'taki
+     * uygulamalar dışarıda bırakılır ki "Son kullanılanlar" kartı dock'u tekrarlamasın.
+     */
+    fun topRecent(
+        candidates: List<AppEntry>,
+        hiddenAppIds: Set<String> = emptySet(),
+        dockKeys: Set<AppKey> = emptySet(),
+        ownPackageName: String? = null,
+        limit: Int = 4,
+    ): List<AppEntry> {
+        if (launchesByKey.isEmpty() || candidates.isEmpty() || limit <= 0) return emptyList()
+        return candidates
+            .asSequence()
+            .filter { entry ->
+                lastLaunchedAt(entry.key) > 0L &&
+                    entry.key.id !in hiddenAppIds &&
+                    entry.key !in dockKeys &&
+                    (ownPackageName == null || entry.key.packageName != ownPackageName)
+            }
+            .sortedWith(
+                compareByDescending<AppEntry> { lastLaunchedAt(it.key) }
+                    .thenBy { it.label }
+                    .thenBy { it.key.id },
+            )
+            .take(limit)
+            .toList()
+    }
+
     companion object {
         fun usageStorageKey(key: AppKey): String = "${key.packageName}/${key.className}"
     }

@@ -433,6 +433,9 @@ internal fun FloatingDraggedItemLayer(
             val previewH = if (isBox) (cellHeight * item.spanY + rowGap * (item.spanY - 1)) else iconSize
             val halfW = with(density) { (previewW / 2).toPx() }
             val halfH = with(density) { (previewH / 2).toPx() }
+            val smallPad = iconSize * SMALL_FOLDER_PADDING_RATIO
+            val smallGap = iconSize * SMALL_FOLDER_GAP_RATIO
+            val smallMini = (iconSize - smallPad * 2 - smallGap) / 2f
             Surface(
                 modifier = Modifier
                     .size(width = previewW, height = previewH)
@@ -445,7 +448,7 @@ internal fun FloatingDraggedItemLayer(
                         shadowElevation = 12.dp.toPx()
                     },
                 shape = if (isBox) corners.shape(32.dp) else iconShape.toComposeShape(iconCornerPercent),
-                color = if (isBox) colors.yuzey2.copy(alpha = 0.92f) else colors.yuzey3,
+                color = if (isBox) colors.yuzey2.copy(alpha = 0.92f) else colors.yuzey3.copy(alpha = 0.55f),
                 border = BorderStroke(1.5.dp, colors.ton),
             ) {
                 FolderPreviewIcons(
@@ -453,8 +456,9 @@ internal fun FloatingDraggedItemLayer(
                     iconStyle = iconStyle,
                     iconShape = iconShape,
                     iconCornerPercent = iconCornerPercent,
-                    miniSize = if (isBox) 44.dp else 18.dp,
-                    gap = if (isBox) 10.dp else 4.dp,
+                    miniSize = if (isBox) 44.dp else smallMini,
+                    gap = if (isBox) 10.dp else smallGap,
+                    modifier = Modifier.padding(if (isBox) 14.dp else smallPad),
                 )
             }
         }
@@ -505,23 +509,26 @@ internal fun FolderPreviewIcons(
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             apps.getOrNull(0)?.let {
                 AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-            }
+            } ?: Spacer(Modifier.size(miniSize))
             apps.getOrNull(1)?.let {
                 AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-            }
+            } ?: Spacer(Modifier.size(miniSize))
         }
         if (apps.size > 2) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 apps.getOrNull(2)?.let {
                     AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-                }
+                } ?: Spacer(Modifier.size(miniSize))
                 apps.getOrNull(3)?.let {
                     AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
-                }
+                } ?: Spacer(Modifier.size(miniSize))
             }
         }
     }
 }
+
+internal const val SMALL_FOLDER_PADDING_RATIO = 0.11f
+internal const val SMALL_FOLDER_GAP_RATIO = 0.07f
 
 @Composable
 private fun StaticWidgetPreview(

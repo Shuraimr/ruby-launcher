@@ -4,14 +4,17 @@
     <string name="home_search_placeholder">Uygulama, kişi, ayar ara</string>
     <string name="home_search_pill_label">Ara</string>
     <string name="home_page_indicator_cd">Sayfa %1$d / %2$d, sonraki sayfa için dokun</string>
-    <string name="home_voice_search">Sesli arama</string>
     <string name="home_next_alarm">Alarm %1$s</string>
     <string name="home_action_remove">Ekrandan al</string>
     <string name="home_action_disable">Devre dışı</string>
-    <string name="home_menu_wallpaper">Duvar kâğıdı ve stil</string>
-    <string name="home_menu_add_widget">Widget ekle</string>
-    <string name="home_menu_settings">Ayarlar</string>
-    <string name="home_menu_lock_layout">Düzeni kilitle</string>
+    <string name="home_edit_done">Tamamlandı</string>
+    <string name="home_edit_wallpaper">Duvar kâğıdı</string>
+    <string name="home_edit_effects">Efektler</string>
+    <string name="home_edit_widgets">Widget\u2019lar</string>
+    <string name="home_edit_settings">Ayarlar</string>
+    <string name="home_edit_remove_selected">Ana ekrandan kaldır (%1$d)</string>
+    <string name="home_recent_apps_title">Son kullanılanlar</string>
+    <string name="home_recent_apps_empty">Henüz uygulama açmadın</string>
     <string name="home_default_prompt_title">RUBY\u2019yi varsayılan ana ekran yap</string>
     <string name="home_default_prompt_action">Varsayılan yap</string>
     <string name="home_folder_untitled">Klasör</string>
@@ -26,8 +29,9 @@
     <string name="widget_action_size_agenda_3">Boyut: 4×3</string>
     <string name="widget_resize_badge">%1$d × %2$d</string>
     <string name="folder_action_rename">Yeniden adlandır</string>
-    <string name="folder_action_size_large">Boyut: 2×2</string>
-    <string name="folder_action_size_small">Boyut: 1×1</string>
+    <string name="folder_action_size">Boyut</string>
+    <string name="folder_size_small">Küçük</string>
+    <string name="folder_size_large">Büyük</string>
     <string name="folder_name_placeholder">Klasör adı</string>
 
     <!-- Widget menüleri ve seçici -->
