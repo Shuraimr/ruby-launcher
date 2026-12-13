@@ -264,6 +264,15 @@ internal fun HomeSearchPagePill(
                                 .pointerInput(viewConfig, touchSlopPx) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
+                                        // Claim the press: otherwise the home screen's own long-press
+                                        // (detectTapGestures on the root) fires at the same moment, enters
+                                        // edit mode and the recent-apps menu is refused. Only the down is
+                                        // consumed, so the pill's horizontal page swipe still works.
+                                        // Dokunuşu sahiplen: yoksa ana ekranın kendi uzun basması (kökteki
+                                        // detectTapGestures) aynı anda tetiklenip düzenleme modunu açar ve
+                                        // son kullanılanlar menüsü reddedilir. Yalnız ilk dokunuş tüketilir;
+                                        // hapın yatay sayfa kaydırması çalışmaya devam eder.
+                                        down.consume()
                                         isSearchPressed = true
                                         haptics.tick()
                                         var upChange: PointerInputChange? = null
