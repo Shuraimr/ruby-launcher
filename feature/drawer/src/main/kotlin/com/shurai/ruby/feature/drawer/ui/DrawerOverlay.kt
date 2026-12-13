@@ -5,6 +5,8 @@
 package com.shurai.ruby.feature.drawer.ui
 
 import android.graphics.Rect
+import androidx.compose.ui.res.pluralStringResource
+import com.shurai.ruby.core.designsystem.component.RubySearchPill
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -33,11 +35,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -48,8 +52,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,8 +73,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -84,6 +93,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -98,6 +109,7 @@ import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.feature.drawer.R
 import com.shurai.ruby.feature.drawer.vm.DrawerEvent
 import com.shurai.ruby.feature.drawer.vm.DrawerLetter
@@ -126,6 +138,7 @@ fun DrawerOverlay(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearchEverywhere: (String) -> Unit = { onOpenSearch() },
     onStartExternalDrag: (AppEntry, Offset) -> Unit = { _, _ -> },
     onUpdateExternalDrag: (Offset) -> Unit = {},
     onEndExternalDrag: () -> Unit = {},
@@ -163,6 +176,7 @@ fun DrawerOverlay(
         when {
             state.appMenu != null -> viewModel.onEvent(DrawerEvent.DismissAppMenu)
             state.hiddenSheetOpen -> viewModel.onEvent(DrawerEvent.DismissHiddenSheet)
+            state.isFilterActive || state.filterQuery.isNotEmpty() -> viewModel.onEvent(DrawerEvent.ClearFilter)
             else -> onDismiss()
         }
     }
@@ -357,6 +371,10 @@ fun DrawerOverlay(
                     viewModel.onEvent(event)
                 },
                 onOpenSearch = onOpenSearch,
+                onSearchEverywhere = { query ->
+                    onDismiss()
+                    onSearchEverywhere(query)
+                },
                 onOpenSettings = {
                     onDismiss()
                     onOpenSettings()
@@ -394,6 +412,7 @@ fun DrawerContent(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearchEverywhere: (String) -> Unit = { onOpenSearch() },
     openProgress: () -> Float = { 1f },
     initialScrubLetter: String? = null,
 ) {
@@ -528,8 +547,9 @@ fun DrawerContent(
                     ) {
                         FrequentAppsCard(
                             apps = state.frequentApps,
-                            themedIcons = state.themedIcons,
+                            iconStyle = state.iconStyle,
                             iconShape = state.iconShape,
+                            iconCornerPercent = state.iconCornerPercent,
                             iconSize = state.iconSize.dp.dp,
                             showLabels = state.showLabels,
                             badgedPackages = state.badgedPackages,
@@ -543,26 +563,72 @@ fun DrawerContent(
                     }
                 }
 
-                items(
-                    items = state.apps,
-                    key = { it.key.id },
-                    contentType = { "drawer_app" },
-                ) { entry ->
-                    DrawerAppCell(
-                        entry = entry,
-                        themedIcons = state.themedIcons,
-                        iconShape = state.iconShape,
-                        iconSize = state.iconSize.dp.dp,
-                        showLabel = state.showLabels,
-                        isNew = entry.key.id in state.newAppIds,
-                        hasBadge = entry.key.packageName in state.badgedPackages,
-                        onClick = { bounds ->
-                            onEvent(DrawerEvent.LaunchApp(entry.key, bounds))
-                        },
-                        onLongClick = { anchor ->
-                            onEvent(DrawerEvent.OpenAppMenu(entry, anchor))
-                        },
-                    )
+                if (state.apps.isEmpty() && state.filterQuery.isNotBlank()) {
+                    item(
+                        key = "drawer_filter_empty",
+                        contentType = "drawer_filter_empty",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        DrawerFilterEmptyState(
+                            query = state.filterQuery.trim(),
+                            onSearchEverywhere = { onSearchEverywhere(state.filterQuery.trim()) },
+                        )
+                    }
+                } else {
+                    val activeQuery = state.filterQuery.trim()
+                    if (activeQuery.isNotEmpty()) {
+                        // Figma E12: result count above the filtered grid.
+                        // Figma E12: süzülen ızgaranın üstünde sonuç sayısı.
+                        item(
+                            key = "drawer_filter_count",
+                            contentType = "drawer_filter_count",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            Text(
+                                text = pluralStringResource(R.plurals.drawer_filter_count, state.apps.size, state.apps.size),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = RubyTheme.colors.yazi2,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
+                            )
+                        }
+                    }
+                    items(
+                        items = state.apps,
+                        key = { it.key.id },
+                        contentType = { "drawer_app" },
+                    ) { entry ->
+                        DrawerAppCell(
+                            entry = entry,
+                            iconStyle = state.iconStyle,
+                            iconShape = state.iconShape,
+                            iconCornerPercent = state.iconCornerPercent,
+                            iconSize = state.iconSize.dp.dp,
+                            showLabel = state.showLabels,
+                            isNew = entry.key.id in state.newAppIds,
+                            hasBadge = entry.key.packageName in state.badgedPackages,
+                            onClick = { bounds ->
+                                onEvent(DrawerEvent.LaunchApp(entry.key, bounds))
+                            },
+                            onLongClick = { anchor ->
+                                onEvent(DrawerEvent.OpenAppMenu(entry, anchor))
+                            },
+                        )
+                    }
+                    if (activeQuery.isNotEmpty()) {
+                        // Figma E12: the drawer only filters apps, so offer the full search for the same words.
+                        // Figma E12: çekmece yalnız uygulama süzer; aynı sorgu için genel aramayı öner.
+                        item(
+                            key = "drawer_search_everywhere",
+                            contentType = "drawer_search_everywhere",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            DrawerSearchEverywhereRow(
+                                query = activeQuery,
+                                onClick = { onSearchEverywhere(activeQuery) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -595,15 +661,26 @@ fun DrawerContent(
             }
         }
 
-        // Fixed-frame bottom panel morphing between search pill and drawer settings bar (200 ms crossfade).
-        // Arama hapı ile çekmece ayarları çubuğu arasında dönüşen sabit çerçeveli alt panel (200 ms çapraz geçiş).
+        // Fixed-frame bottom panel morphing between app filter pill/field and drawer settings bar.
+        // Uygulama süzgeci hapı/alanı ile çekmece ayarları çubuğu arasında dönüşen sabit çerçeveli alt panel.
         DrawerBottomPanel(
-            showSettingsBar = showSettingsBar,
+            showSettingsBar = showSettingsBar && !state.isFilterActive && state.filterQuery.isEmpty(),
+            isFilterActive = state.isFilterActive || state.filterQuery.isNotEmpty(),
+            filterQuery = state.filterQuery,
             sort = state.sort,
             gridColumns = state.gridColumns,
             hiddenCount = state.hiddenApps.size,
             voiceSearchAvailable = state.voiceSearchAvailable,
-            onOpenSearch = onOpenSearch,
+            onActivateFilter = { onEvent(DrawerEvent.ActivateFilter) },
+            onFilterQueryChange = { onEvent(DrawerEvent.FilterQueryChanged(it)) },
+            onClearFilter = { onEvent(DrawerEvent.ClearFilter) },
+            onSubmitFilter = {
+                if (state.apps.isNotEmpty()) {
+                    onEvent(DrawerEvent.LaunchFirstFilteredApp)
+                } else if (state.filterQuery.isNotBlank()) {
+                    onSearchEverywhere(state.filterQuery.trim())
+                }
+            },
             onVoiceClick = { onEvent(DrawerEvent.LaunchVoiceSearch) },
             onCycleSort = { onEvent(DrawerEvent.CycleSort) },
             onCycleColumns = { onEvent(DrawerEvent.CycleColumns) },
@@ -614,8 +691,9 @@ fun DrawerContent(
         state.appMenu?.let { menu ->
             DrawerAppMenuOverlay(
                 state = menu,
-                themedIcons = state.themedIcons,
+                iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
+                iconCornerPercent = state.iconCornerPercent,
                 iconSize = state.iconSize.dp.dp,
                 showLabels = state.showLabels,
                 canAddToHome = state.canAddToHome,
@@ -632,8 +710,9 @@ fun DrawerContent(
         if (state.hiddenSheetOpen) {
             DrawerHiddenAppsSheet(
                 hiddenApps = state.hiddenApps,
-                themedIcons = state.themedIcons,
+                iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
+                iconCornerPercent = state.iconCornerPercent,
                 onUnhide = { appId -> onEvent(DrawerEvent.UnhideApp(appId)) },
                 onDismiss = { onEvent(DrawerEvent.DismissHiddenSheet) },
             )
@@ -715,8 +794,9 @@ private fun DrawerProfileTabs(
 @Composable
 private fun FrequentAppsCard(
     apps: List<AppEntry>,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabels: Boolean,
     badgedPackages: Set<String>,
@@ -728,7 +808,7 @@ private fun FrequentAppsCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RubyTheme.corners.shape(24.dp))
             .background(colors.yuzey2)
             .padding(horizontal = 8.dp, vertical = 12.dp),
     ) {
@@ -750,8 +830,9 @@ private fun FrequentAppsCard(
                     Box(modifier = Modifier.weight(1f)) {
                         DrawerAppCell(
                             entry = entry,
-                            themedIcons = themedIcons,
+                            iconStyle = iconStyle,
                             iconShape = iconShape,
+                            iconCornerPercent = iconCornerPercent,
                             iconSize = iconSize,
                             showLabel = showLabels,
                             isNew = false,
@@ -790,8 +871,9 @@ private class DrawerExternalDragRef {
 @Composable
 private fun DrawerAppCell(
     entry: AppEntry,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabel: Boolean,
     isNew: Boolean,
@@ -811,7 +893,7 @@ private fun DrawerAppCell(
         AppIcon(
             key = entry.key,
             label = entry.label,
-            themed = themedIcons,
+            style = iconStyle,
             onClick = {
                 val coords = coordsRef.value
                 val rect = if (coords != null && coords.isAttached) {
@@ -832,6 +914,7 @@ private fun DrawerAppCell(
             showLabel = showLabel,
             onWallpaper = false,
             iconShape = iconShape,
+            cornerPercent = iconCornerPercent,
             iconSize = iconSize,
             // Both new-app indicator and notification dot share the 10 dp top-right vurgu dot slot.
             // Hem yeni uygulama göstergesi hem bildirim noktası sağ üstteki 10 dp vurgu nokta yerini paylaşır.
@@ -906,7 +989,7 @@ private fun AlphabetScrubberWithBubble(
                         }
                         .size(BUBBLE_SIZE_DP.dp)
                         .clip(
-                            RoundedCornerShape(
+                            RubyTheme.corners.shape(
                                 topStart = 36.dp,
                                 topEnd = 8.dp,
                                 bottomEnd = 36.dp,
@@ -972,7 +1055,7 @@ private fun AlphabetScrubberWithBubble(
                             .padding(end = 4.dp)
                             .height(rowHeight)
                             .width(22.dp)
-                            .clip(CircleShape)
+                            .clip(RubyTheme.corners.pill)
                             .background(if (isActive) colors.ton else colors.yuzey1.copy(alpha = 0f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -991,20 +1074,119 @@ private fun AlphabetScrubberWithBubble(
 }
 
 /**
+ * Card row under filtered results: "“query” için her yerde ara" opening the global search (Figma E12).
+ * Süzülen sonuçların altındaki kart satırı: genel aramayı aynı sorguyla açar (Figma E12).
+ */
+@Composable
+private fun DrawerSearchEverywhereRow(
+    query: String,
+    onClick: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(RubyTheme.corners.shape(20.dp))
+            .background(colors.yuzey1)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            imageVector = RubyIcons.Search,
+            contentDescription = null,
+            tint = colors.yazi2,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.drawer_search_everywhere_for, query),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.yazi,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = RubyIcons.ArrowOutward,
+            contentDescription = null,
+            tint = colors.yazi2,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun DrawerFilterEmptyState(
+    query: String,
+    onSearchEverywhere: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.drawer_filter_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.yazi2,
+        )
+        Row(
+            modifier = Modifier
+                .clip(corners.pill)
+                .background(colors.ton)
+                .clickable(role = Role.Button, onClick = onSearchEverywhere)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = RubyIcons.Search,
+                contentDescription = null,
+                tint = colors.tonUstu,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.drawer_search_everywhere),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.tonUstu,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
  * Floating bottom panel whose surface width and height stay fixed while its inner content
- * crossfades (200 ms, no AnimatedContent) between the search pill and the drawer settings bar.
+ * crossfades (200 ms, no AnimatedContent) between the inline app filter pill/field and the drawer settings bar.
  *
- * Dış yüzey genişliği ve yüksekliği sabit kalan yüzen alt panel; iç içerik arama hapı ile çekmece
- * ayarları çubuğu arasında çapraz geçiş yapar (200 ms, AnimatedContent yok).
+ * Dış yüzey genişliği ve yüksekliği sabit kalan yüzen alt panel; iç içerik yerinde uygulama
+ * süzgeci hapı/alanı ile çekmece ayarları çubuğu arasında çapraz geçiş yapar (200 ms).
  */
 @Composable
 private fun DrawerBottomPanel(
     showSettingsBar: Boolean,
+    isFilterActive: Boolean,
+    filterQuery: String,
     sort: DrawerSort,
     gridColumns: Int,
     hiddenCount: Int,
     voiceSearchAvailable: Boolean,
-    onOpenSearch: () -> Unit,
+    onActivateFilter: () -> Unit,
+    onFilterQueryChange: (String) -> Unit,
+    onClearFilter: () -> Unit,
+    onSubmitFilter: () -> Unit,
     onVoiceClick: () -> Unit,
     onCycleSort: () -> Unit,
     onCycleColumns: () -> Unit,
@@ -1013,11 +1195,21 @@ private fun DrawerBottomPanel(
 ) {
     val colors = RubyTheme.colors
     val motion = RubyTheme.motion
+    val focusRequester = remember { FocusRequester() }
     val progress by animateFloatAsState(
         targetValue = if (showSettingsBar) 1f else 0f,
         animationSpec = motion.tweenSpec(BOTTOM_MORPH_MS),
         label = "drawer_bottom_morph",
     )
+
+    LaunchedEffect(isFilterActive) {
+        if (isFilterActive) {
+            try {
+                focusRequester.requestFocus()
+            } catch (_: IllegalStateException) {
+            }
+        }
+    }
 
     // Grid rows scroll behind the floating panel; a short fade into the drawer surface keeps icon slices from
     // showing below and around it (functional scrim, not decoration).
@@ -1034,102 +1226,140 @@ private fun DrawerBottomPanel(
             )
             .padding(top = 20.dp),
     ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = colors.yuzey2,
-        border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
-        shadowElevation = 6.dp,
-    ) {
-        Box(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
-                .height(48.dp),
-            contentAlignment = Alignment.Center,
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            shape = RubyTheme.corners.shape(28.dp),
+            color = colors.yuzey2,
+            border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
+            shadowElevation = 6.dp,
         ) {
-            if (progress < 0.99f) {
-                DrawerSearchPillContent(
-                    voiceSearchAvailable = voiceSearchAvailable,
-                    enabled = !showSettingsBar,
-                    onSearchClick = onOpenSearch,
-                    onVoiceClick = onVoiceClick,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = (1f - progress).coerceIn(0f, 1f) },
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+                    .height(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (progress < 0.99f) {
+                    if (isFilterActive) {
+                        DrawerInlineFilterField(
+                            query = filterQuery,
+                            focusRequester = focusRequester,
+                            onQueryChange = onFilterQueryChange,
+                            onClear = onClearFilter,
+                            onSubmit = onSubmitFilter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = (1f - progress).coerceIn(0f, 1f) },
+                        )
+                    } else {
+                        RubySearchPill(
+                            placeholder = stringResource(R.string.drawer_search_placeholder),
+                            voiceContentDescription = stringResource(R.string.drawer_voice_search),
+                            voiceSearchAvailable = voiceSearchAvailable,
+                            enabled = !showSettingsBar,
+                            onClick = onActivateFilter,
+                            onVoiceClick = onVoiceClick,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = (1f - progress).coerceIn(0f, 1f) },
+                        )
+                    }
+                }
 
-            if (progress > 0.01f) {
-                DrawerSettingsBarContent(
-                    sort = sort,
-                    gridColumns = gridColumns,
-                    hiddenCount = hiddenCount,
-                    enabled = showSettingsBar,
-                    onOpenSearch = onOpenSearch,
-                    onCycleSort = onCycleSort,
-                    onCycleColumns = onCycleColumns,
-                    onOpenHidden = onOpenHidden,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = progress.coerceIn(0f, 1f) },
-                )
+                if (progress > 0.01f) {
+                    DrawerSettingsBarContent(
+                        sort = sort,
+                        gridColumns = gridColumns,
+                        hiddenCount = hiddenCount,
+                        enabled = showSettingsBar,
+                        onOpenSearch = onActivateFilter,
+                        onCycleSort = onCycleSort,
+                        onCycleColumns = onCycleColumns,
+                        onOpenHidden = onOpenHidden,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = progress.coerceIn(0f, 1f) },
+                    )
+                }
             }
         }
-    }
     }
 }
 
 @Composable
-private fun DrawerSearchPillContent(
-    voiceSearchAvailable: Boolean,
-    enabled: Boolean,
-    onSearchClick: () -> Unit,
-    onVoiceClick: () -> Unit,
+private fun DrawerInlineFilterField(
+    query: String,
+    focusRequester: FocusRequester,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.yazi)
     Row(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(RubyTheme.corners.pill)
             .background(colors.yuzey3)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onSearchClick)
-            .padding(start = 16.dp, end = if (voiceSearchAvailable) 2.dp else 16.dp),
+            .padding(start = 16.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = RubyIcons.Search,
             contentDescription = null,
-            tint = colors.yazi2,
+            tint = colors.vurgu,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = stringResource(R.string.drawer_search_placeholder),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.yazi2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = textStyle,
+            cursorBrush = SolidColor(colors.vurgu),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                imeAction = ImeAction.Search,
+            ),
+            keyboardActions = KeyboardActions(
+                onSearch = { onSubmit() },
+                onGo = { onSubmit() },
+                onDone = { onSubmit() },
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester),
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.drawer_search_placeholder),
+                            style = textStyle.copy(color = colors.yazi2),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
         )
-        if (voiceSearchAvailable) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onVoiceClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = DrawerIcons.Mic,
-                    contentDescription = stringResource(R.string.drawer_voice_search),
-                    tint = colors.yazi2,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClear),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = RubyIcons.Close,
+                contentDescription = stringResource(R.string.drawer_filter_clear),
+                tint = colors.yazi2,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -1185,7 +1415,7 @@ private fun DrawerSettingsBarContent(
             modifier = Modifier
                 .weight(1f)
                 .height(44.dp)
-                .clip(CircleShape)
+                .clip(RubyTheme.corners.pill)
                 .background(colors.yuzey3)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onCycleSort)
                 .semantics { contentDescription = sortCd }
@@ -1214,7 +1444,7 @@ private fun DrawerSettingsBarContent(
             modifier = Modifier
                 .widthIn(min = 56.dp)
                 .height(44.dp)
-                .clip(CircleShape)
+                .clip(RubyTheme.corners.pill)
                 .background(colors.yuzey3)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onCycleColumns)
                 .semantics { contentDescription = columnsCd }
@@ -1242,7 +1472,7 @@ private fun DrawerSettingsBarContent(
             modifier = Modifier
                 .weight(1f)
                 .height(44.dp)
-                .clip(CircleShape)
+                .clip(RubyTheme.corners.pill)
                 .background(colors.yuzey3)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onOpenHidden)
                 .padding(horizontal = 10.dp),

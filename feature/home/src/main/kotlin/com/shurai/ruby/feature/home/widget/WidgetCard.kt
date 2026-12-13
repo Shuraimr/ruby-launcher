@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,7 +67,7 @@ internal fun WidgetCard(
     onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(WidgetDimensions.CornerRadius)
+    val shape = RubyTheme.corners.shape(WidgetDimensions.CornerRadius)
     Surface(
         modifier = modifier.clip(shape),
         shape = shape,
@@ -217,7 +216,7 @@ internal fun WidgetAllowPillButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-            .clip(CircleShape)
+            .clip(RubyTheme.corners.pill)
             .background(colors.vurgu)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp),

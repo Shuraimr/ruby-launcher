@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,10 +62,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
-import com.shurai.ruby.core.designsystem.component.AppIconDefaults
+import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.widget.AgendaWidget
@@ -102,7 +103,7 @@ internal fun DragTopTargetsBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DragTargetPill(
-            icon = HomeIcons.RemoveFromHome,
+            icon = RubyIcons.RemoveFromHome,
             label = stringResource(R.string.drag_action_remove),
             active = activeTarget == DragTopTarget.REMOVE,
             activeBackground = RubyTheme.colors.ton,
@@ -111,7 +112,7 @@ internal fun DragTopTargetsBar(
         )
         if (isApp) {
             DragTargetPill(
-                icon = if (isSystemApp) HomeIcons.Disable else RubyIcons.Delete,
+                icon = if (isSystemApp) RubyIcons.Disable else RubyIcons.Delete,
                 label = stringResource(
                     if (isSystemApp) R.string.drag_action_disable else R.string.drag_action_uninstall,
                 ),
@@ -151,7 +152,7 @@ private fun DragTargetPill(
                 scaleX = scale
                 scaleY = scale
             },
-        shape = CircleShape,
+        shape = RubyTheme.corners.pill,
         color = bg,
         border = BorderStroke(1.dp, border),
         shadowElevation = if (active) 6.dp else 3.dp,
@@ -190,11 +191,12 @@ internal fun DashedCellFrame(
     cornerRadius: Dp = 22.dp,
 ) {
     val colors = RubyTheme.colors
+    val scaledCorner = RubyTheme.corners.dp(cornerRadius)
     val strokeColor = if (valid) colors.ton else colors.uyari
     val fillColor = strokeColor.copy(alpha = 0.18f)
 
     Canvas(modifier = modifier) {
-        val radiusPx = cornerRadius.toPx()
+        val radiusPx = scaledCorner.toPx()
         val strokePx = 2.dp.toPx()
         val inset = strokePx / 2f
         val rectSize = size.copy(
@@ -280,7 +282,7 @@ internal fun FolderDropHintPill(
     val colors = RubyTheme.colors
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = RubyTheme.corners.pill,
         color = colors.ton,
         shadowElevation = 4.dp,
     ) {
@@ -342,7 +344,7 @@ internal fun WidgetResizeHandle(
             Box(
                 modifier = Modifier
                     .size(width = 40.dp, height = 6.dp)
-                    .clip(CircleShape)
+                    .clip(RubyTheme.corners.pill)
                     .background(if (valid) colors.ton else colors.uyari),
             )
         }
@@ -360,7 +362,7 @@ internal fun WidgetSizeBadge(
     val colors = RubyTheme.colors
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = RubyTheme.corners.pill,
         color = if (valid) colors.ton else colors.uyari,
         shadowElevation = 4.dp,
     ) {
@@ -386,8 +388,9 @@ internal fun WidgetSizeBadge(
 internal fun FloatingDraggedItemLayer(
     dragState: HomeDragUiState,
     widgetStates: HomeWidgetsUiState,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     cellWidth: Dp,
     cellHeight: Dp,
@@ -398,6 +401,7 @@ internal fun FloatingDraggedItemLayer(
     val density = LocalDensity.current
     val liftUpPx = with(density) { 24.dp.toPx() }
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
 
     when (val item = dragState.item) {
         is DraggedItem.App -> {
@@ -415,9 +419,10 @@ internal fun FloatingDraggedItemLayer(
             ) {
                 AppIconBadge(
                     key = item.entry.key,
-                    themed = themedIcons,
-                    size = previewSize,
+                    style = iconStyle,
+                    cornerPercent = iconCornerPercent,
                     iconShape = iconShape,
+                    size = previewSize,
                 )
             }
         }
@@ -439,14 +444,15 @@ internal fun FloatingDraggedItemLayer(
                         alpha = 0.92f
                         shadowElevation = 12.dp.toPx()
                     },
-                shape = if (isBox) RoundedCornerShape(32.dp) else CircleShape,
+                shape = if (isBox) corners.shape(32.dp) else iconShape.toComposeShape(iconCornerPercent),
                 color = if (isBox) colors.yuzey2.copy(alpha = 0.92f) else colors.yuzey3,
                 border = BorderStroke(1.5.dp, colors.ton),
             ) {
                 FolderPreviewIcons(
                     apps = item.apps.take(4),
-                    themedIcons = themedIcons,
+                    iconStyle = iconStyle,
                     iconShape = iconShape,
+                    iconCornerPercent = iconCornerPercent,
                     miniSize = if (isBox) 44.dp else 18.dp,
                     gap = if (isBox) 10.dp else 4.dp,
                 )
@@ -472,7 +478,7 @@ internal fun FloatingDraggedItemLayer(
                     .border(
                         width = 2.dp,
                         color = if (dragState.isTargetValid) colors.ton else colors.uyari,
-                        shape = RoundedCornerShape(28.dp),
+                        shape = corners.shape(28.dp),
                     ),
             ) {
                 StaticWidgetPreview(kind = item.kind, widgetStates = widgetStates, modifier = Modifier.fillMaxSize())
@@ -484,8 +490,9 @@ internal fun FloatingDraggedItemLayer(
 @Composable
 internal fun FolderPreviewIcons(
     apps: List<com.shurai.ruby.core.model.AppEntry>,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     miniSize: Dp,
     gap: Dp,
     modifier: Modifier = Modifier,
@@ -496,13 +503,21 @@ internal fun FolderPreviewIcons(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            apps.getOrNull(0)?.let { AppIconBadge(it.key, themed = themedIcons, size = miniSize, iconShape = iconShape) }
-            apps.getOrNull(1)?.let { AppIconBadge(it.key, themed = themedIcons, size = miniSize, iconShape = iconShape) }
+            apps.getOrNull(0)?.let {
+                AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
+            }
+            apps.getOrNull(1)?.let {
+                AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
+            }
         }
         if (apps.size > 2) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                apps.getOrNull(2)?.let { AppIconBadge(it.key, themed = themedIcons, size = miniSize, iconShape = iconShape) }
-                apps.getOrNull(3)?.let { AppIconBadge(it.key, themed = themedIcons, size = miniSize, iconShape = iconShape) }
+                apps.getOrNull(2)?.let {
+                    AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
+                }
+                apps.getOrNull(3)?.let {
+                    AppIconBadge(it.key, style = iconStyle, cornerPercent = iconCornerPercent, iconShape = iconShape, size = miniSize)
+                }
             }
         }
     }

@@ -30,17 +30,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +74,7 @@ import com.shurai.ruby.core.model.HapticsLevel
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
@@ -203,7 +202,7 @@ internal fun SettingsGroupCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RubyTheme.corners.shape(24.dp))
             .background(RubyTheme.colors.yuzey2)
             .padding(vertical = 4.dp),
         content = content,
@@ -406,8 +405,9 @@ internal fun SettingsPermissionBanner(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     val haptics = rememberRubyHaptics()
-    val shape = RoundedCornerShape(20.dp)
+    val shape = corners.shape(20.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -436,7 +436,7 @@ internal fun SettingsPermissionBanner(
         Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-                .clip(CircleShape)
+                .clip(corners.pill)
                 .background(colors.durumBekliyor)
                 .clickable(role = Role.Button) {
                     haptics.tick()
@@ -468,14 +468,16 @@ internal fun <T> SegmentedOptionBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     val haptics = rememberRubyHaptics()
+    val pill = corners.pill
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(CircleShape)
+            .clip(pill)
             .background(colors.yuzey2)
-            .border(BorderStroke(1.dp, colors.kenarInce), CircleShape)
+            .border(BorderStroke(1.dp, colors.kenarInce), pill)
             .padding(3.dp)
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
@@ -486,7 +488,7 @@ internal fun <T> SegmentedOptionBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(CircleShape)
+                    .clip(pill)
                     .background(if (isSelected) colors.ton else Color.Transparent)
                     .selectable(
                         selected = isSelected,
@@ -608,7 +610,7 @@ internal fun SettingsConfirmDialog(
                         indication = null,
                         onClick = {},
                     ),
-                shape = RoundedCornerShape(24.dp),
+                shape = RubyTheme.corners.shape(24.dp),
                 color = colors.yuzey2,
                 border = BorderStroke(1.dp, colors.kenar),
                 shadowElevation = 6.dp,
@@ -639,7 +641,7 @@ internal fun SettingsConfirmDialog(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
-                                .clip(CircleShape)
+                                .clip(RubyTheme.corners.pill)
                                 .rubyMenuPressHighlight(
                                     onClick = {
                                         haptics.tick()
@@ -661,7 +663,7 @@ internal fun SettingsConfirmDialog(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
-                                .clip(CircleShape)
+                                .clip(RubyTheme.corners.pill)
                                 .rubyMenuPressHighlight(
                                     onClick = {
                                         haptics.confirm()
@@ -687,42 +689,6 @@ internal fun SettingsConfirmDialog(
     }
 }
 
-/** M3 Switch styled exclusively with RUBY colour tokens. / Yalnız RUBY renk token'larıyla boyanmış M3 Switch. */
-@Composable
-internal fun RubySwitch(
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val colors = RubyTheme.colors
-    val haptics = rememberRubyHaptics()
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange?.let { cb ->
-            { next ->
-                haptics.tick()
-                cb(next)
-            }
-        },
-        enabled = enabled,
-        modifier = modifier,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = colors.vurguUstu,
-            checkedTrackColor = colors.vurgu,
-            checkedBorderColor = colors.vurgu,
-            uncheckedThumbColor = colors.yazi2,
-            uncheckedTrackColor = colors.yuzey3,
-            uncheckedBorderColor = colors.kenar,
-            disabledCheckedThumbColor = colors.vurguUstu.copy(alpha = 0.85f),
-            disabledCheckedTrackColor = colors.vurgu.copy(alpha = 0.45f),
-            disabledCheckedBorderColor = colors.vurgu.copy(alpha = 0.45f),
-            disabledUncheckedThumbColor = colors.yazi2.copy(alpha = 0.5f),
-            disabledUncheckedTrackColor = colors.yuzey3.copy(alpha = 0.5f),
-            disabledUncheckedBorderColor = colors.kenar.copy(alpha = 0.5f),
-        ),
-    )
-}
 
 /**
  * Flat colour blocks previewing the current system wallpaper from WallpaperManager.getWallpaperColors.
@@ -788,16 +754,32 @@ internal fun fontLabelRes(font: FontChoice): Int = when (font) {
     FontChoice.MAPLE_MONO -> R.string.settings_font_maple
 }
 
+internal fun iconStyleLabelRes(style: IconStyle): Int = when (style) {
+    IconStyle.DEPTH -> R.string.settings_icon_style_depth
+    IconStyle.TONAL -> R.string.settings_icon_style_tonal
+    IconStyle.GLASS -> R.string.settings_icon_style_glass
+    IconStyle.SYSTEM -> R.string.settings_icon_style_system
+    IconStyle.ORIGINAL -> R.string.settings_icon_style_original
+}
+
+internal fun iconStyleDescriptionRes(style: IconStyle): Int = when (style) {
+    IconStyle.DEPTH -> R.string.settings_icon_style_depth_desc
+    IconStyle.TONAL -> R.string.settings_icon_style_tonal_desc
+    IconStyle.GLASS -> R.string.settings_icon_style_glass_desc
+    IconStyle.SYSTEM -> R.string.settings_icon_style_system_desc
+    IconStyle.ORIGINAL -> R.string.settings_icon_style_original_desc
+}
+
 internal fun iconShapeLabelRes(shape: IconShape): Int = when (shape) {
-    IconShape.CIRCLE -> R.string.settings_icon_shape_circle
-    IconShape.ROUNDED_SQUARE -> R.string.settings_icon_shape_rounded_square
+    IconShape.ROUNDED -> R.string.settings_icon_shape_rounded
     IconShape.TEARDROP -> R.string.settings_icon_shape_teardrop
 }
 
-internal fun iconShapeHeroRes(shape: IconShape): Int = when (shape) {
-    IconShape.CIRCLE -> R.string.settings_icon_shape_hero_circle
-    IconShape.ROUNDED_SQUARE -> R.string.settings_icon_shape_hero_rounded_square
-    IconShape.TEARDROP -> R.string.settings_icon_shape_hero_teardrop
+internal fun iconShapeHeroRes(shape: IconShape, cornerPercent: Int): Int = when {
+    shape == IconShape.TEARDROP -> R.string.settings_icon_shape_hero_teardrop
+    cornerPercent >= 48 -> R.string.settings_icon_shape_hero_circle
+    cornerPercent <= 2 -> R.string.settings_icon_shape_hero_square
+    else -> R.string.settings_icon_shape_hero_rounded
 }
 
 internal fun iconSizeLabelRes(size: IconSize): Int = when (size) {
@@ -867,9 +849,10 @@ internal fun webSearchEngineLabelRes(engine: WebSearchEngine): Int = when (engin
 internal fun searchProviderLabelRes(providerId: String): Int = when (providerId) {
     SearchProviderIds.APPS -> R.string.settings_search_source_apps
     SearchProviderIds.SHORTCUTS -> R.string.settings_search_source_shortcuts
+    SearchProviderIds.FILES -> R.string.settings_search_source_files
+    SearchProviderIds.WEB -> R.string.settings_search_source_web
     SearchProviderIds.CONTACTS -> R.string.settings_search_source_contacts
     SearchProviderIds.SETTINGS -> R.string.settings_search_source_settings
     SearchProviderIds.CALCULATOR -> R.string.settings_search_source_calculator
-    SearchProviderIds.WEB -> R.string.settings_search_source_web
     else -> R.string.settings_search_source_apps
 }

@@ -15,6 +15,7 @@ import com.shurai.ruby.core.data.BackupRepository
 import com.shurai.ruby.core.data.BackupRestoreResult
 import com.shurai.ruby.core.data.HomeRepository
 import com.shurai.ruby.core.data.ParsedBackup
+import com.shurai.ruby.core.data.RecentSearchesRepository
 import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
@@ -27,6 +28,7 @@ import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.platform.FilePermissionState
 import com.shurai.ruby.core.platform.LockServiceComponent
 import com.shurai.ruby.core.platform.SystemActions
 import com.shurai.ruby.core.platform.SystemWallpaperColors
@@ -74,6 +76,8 @@ data class SettingsUiState(
     val isDefaultHome: Boolean = true,
     val notificationListenerGranted: Boolean = false,
     val lockServiceEnabled: Boolean = false,
+    val filePermission: FilePermissionState = FilePermissionState(),
+    val recentSearchCount: Int = 0,
     val versionName: String = "",
     val updateState: UpdateUiModel = UpdateUiModel.Idle,
     val includePrerelease: Boolean = true,
@@ -97,7 +101,17 @@ sealed interface SettingsEvent {
     data class SetSwipeDown(val action: SwipeDownAction) : SettingsEvent
     data class SetDoubleTap(val action: DoubleTapAction) : SettingsEvent
     data class SetSearchProviderEnabled(val providerId: String, val enabled: Boolean) : SettingsEvent
+    data class SetSearchProviderOrder(val order: List<String>) : SettingsEvent
     data class SetWebSearchEngine(val engine: WebSearchEngine) : SettingsEvent
+    data class SetSearchWebSuggestions(val enabled: Boolean) : SettingsEvent
+    data class SetSearchShowRecentFiles(val enabled: Boolean) : SettingsEvent
+    data class SetSearchAutoKeyboard(val enabled: Boolean) : SettingsEvent
+    data class SetSearchEnterOpensTop(val enabled: Boolean) : SettingsEvent
+    data class SetSearchLiveMotion(val enabled: Boolean) : SettingsEvent
+    data class SetSearchSaveHistory(val enabled: Boolean) : SettingsEvent
+    data object ClearSearchHistory : SettingsEvent
+    data object OpenAllFilesAccessSettings : SettingsEvent
+    data object RefreshFilePermissions : SettingsEvent
     data class SetNotificationDots(val enabled: Boolean) : SettingsEvent
     data class SetAnimationSpeed(val speed: AnimationSpeed) : SettingsEvent
     data class SetHaptics(val level: HapticsLevel) : SettingsEvent
@@ -121,6 +135,7 @@ private data class SystemFlags(
     val isDefaultHome: Boolean = true,
     val notificationListenerGranted: Boolean = false,
     val lockServiceEnabled: Boolean = false,
+    val filePermission: FilePermissionState = FilePermissionState(),
     val versionName: String = "",
 )
 
@@ -129,12 +144,14 @@ private data class RepoBundle(
     val allApps: List<AppEntry>,
     val placedWidgets: List<WidgetKind>,
     val wallpaperColors: SystemWallpaperColors,
+    val recentSearchCount: Int,
 )
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     appsRepository: AppsRepository,
     private val homeRepository: HomeRepository,
+    private val recentSearchesRepository: RecentSearchesRepository,
     private val wallpaperSource: WallpaperSource,
     private val systemActions: SystemActions,
     private val updateRepository: UpdateRepository,
@@ -156,8 +173,9 @@ class SettingsViewModel(
         appsRepository.allApps,
         placedWidgetsFlow,
         wallpaperSource.colors,
-    ) { settings, apps, widgets, wallpaperColors ->
-        RepoBundle(settings, apps, widgets, wallpaperColors)
+        recentSearchesRepository.recentSearches.map { it.size },
+    ) { settings, apps, widgets, wallpaperColors, recentCount ->
+        RepoBundle(settings, apps, widgets, wallpaperColors, recentCount)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -175,6 +193,8 @@ class SettingsViewModel(
             isDefaultHome = sys.isDefaultHome,
             notificationListenerGranted = sys.notificationListenerGranted,
             lockServiceEnabled = sys.lockServiceEnabled,
+            filePermission = sys.filePermission,
+            recentSearchCount = repo.recentSearchCount,
             versionName = sys.versionName,
             updateState = updateState,
             includePrerelease = includePre,
@@ -191,6 +211,8 @@ class SettingsViewModel(
     }
 
     fun suggestedBackupFileName(): String = backupRepository.suggestedFileName()
+
+    fun requiredMediaPermissions(): Array<String> = systemActions.requiredMediaPermissions()
 
     fun onEvent(event: SettingsEvent) {
         when (event) {
@@ -242,8 +264,50 @@ class SettingsViewModel(
                 settingsRepository.setSearchProviderEnabled(event.providerId, event.enabled)
             }
 
+            is SettingsEvent.SetSearchProviderOrder -> viewModelScope.launch {
+                settingsRepository.setSearchProviderOrder(event.order)
+            }
+
             is SettingsEvent.SetWebSearchEngine -> viewModelScope.launch {
                 settingsRepository.setWebSearchEngine(event.engine)
+            }
+
+            is SettingsEvent.SetSearchWebSuggestions -> viewModelScope.launch {
+                settingsRepository.setSearchWebSuggestions(event.enabled)
+            }
+
+            is SettingsEvent.SetSearchShowRecentFiles -> viewModelScope.launch {
+                settingsRepository.setSearchShowRecentFiles(event.enabled)
+            }
+
+            is SettingsEvent.SetSearchAutoKeyboard -> viewModelScope.launch {
+                settingsRepository.setSearchAutoKeyboard(event.enabled)
+            }
+
+            is SettingsEvent.SetSearchEnterOpensTop -> viewModelScope.launch {
+                settingsRepository.setSearchEnterOpensTop(event.enabled)
+            }
+
+            is SettingsEvent.SetSearchLiveMotion -> viewModelScope.launch {
+                settingsRepository.setSearchLiveMotion(event.enabled)
+            }
+
+            is SettingsEvent.SetSearchSaveHistory -> viewModelScope.launch {
+                settingsRepository.setSearchSaveHistory(event.enabled)
+            }
+
+            SettingsEvent.ClearSearchHistory -> viewModelScope.launch {
+                recentSearchesRepository.clear()
+            }
+
+            SettingsEvent.OpenAllFilesAccessSettings -> viewModelScope.launch {
+                systemActions.openAllFilesAccessSettings()
+            }
+
+            SettingsEvent.RefreshFilePermissions -> {
+                systemFlags.value = systemFlags.value.copy(
+                    filePermission = systemActions.checkFilePermissions(),
+                )
             }
 
             is SettingsEvent.SetNotificationDots -> viewModelScope.launch {
@@ -383,11 +447,13 @@ class SettingsViewModel(
             val defaultHome = systemActions.isDefaultHome()
             val notifGranted = systemActions.isNotificationListenerEnabled(notificationListenerComponent.componentName)
             val lockEnabled = systemActions.isAccessibilityServiceEnabled(lockServiceComponent.componentName)
+            val filePermission = systemActions.checkFilePermissions()
             val version = systemFlags.value.versionName.ifEmpty { systemActions.versionName() }
             systemFlags.value = SystemFlags(
                 isDefaultHome = defaultHome,
                 notificationListenerGranted = notifGranted,
                 lockServiceEnabled = lockEnabled,
+                filePermission = filePermission,
                 versionName = version,
             )
             if (refreshWallpaper) {

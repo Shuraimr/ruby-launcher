@@ -2,6 +2,7 @@
 // Sistem eylemleri: bildirim paneli, web araması, varsayılan launcher rolü, sürüm.
 package com.shurai.ruby.core.platform
 
+import android.Manifest
 import android.app.NotificationManager
 import android.app.SearchManager
 import android.app.StatusBarManager
@@ -13,9 +14,21 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/**
+ * Snapshot of media and all-files storage permissions shared between Search and Settings.
+ * Arama ve Ayarlar arasında paylaşılan medya ve tüm dosyalar erişim izni durumu.
+ */
+data class FilePermissionState(
+    val hasMediaPermission: Boolean = false,
+    val hasAllFilesAccess: Boolean = false,
+) {
+    val hasAnyFileAccess: Boolean get() = hasMediaPermission || hasAllFilesAccess
+}
 
 class SystemActions(private val context: Context) {
 
@@ -159,6 +172,59 @@ class SystemActions(private val context: Context) {
             }
             info.versionName.orEmpty()
         }.getOrDefault("")
+    }
+
+    /**
+     * Checks media read permissions (API 33+ granular media or API 31-32 READ_EXTERNAL_STORAGE)
+     * and optional MANAGE_EXTERNAL_STORAGE all-files access.
+     *
+     * Medya okuma izinlerini (API 33+ ayrıntılı medya veya API 31-32 READ_EXTERNAL_STORAGE) ve
+     * isteğe bağlı MANAGE_EXTERNAL_STORAGE tüm dosyalara erişim iznini denetler.
+     */
+    fun checkFilePermissions(): FilePermissionState {
+        val allFiles = runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+        val media = if (allFiles) {
+            true
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+        } else {
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+        return FilePermissionState(hasMediaPermission = media, hasAllFilesAccess = allFiles)
+    }
+
+    /** Runtime permissions to request when the user taps "Allow" for Files search. / Dosya araması için çalışma anında istenecek izinler. */
+    fun requiredMediaPermissions(): Array<String> = if (Build.VERSION.SDK_INT >= 33) {
+        arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO,
+        )
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    /** Opens the system "All files access" page for RUBY (falls back to the general list). / RUBY için sistem "Tüm dosyalara erişim" ekranını açar. */
+    suspend fun openAllFilesAccessSettings() = withContext(Dispatchers.IO) {
+        val appSpecific = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.fromParts("package", context.packageName, null),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching {
+            context.startActivity(appSpecific)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+        Unit
     }
 
     private companion object {

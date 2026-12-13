@@ -6,7 +6,15 @@
     <string name="drawer_tab_personal">Kişisel</string>
     <string name="drawer_tab_work">İş</string>
     <string name="drawer_frequent_title">Sık kullandıkların</string>
-    <string name="drawer_search_placeholder">Uygulama, kişi, ayar ara</string>
+    <string name="drawer_search_placeholder">Uygulama ara</string>
+    <string name="drawer_filter_clear">Süzgeci temizle</string>
+    <string name="drawer_filter_empty">Uygulama bulunamadı</string>
+    <string name="drawer_search_everywhere">Her yerde ara</string>
+    <string name="drawer_search_everywhere_for">“%1$s” için her yerde ara</string>
+    <plurals name="drawer_filter_count">
+        <item quantity="one">%1$d uygulama</item>
+        <item quantity="other">%1$d uygulama</item>
+    </plurals>
     <string name="drawer_search_action">Ara</string>
     <string name="drawer_voice_search">Sesli arama</string>
     <string name="drawer_sort_az">A–Z</string>

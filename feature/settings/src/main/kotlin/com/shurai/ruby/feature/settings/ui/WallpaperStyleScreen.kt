@@ -1,16 +1,15 @@
-// WallpaperStyleScreen: live preview, wallpaper picker (no Android chooser), colour schemes, theme and icon theming (Figma 181:945).
-// WallpaperStyleScreen: canlı önizleme, duvar kâğıdı seçimi (Android seçicisi yok), renk şemaları, tema ve simgeler (Figma 181:945).
+// WallpaperStyleScreen: live preview, wallpaper picker (no Android chooser), colour schemes,
+// theme, UI corner roundness, font, and icon style/shape/corner/size/labels.
+// WallpaperStyleScreen: canlı önizleme, duvar kâğıdı seçimi (Android seçicisi yok), renk şemaları,
+// tema, arayüz köşeleri, yazı tipi ve simge stili/şekli/köşesi/boyutu/etiketleri.
 package com.shurai.ruby.feature.settings.ui
 
-import com.shurai.ruby.core.designsystem.theme.fontFamily
-import com.shurai.ruby.core.model.FontChoice
-import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
-import com.shurai.ruby.core.model.WallpaperKind
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -45,7 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,26 +62,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
+import com.shurai.ruby.core.designsystem.component.RubySlider
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyColorSchemes
+import com.shurai.ruby.core.designsystem.theme.RubyCornersOverride
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.fontFamily
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
+import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
+import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
+import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.feature.settings.R
 import com.shurai.ruby.feature.settings.vm.WallpaperStyleEvent
+import com.shurai.ruby.feature.settings.vm.WallpaperStyleUiState
 import com.shurai.ruby.feature.settings.vm.WallpaperStyleViewModel
 import org.koin.androidx.compose.koinViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val COLOR_SWATCH_ORDER = listOf(
     ColorSchemeId.DINAMIK,
@@ -92,6 +102,16 @@ private val COLOR_SWATCH_ORDER = listOf(
     ColorSchemeId.KEHRIBAR,
 )
 
+private val ICON_STYLE_ORDER = listOf(
+    IconStyle.DEPTH,
+    IconStyle.TONAL,
+    IconStyle.GLASS,
+    IconStyle.SYSTEM,
+    IconStyle.ORIGINAL,
+)
+
+private val FONT_ORDER = listOf(FontChoice.INTER, FontChoice.SYSTEM, FontChoice.ATKINSON, FontChoice.MAPLE_MONO)
+
 @Composable
 fun WallpaperStyleScreen(
     onBack: () -> Unit,
@@ -100,7 +120,6 @@ fun WallpaperStyleScreen(
     viewModel: WallpaperStyleViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = RubyTheme.colors
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -116,279 +135,555 @@ fun WallpaperStyleScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.yuzey1)
-            .windowInsetsPadding(WindowInsets.statusBars),
-    ) {
-        SettingsTopBar(
-            title = stringResource(R.string.settings_wallpaper_style),
-            onBack = onBack,
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            // Live miniature home preview. / Gerçek bileşenlerle canlı küçük ana ekran önizlemesi.
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                LiveHomePreviewPhone(
-                    wallpaperKind = state.settings.wallpaperKind,
-                    photoVersion = state.settings.wallpaperPhotoVersion,
-                    themedIcons = state.settings.themedIcons,
-                    iconShape = state.settings.iconShape,
-                    glanceEnabled = state.settings.glanceEnabled,
-                    dockKeys = state.previewDockKeys,
-                    systemWallpaperColors = state.systemWallpaperColors,
+    WallpaperStyleContent(
+        state = state,
+        onEvent = viewModel::onEvent,
+        onPickPhoto = {
+            if (!state.applyingPhoto) {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                 )
             }
+        },
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
 
-            // Wallpaper row. / Duvar kâğıdı satırı.
-            Column {
-                SettingsGroupTitle(
-                    text = stringResource(R.string.settings_wallpaper_section),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+/**
+ * Stateless Wallpaper & style screen for direct previews and deterministic screenshot tests.
+ * Keeps local slider draft values during drag so previews and UI corners update at 120 Hz without
+ * hitting DataStore until the finger lifts.
+ *
+ * Doğrudan önizleme ve kararlı ekran görüntüsü testleri için durumsuz Duvar kâğıdı ve stil ekranı.
+ * Kaydırıcı sürüklenirken DataStore'a yazmadan canlı önizleme için yerel taslak değer tutar;
+ * parmak kalkınca DataStore'a kaydeder.
+ */
+@Composable
+fun WallpaperStyleContent(
+    state: WallpaperStyleUiState,
+    onEvent: (WallpaperStyleEvent) -> Unit,
+    onPickPhoto: () -> Unit = {},
+    onBack: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    modifier: Modifier = Modifier,
+) {
+    var draftIconCorner by remember(state.settings.iconCornerPercent) {
+        mutableIntStateOf(state.settings.iconCornerPercent)
+    }
+    var draftUiCorner by remember(state.settings.uiCornerPercent) {
+        mutableIntStateOf(state.settings.uiCornerPercent)
+    }
+
+    // Override RubyTheme.corners locally so dragging the UI corners slider morphs this screen live.
+    // Arayüz köşeleri kaydırıcısı sürüklenirken ekranın kendisi canlı değişsin diye köşeleri yerel ezer.
+    RubyCornersOverride(uiCornerPercent = draftUiCorner) {
+        val colors = RubyTheme.colors
+
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.yuzey1)
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
+            SettingsTopBar(
+                title = stringResource(R.string.settings_wallpaper_style),
+                onBack = onBack,
+                showDivider = scrollState.value > 0,
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                // Live miniature home preview. / Gerçek bileşenlerle canlı küçük ana ekran önizlemesi.
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    WallpaperOptionTile(
-                        label = stringResource(R.string.settings_wallpaper_ruby),
-                        selected = state.settings.wallpaperKind == WallpaperKind.RUBY,
-                        onClick = { viewModel.onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.RUBY)) },
-                    ) {
-                        RubyWallpaper(
-                            dark = RubyTheme.isDark,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    LiveHomePreviewPhone(
+                        wallpaperKind = state.settings.wallpaperKind,
+                        photoVersion = state.settings.wallpaperPhotoVersion,
+                        iconStyle = state.settings.iconStyle,
+                        iconShape = state.settings.iconShape,
+                        iconCornerPercent = draftIconCorner,
+                        glanceEnabled = state.settings.glanceEnabled,
+                        dockKeys = state.previewDockKeys,
+                        systemWallpaperColors = state.systemWallpaperColors,
+                    )
+                }
 
-                    WallpaperOptionTile(
-                        label = stringResource(R.string.settings_wallpaper_current_system),
-                        selected = state.settings.wallpaperKind == WallpaperKind.SYSTEM,
-                        onClick = { viewModel.onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.SYSTEM)) },
+                // Wallpaper row. / Duvar kâğıdı satırı.
+                Column {
+                    SettingsGroupTitle(
+                        text = stringResource(R.string.settings_wallpaper_section),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SystemWallpaperSwatch(
-                            wallpaperColors = state.systemWallpaperColors,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-
-                    WallpaperOptionTile(
-                        label = stringResource(R.string.settings_wallpaper_my_photos),
-                        selected = state.settings.wallpaperKind == WallpaperKind.PHOTO,
-                        onClick = {
-                            if (!state.applyingPhoto) {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            }
-                        },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colors.yuzey2),
-                            contentAlignment = Alignment.Center,
+                        WallpaperOptionTile(
+                            label = stringResource(R.string.settings_wallpaper_ruby),
+                            selected = state.settings.wallpaperKind == WallpaperKind.RUBY,
+                            onClick = { onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.RUBY)) },
                         ) {
-                            // Once a photo exists, the tile shows it with a small "change" badge.
-                            // Fotoğraf varsa kutu onu gösterir, üstünde küçük bir "değiştir" simgesi durur.
-                            if (state.settings.wallpaperPhotoVersion > 0L && !state.applyingPhoto) {
-                                PhotoWallpaper(
-                                    version = state.settings.wallpaperPhotoVersion,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.yuzey1),
-                                    contentAlignment = Alignment.Center,
-                                ) {
+                            RubyWallpaper(
+                                dark = RubyTheme.isDark,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        WallpaperOptionTile(
+                            label = stringResource(R.string.settings_wallpaper_current_system),
+                            selected = state.settings.wallpaperKind == WallpaperKind.SYSTEM,
+                            onClick = { onEvent(WallpaperStyleEvent.SetWallpaperKind(WallpaperKind.SYSTEM)) },
+                        ) {
+                            SystemWallpaperSwatch(
+                                wallpaperColors = state.systemWallpaperColors,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        WallpaperOptionTile(
+                            label = stringResource(R.string.settings_wallpaper_my_photos),
+                            selected = state.settings.wallpaperKind == WallpaperKind.PHOTO,
+                            onClick = onPickPhoto,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(colors.yuzey2),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                // Once a photo exists, the tile shows it with a small "change" badge.
+                                // Fotoğraf varsa kutu onu gösterir, üstünde küçük bir "değiştir" simgesi durur.
+                                if (state.settings.wallpaperPhotoVersion > 0L && !state.applyingPhoto) {
+                                    PhotoWallpaper(
+                                        version = state.settings.wallpaperPhotoVersion,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.yuzey1),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = RubyIcons.PhotoLibrary,
+                                            contentDescription = null,
+                                            tint = colors.yazi,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else if (state.applyingPhoto) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        color = colors.vurgu,
+                                        trackColor = colors.yuzey3,
+                                        strokeWidth = 2.5.dp,
+                                    )
+                                } else {
                                     Icon(
                                         imageVector = RubyIcons.PhotoLibrary,
                                         contentDescription = null,
                                         tint = colors.yazi,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(28.dp),
                                     )
                                 }
-                            } else if (state.applyingPhoto) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    color = colors.vurgu,
-                                    trackColor = colors.yuzey3,
-                                    strokeWidth = 2.5.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = RubyIcons.PhotoLibrary,
-                                    contentDescription = null,
-                                    tint = colors.yazi,
-                                    modifier = Modifier.size(28.dp),
-                                )
                             }
                         }
                     }
+                    // Says plainly where the choice applies; a failed photo copy is reported in the same spot.
+                    // Seçimin nerede geçerli olduğunu açıkça söyler; fotoğraf kopyalanamazsa aynı yerde yazar.
+                    Text(
+                        text = stringResource(
+                            if (state.photoFailed) R.string.settings_wallpaper_photo_failed else R.string.settings_wallpaper_scope_note,
+                        ),
+                        fontSize = 13.sp,
+                        color = if (state.photoFailed) colors.yazi else colors.yazi2,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                    )
                 }
-                // Says plainly where the choice applies; a failed photo copy is reported in the same spot.
-                // Seçimin nerede geçerli olduğunu açıkça söyler; fotoğraf kopyalanamazsa aynı yerde yazar.
-                Text(
-                    text = stringResource(
-                        if (state.photoFailed) R.string.settings_wallpaper_photo_failed else R.string.settings_wallpaper_scope_note,
-                    ),
-                    fontSize = 13.sp,
-                    color = if (state.photoFailed) colors.yazi else colors.yazi2,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-                )
-            }
 
-            // Colour scheme swatches. / Renk şeması daireleri.
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_color))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 4.dp)
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    COLOR_SWATCH_ORDER.forEach { scheme ->
-                        ColorSchemeCircle(
-                            scheme = scheme,
-                            selected = state.settings.colorScheme == scheme,
-                            systemWallpaperColors = state.systemWallpaperColors,
-                            onClick = { viewModel.onEvent(WallpaperStyleEvent.SetColorScheme(scheme)) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                val caption = if (state.settings.colorScheme == ColorSchemeId.DINAMIK) {
-                    stringResource(R.string.settings_scheme_dinamik_caption)
-                } else {
-                    stringResource(colorSchemeLabelRes(state.settings.colorScheme))
-                }
-                Text(
-                    text = caption,
-                    fontSize = 13.sp,
-                    color = colors.yazi2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            // Theme segmented control. / Tema bölmeli seçici.
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_theme))
-                ThemeSegmentedSelector(
-                    selected = state.settings.themeMode,
-                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetThemeMode(it)) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-
-            // Font picker: each tile previews "Aa" in its own font. / Yazı tipi seçici: her kutu "Aa"yı kendi yazı tipiyle gösterir.
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_font))
-                FontSelector(
-                    selected = state.settings.font,
-                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetFont(it)) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-
-            // Icons section: theming + shape + size + labels. / Simgeler: tema + şekil + boyut + etiketler.
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_icons_section))
-                SettingsGroupCard {
-                    SettingsRow(
-                        icon = RubyIcons.Apps,
-                        title = stringResource(R.string.settings_themed_icons),
-                        subtitle = stringResource(R.string.settings_themed_icons_summary),
-                        role = Role.Switch,
-                        onClick = { viewModel.onEvent(WallpaperStyleEvent.SetThemedIcons(!state.settings.themedIcons)) },
-                        trailing = {
-                            RubySwitch(
-                                checked = state.settings.themedIcons,
-                                onCheckedChange = { viewModel.onEvent(WallpaperStyleEvent.SetThemedIcons(it)) },
+                // Colour scheme swatches. / Renk şeması daireleri.
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_color))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        COLOR_SWATCH_ORDER.forEach { scheme ->
+                            ColorSchemeCircle(
+                                scheme = scheme,
+                                selected = state.settings.colorScheme == scheme,
+                                systemWallpaperColors = state.systemWallpaperColors,
+                                onClick = { onEvent(WallpaperStyleEvent.SetColorScheme(scheme)) },
                             )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    val caption = if (state.settings.colorScheme == ColorSchemeId.DINAMIK) {
+                        stringResource(R.string.settings_scheme_dinamik_caption)
+                    } else {
+                        stringResource(colorSchemeLabelRes(state.settings.colorScheme))
+                    }
+                    Text(
+                        text = caption,
+                        fontSize = 13.sp,
+                        color = colors.yazi2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                // Theme segmented control. / Tema bölmeli seçici.
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_theme))
+                    ThemeSegmentedSelector(
+                        selected = state.settings.themeMode,
+                        onSelect = { onEvent(WallpaperStyleEvent.SetThemeMode(it)) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                // UI corners slider (0..100, step 10). / Arayüz köşeleri kaydırıcısı (0..100, adım 10).
+                // The card already carries the title; a group title above it would repeat it.
+                // Kart başlığı zaten taşıyor; üstte bir grup başlığı onu tekrarlardı.
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    CornerSliderCard(
+                        title = stringResource(R.string.settings_ui_corners),
+                        valueLabel = stringResource(R.string.settings_percent_value, draftUiCorner),
+                        leftLabel = stringResource(R.string.settings_ui_corners_sharp),
+                        rightLabel = stringResource(R.string.settings_ui_corners_round),
+                        value = draftUiCorner.toFloat(),
+                        valueRange = Settings.MIN_UI_CORNER_PERCENT.toFloat()..Settings.MAX_UI_CORNER_PERCENT.toFloat(),
+                        steps = 9,
+                        onValueChange = { raw ->
+                            draftUiCorner = ((raw / 10f).roundToInt() * 10)
+                                .coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)
+                        },
+                        onValueChangeFinished = {
+                            onEvent(WallpaperStyleEvent.SetUiCorner(draftUiCorner))
                         },
                     )
                 }
-            }
 
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_icon_shape))
-                IconShapeSelector(
-                    selected = state.settings.iconShape,
-                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetIconShape(it)) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+                // Font picker: each tile previews "Aa" in its own font. / Yazı tipi seçici: her kutu "Aa"yı kendi yazı tipiyle gösterir.
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_font))
+                    FontSelector(
+                        selected = state.settings.font,
+                        onSelect = { onEvent(WallpaperStyleEvent.SetFont(it)) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
 
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_icon_size))
-                SegmentedOptionBar(
-                    options = IconSize.entries.map { size ->
-                        size to "${stringResource(iconSizeLabelRes(size))} (${size.dp})"
-                    },
-                    selected = state.settings.iconSize,
-                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetIconSize(it)) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+                // Icons section: style picker (5 live tiles) + shape + corner slider + size + labels.
+                // Simgeler: stil seçici (5 canlı kutu) + şekil + köşe kaydırıcısı + boyut + etiketler.
+                Column {
+                    SettingsGroupTitle(
+                        text = stringResource(R.string.settings_icons_section),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    IconStyleSelector(
+                        selected = state.settings.iconStyle,
+                        sampleKey = state.previewDockKeys.firstOrNull(),
+                        iconShape = state.settings.iconShape,
+                        iconCornerPercent = draftIconCorner,
+                        onSelect = { onEvent(WallpaperStyleEvent.SetIconStyle(it)) },
+                    )
+                    Text(
+                        text = stringResource(iconStyleDescriptionRes(state.settings.iconStyle)),
+                        fontSize = 13.sp,
+                        color = colors.yazi2,
+                        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp),
+                    )
+                }
 
-            Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SettingsGroupTitle(text = stringResource(R.string.settings_icon_labels))
-                SegmentedOptionBar(
-                    options = IconLabels.entries.map { option ->
-                        option to stringResource(iconLabelsLabelRes(option))
-                    },
-                    selected = state.settings.labels,
-                    onSelect = { viewModel.onEvent(WallpaperStyleEvent.SetIconLabels(it)) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column {
+                        SettingsGroupTitle(text = stringResource(R.string.settings_icon_shape))
+                        SegmentedOptionBar(
+                            options = IconShape.entries.map { shape ->
+                                shape to stringResource(iconShapeLabelRes(shape))
+                            },
+                            selected = state.settings.iconShape,
+                            onSelect = { onEvent(WallpaperStyleEvent.SetIconShape(it)) },
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
 
-            Spacer(Modifier.height(12.dp))
+                    if (state.settings.iconShape == IconShape.ROUNDED) {
+                        CornerSliderCard(
+                            title = stringResource(R.string.settings_icon_corner),
+                            valueLabel = stringResource(R.string.settings_percent_value, draftIconCorner),
+                            leftLabel = stringResource(R.string.settings_icon_corner_square),
+                            rightLabel = stringResource(R.string.settings_icon_corner_circle),
+                            value = draftIconCorner.toFloat(),
+                            valueRange = Settings.MIN_ICON_CORNER_PERCENT.toFloat()..Settings.MAX_ICON_CORNER_PERCENT.toFloat(),
+                            steps = 24,
+                            onValueChange = { raw ->
+                                draftIconCorner = ((raw / 2f).roundToInt() * 2)
+                                    .coerceIn(Settings.MIN_ICON_CORNER_PERCENT, Settings.MAX_ICON_CORNER_PERCENT)
+                            },
+                            onValueChangeFinished = {
+                                onEvent(WallpaperStyleEvent.SetIconCorner(draftIconCorner))
+                            },
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_icon_size))
+                    SegmentedOptionBar(
+                        options = IconSize.entries.map { size ->
+                            size to "${stringResource(iconSizeLabelRes(size))} (${size.dp})"
+                        },
+                        selected = state.settings.iconSize,
+                        onSelect = { onEvent(WallpaperStyleEvent.SetIconSize(it)) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_icon_labels))
+                    SegmentedOptionBar(
+                        options = IconLabels.entries.map { option ->
+                            option to stringResource(iconLabelsLabelRes(option))
+                        },
+                        selected = state.settings.labels,
+                        onSelect = { onEvent(WallpaperStyleEvent.SetIconLabels(it)) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
 
 /**
- * 184×398 dp miniature phone frame (28 dp radius, 2 dp kenar border) showing the real wallpaper,
- * real themed/unthemed dock badges, and search pill — reacting immediately to every preference change.
+ * Horizontally scrollable 5-tile icon style selector. Each tile renders a real app icon at 48 dp
+ * in that style; the selected tile gets a `ton` border + check badge.
  *
- * 184×398 dp küçük telefon çerçevesi (28 dp köşe, 2 dp kenar): gerçek duvar kâğıdını, temalı/temasız
- * gerçek dock simgelerini ve arama hapını gösterir; her ayar değişiminde anında güncellenir.
+ * Yatay kaydırılabilir 5 kutuluk simge stili seçici. Her kutu gerçek bir uygulamanın simgesini
+ * 48 dp boyutta o stilde çizer; seçili kutu `ton` kenar ve onay rozeti alır.
+ */
+@Composable
+private fun IconStyleSelector(
+    selected: IconStyle,
+    sampleKey: AppKey?,
+    iconShape: IconShape,
+    iconCornerPercent: Int,
+    onSelect: (IconStyle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val haptics = rememberRubyHaptics()
+    val tileShape = corners.shape(16.dp)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .selectableGroup(),
+        // All five styles share the row equally (Figma E22/E23), so none hides off-screen.
+        // Beş stil satırı eşit paylaşır (Figma E22/E23); hiçbiri ekran dışında saklanmaz.
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ICON_STYLE_ORDER.forEach { style ->
+            val isSelected = style == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(tileShape)
+                    .background(if (isSelected) colors.ton.copy(alpha = 0.22f) else colors.yuzey2)
+                    .border(
+                        BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) colors.ton else colors.kenar,
+                        ),
+                        tileShape,
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = {
+                            haptics.tick()
+                            onSelect(style)
+                        },
+                    )
+                    .padding(top = 12.dp, bottom = 10.dp, start = 4.dp, end = 4.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (sampleKey != null) {
+                        AppIconBadge(
+                            key = sampleKey,
+                            style = style,
+                            cornerPercent = iconCornerPercent,
+                            iconShape = iconShape,
+                            size = 44.dp,
+                        )
+                    } else {
+                        val fallbackShape = iconShape.toComposeShape(iconCornerPercent)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(fallbackShape)
+                                .background(if (style == IconStyle.ORIGINAL) colors.vurgu else colors.ton),
+                        )
+                    }
+                    Text(
+                        text = stringResource(iconStyleLabelRes(style)),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) colors.yazi else colors.yazi2,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(colors.ton),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = RubyIcons.Check,
+                            contentDescription = null,
+                            tint = colors.tonUstu,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Grouped `yuzey2` card housing a discrete [RubySlider] with live percentage value and endpoint labels.
+ * Canlı yüzde değeri ve uç etiketleriyle ayrık [RubySlider] barındıran `yuzey2` kart.
+ */
+@Composable
+private fun CornerSliderCard(
+    title: String,
+    valueLabel: String,
+    leftLabel: String,
+    rightLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    SettingsGroupCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.yazi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = valueLabel,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.vurgu,
+                    maxLines = 1,
+                )
+            }
+            RubySlider(
+                value = value,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                steps = steps,
+                onValueChangeFinished = onValueChangeFinished,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = leftLabel,
+                    fontSize = 12.sp,
+                    color = colors.yazi2,
+                    maxLines = 1,
+                )
+                Text(
+                    text = rightLabel,
+                    fontSize = 12.sp,
+                    color = colors.yazi2,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 184×398 dp miniature phone frame showing the real wallpaper, real styled dock badges, and search
+ * pill — reacting immediately to every preference and live slider drag.
+ *
+ * 184×398 dp küçük telefon çerçevesi: gerçek duvar kâğıdını, seçili stilde gerçek dock simgelerini
+ * ve arama hapını gösterir; her ayar değişiminde ve kaydırıcı sürüklenirken anında güncellenir.
  */
 @Composable
 private fun LiveHomePreviewPhone(
     wallpaperKind: WallpaperKind,
     photoVersion: Long,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     glanceEnabled: Boolean,
     dockKeys: List<AppKey>,
     systemWallpaperColors: SystemWallpaperColors,
 ) {
     val colors = RubyTheme.colors
-    val shape = RoundedCornerShape(28.dp)
+    val corners = RubyTheme.corners
+    val shape = corners.shape(28.dp)
     val dateLabel = remember {
         val locale = Locale.getDefault()
         val raw = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM", locale))
@@ -430,7 +725,7 @@ private fun LiveHomePreviewPhone(
             // Scaled floating panel with dock icons and search pill. / Küçültülmüş dock ve arama hapı paneli.
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = corners.shape(16.dp),
                 color = colors.yuzey1,
                 border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
                 shadowElevation = 3.dp,
@@ -448,19 +743,20 @@ private fun LiveHomePreviewPhone(
                             dockKeys.take(4).forEach { key ->
                                 AppIconBadge(
                                     key = key,
-                                    themed = themedIcons,
-                                    size = 30.dp,
+                                    style = iconStyle,
+                                    cornerPercent = iconCornerPercent,
                                     iconShape = iconShape,
+                                    size = 30.dp,
                                 )
                             }
                         } else {
-                            val shape = iconShape.toComposeShape()
+                            val badgeShape = iconShape.toComposeShape(iconCornerPercent)
                             repeat(4) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(shape)
-                                        .background(if (themedIcons) colors.ton else colors.yuzey3),
+                                        .clip(badgeShape)
+                                        .background(if (iconStyle == IconStyle.ORIGINAL) colors.yuzey3 else colors.ton),
                                 )
                             }
                         }
@@ -470,7 +766,7 @@ private fun LiveHomePreviewPhone(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(24.dp)
-                            .clip(CircleShape)
+                            .clip(corners.pill)
                             .background(colors.yuzey3)
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -488,7 +784,7 @@ private fun LiveHomePreviewPhone(
     }
 }
 
-/** 84×148 dp corner-16 wallpaper tile with 3 dp vurgu selection border and top-right 24 dp check badge. */
+/** 84×148 dp wallpaper tile with 3 dp vurgu selection border and top-right 24 dp check badge. */
 @Composable
 private fun WallpaperOptionTile(
     label: String,
@@ -497,7 +793,7 @@ private fun WallpaperOptionTile(
     preview: @Composable BoxScope.() -> Unit,
 ) {
     val colors = RubyTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RubyTheme.corners.shape(16.dp)
     Column(
         modifier = Modifier
             .width(84.dp)
@@ -647,13 +943,14 @@ private fun ThemeSegmentedSelector(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val pill = RubyTheme.corners.pill
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(CircleShape)
+            .clip(pill)
             .background(colors.yuzey2)
-            .border(BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)), CircleShape)
+            .border(BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)), pill)
             .padding(3.dp)
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
@@ -664,7 +961,7 @@ private fun ThemeSegmentedSelector(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(CircleShape)
+                    .clip(pill)
                     .background(if (isSelected) colors.ton else Color.Transparent)
                     .selectable(
                         selected = isSelected,
@@ -676,72 +973,6 @@ private fun ThemeSegmentedSelector(
                 Text(
                     text = stringResource(themeModeLabelRes(mode)),
                     fontSize = 14.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) colors.tonUstu else colors.yazi2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-private val FONT_ORDER = listOf(FontChoice.INTER, FontChoice.SYSTEM, FontChoice.ATKINSON, FontChoice.MAPLE_MONO)
-
-/**
- * Three equal tiles previewing Circle / Rounded square / Teardrop icon masks directly.
- * Daire / Yuvarlak kare / Damla simge maskelerini doğrudan önizleyen üç eşit kutu.
- */
-@Composable
-private fun IconShapeSelector(
-    selected: IconShape,
-    onSelect: (IconShape) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = RubyTheme.colors
-    val haptics = rememberRubyHaptics()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        IconShape.entries.forEach { shapeChoice ->
-            val isSelected = shapeChoice == selected
-            val tileShape = RoundedCornerShape(16.dp)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(tileShape)
-                    .background(if (isSelected) colors.ton else colors.yuzey2)
-                    .border(
-                        BorderStroke(
-                            if (isSelected) 2.dp else 1.dp,
-                            if (isSelected) colors.vurgu else colors.kenar,
-                        ),
-                        tileShape,
-                    )
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.RadioButton,
-                        onClick = {
-                            haptics.tick()
-                            onSelect(shapeChoice)
-                        },
-                    )
-                    .padding(vertical = 12.dp, horizontal = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(shapeChoice.toComposeShape())
-                        .background(if (isSelected) colors.vurgu else colors.yuzey3),
-                )
-                Text(
-                    text = stringResource(iconShapeLabelRes(shapeChoice)),
-                    fontSize = 12.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (isSelected) colors.tonUstu else colors.yazi2,
                     maxLines = 1,
@@ -766,6 +997,7 @@ private fun FontSelector(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val tileShape = RubyTheme.corners.shape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -774,13 +1006,15 @@ private fun FontSelector(
     ) {
         FONT_ORDER.forEach { font ->
             val isSelected = font == selected
-            val shape = RoundedCornerShape(16.dp)
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(shape)
+                    .clip(tileShape)
                     .background(if (isSelected) colors.ton else colors.yuzey2)
-                    .border(BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.vurgu else colors.kenar), shape)
+                    .border(
+                        BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.vurgu else colors.kenar),
+                        tileShape,
+                    )
                     .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(font) })
                     .padding(vertical = 12.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -805,4 +1039,3 @@ private fun FontSelector(
         }
     }
 }
-

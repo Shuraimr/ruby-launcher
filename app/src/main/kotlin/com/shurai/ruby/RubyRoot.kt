@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
@@ -88,6 +89,7 @@ fun RubyRoot(
         font = settings.font,
         animationSpeed = settings.animationSpeed,
         hapticsLevel = settings.haptics,
+        uiCornerPercent = settings.uiCornerPercent,
     ) {
         val isDark = RubyTheme.isDark
         val motion = RubyTheme.motion
@@ -103,6 +105,9 @@ fun RubyRoot(
             val wallpaperParallax = remember { mutableFloatStateOf(0.5f) }
             val gestureScope = rememberCoroutineScope()
             var searchOpen by remember { mutableStateOf(false) }
+            var searchInitialQuery by remember { mutableStateOf<String?>(null) }
+            var searchPillBounds by remember { mutableStateOf<Rect?>(null) }
+            val searchOpenProgress = remember { mutableFloatStateOf(0f) }
             var openWidgetPickerSignal by remember { mutableIntStateOf(0) }
 
             fun pushRoute(route: RubyRoute) {
@@ -128,6 +133,7 @@ fun RubyRoot(
             LaunchedEffect(homeResetSignal) {
                 if (homeResetSignal > 0) {
                     searchOpen = false
+                    searchInitialQuery = null
                     drawerOpen = false
                     popToHome()
                 }
@@ -223,7 +229,10 @@ fun RubyRoot(
                                             if (drawerController.release(velocityY)) drawerOpen = true
                                         }
                                     },
-                                    onOpenSearch = { searchOpen = true },
+                                    onOpenSearch = {
+                                        searchInitialQuery = null
+                                        searchOpen = true
+                                    },
                                     onOpenSettings = { pushRoute(RubyRoute.Settings) },
                                     onOpenWallpaperStyle = { pushRoute(RubyRoute.WallpaperStyle) },
                                     onRequestDefaultHome = onRequestDefaultHome,
@@ -233,13 +242,23 @@ fun RubyRoot(
                                     openWidgetPickerSignal = openWidgetPickerSignal,
                                     dragController = homeDragController,
                                     onPagerScrollProgress = { wallpaperParallax.floatValue = it },
+                                    onSearchPillBoundsChanged = { searchPillBounds = it },
+                                    searchOpenProgress = { searchOpenProgress.floatValue },
                                 )
 
                                 DrawerOverlay(
                                     isOpen = drawerOpen,
                                     controller = drawerController,
                                     onDismiss = { drawerOpen = false },
-                                    onOpenSearch = { searchOpen = true },
+                                    onOpenSearch = {
+                                        searchInitialQuery = null
+                                        searchOpen = true
+                                    },
+                                    onSearchEverywhere = { query ->
+                                        drawerOpen = false
+                                        searchInitialQuery = query
+                                        searchOpen = true
+                                    },
                                     onOpenSettings = {
                                         drawerOpen = false
                                         pushRoute(RubyRoute.Settings)
@@ -254,7 +273,13 @@ fun RubyRoot(
 
                                 SearchOverlay(
                                     isOpen = searchOpen,
-                                    onDismiss = { searchOpen = false },
+                                    onDismiss = {
+                                        searchOpen = false
+                                        searchInitialQuery = null
+                                    },
+                                    sourceBounds = searchPillBounds,
+                                    initialQuery = searchInitialQuery,
+                                    onOpenProgressChanged = { searchOpenProgress.floatValue = it },
                                 )
                             }
                         }
@@ -301,7 +326,10 @@ fun RubyRoot(
                         }
 
                         RubyRoute.SearchSettings -> NavEntry(route) {
-                            SearchSettingsScreen(onBack = ::popRoute)
+                            SearchSettingsScreen(
+                                onBack = ::popRoute,
+                                refreshSignal = refreshSystemSignal,
+                            )
                         }
 
                         RubyRoute.Updates -> NavEntry(route) {

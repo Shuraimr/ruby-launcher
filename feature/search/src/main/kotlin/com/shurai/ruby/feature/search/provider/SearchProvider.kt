@@ -1,7 +1,7 @@
 // SearchProvider contract and unified SearchResult hierarchy.
-// Adding a new source (contacts, settings, plugins) requires one SearchProvider class + one Koin binding.
+// Adding a new source (files, contacts, settings, plugins) requires one SearchProvider class + one Koin binding.
 // SearchProvider sözleşmesi ve birleşik SearchResult hiyerarşisi.
-// Yeni bir kaynak (kişiler, ayarlar, eklentiler) eklemek tek SearchProvider sınıfı + tek Koin satırı ister.
+// Yeni bir kaynak (dosyalar, kişiler, ayarlar, eklentiler) eklemek tek SearchProvider sınıfı + tek Koin satırı ister.
 package com.shurai.ruby.feature.search.provider
 
 import androidx.annotation.StringRes
@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 interface SearchProvider {
     val id: String
 
-    /** Lower order sits closer to the search bar (thumb zone); web uses Int.MAX_VALUE to stay on top. */
+    /** Default fallback order when a provider is absent from Settings.searchProviderOrder. */
     val order: Int
 
     /** Uppercase section header string resource rendered above this provider's results. */
@@ -20,6 +20,15 @@ interface SearchProvider {
     val sectionTitleRes: Int
 
     fun search(query: String): Flow<List<SearchResult>>
+}
+
+/** Category filter chips shown inside the Files scope. / Dosyalar kapsamında gösterilen alt süzgeç kategorileri. */
+enum class FileCategory {
+    IMAGES,
+    VIDEO,
+    AUDIO,
+    DOCUMENTS,
+    DOWNLOADS,
 }
 
 @Immutable
@@ -58,6 +67,28 @@ sealed interface SearchResult {
     }
 
     @Immutable
+    data class FileItem(
+        val fileId: Long,
+        val name: String,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val dateModifiedSeconds: Long,
+        val relativePath: String,
+        val contentUri: String,
+        val category: FileCategory,
+        override val score: Int = 0,
+    ) : SearchResult {
+        override val id: String get() = "file:$fileId"
+    }
+
+    /** Shown in place of Files results when neither media nor all-files permission is granted. */
+    @Immutable
+    data object FilesPermissionPrompt : SearchResult {
+        override val id: String get() = "files:permission"
+        override val score: Int get() = 0
+    }
+
+    @Immutable
     data class Contact(
         val contactId: Long,
         val displayName: String,
@@ -89,9 +120,17 @@ sealed interface SearchResult {
     @Immutable
     data class Web(
         val query: String,
-        override val score: Int = 0,
+        override val score: Int = 10,
     ) : SearchResult {
         override val id: String get() = "web:$query"
+    }
+
+    @Immutable
+    data class WebSuggestion(
+        val suggestion: String,
+        override val score: Int = 5,
+    ) : SearchResult {
+        override val id: String get() = "websug:$suggestion"
     }
 
     @Immutable

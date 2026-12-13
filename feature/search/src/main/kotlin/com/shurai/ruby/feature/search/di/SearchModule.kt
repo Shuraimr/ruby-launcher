@@ -7,6 +7,7 @@ import com.shurai.ruby.feature.search.platform.SearchActions
 import com.shurai.ruby.feature.search.provider.AppSearchProvider
 import com.shurai.ruby.feature.search.provider.CalculatorSearchProvider
 import com.shurai.ruby.feature.search.provider.ContactsSearchProvider
+import com.shurai.ruby.feature.search.provider.FileSearchProvider
 import com.shurai.ruby.feature.search.provider.SearchProvider
 import com.shurai.ruby.feature.search.provider.SettingsSearchProvider
 import com.shurai.ruby.feature.search.provider.ShortcutsSearchProvider
@@ -23,20 +24,26 @@ val searchModule = module {
     single { CalculatorSearchProvider() } bind SearchProvider::class
     single { AppSearchProvider(get<AppsRepository>().visibleApps) } bind SearchProvider::class
     single { ShortcutsSearchProvider(androidContext(), get<AppsRepository>().allApps) } bind SearchProvider::class
+    single { FileSearchProvider(androidContext(), get()) } bind SearchProvider::class
     single { ContactsSearchProvider(androidContext()) } bind SearchProvider::class
     single { SettingsSearchProvider(androidContext()) } bind SearchProvider::class
-    single { WebSearchProvider(androidContext()) } bind SearchProvider::class
+    single { WebSearchProvider(androidContext(), get()) } bind SearchProvider::class
 
     viewModel {
         SearchViewModel(
             providers = getAll(),
             settingsRepository = get(),
+            appsRepository = get(),
+            recentSearchesRepository = get(),
+            usageCounter = get(),
             appLauncher = get(),
             shortcutsSource = get(),
             systemActions = get(),
+            extras = get(),
             searchActions = get(),
             shortcutsSearchProvider = get(),
             contactsSearchProvider = get(),
+            fileSearchProvider = get(),
         )
     }
 }

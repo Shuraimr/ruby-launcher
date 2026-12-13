@@ -30,9 +30,35 @@
     <!-- Needed for the Uninstall action in app long-press menus. / Uzun basma menüsündeki Kaldır eylemi için. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- File search on Android 13+ (MediaStore images/video/audio); asked at runtime only when the user taps Allow. -->
+    <!-- Android 13+ dosya araması (MediaStore görsel/video/ses); yalnız kullanıcı "İzin ver"e dokununca çalışma anında istenir. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
+    <!-- File search fallback on Android 12 (API 31-32) before granular media permissions existed. -->
+    <!-- Ayrıntılı medya izinleri öncesi Android 12 (API 31-32) için dosya arama izni. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- Optional all-files access for searching documents and downloads; granted only via the system settings screen. -->
+    <!-- Belgeler ve indirilenlerin tamamında arama için isteğe bağlı tam dosya erişimi; yalnız sistem ayarlarından verilir. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
     <!-- Narrow queries so first-run dock, voice search, calendar and alarms resolve without QUERY_ALL_PACKAGES. -->
     <!-- QUERY_ALL_PACKAGES olmadan ilk kurulum dock, sesli arama, takvim ve alarmların çözümlenmesi için dar sorgular. -->
     <queries>
+        <!-- Every app with a launcher icon. Without this, Android 11+ package visibility hides user-installed
+             apps (TikTok, Reddit…) from LauncherApps, so they never reached the drawer or search. Narrower
+             than QUERY_ALL_PACKAGES: only launchable apps become visible. -->
+        <!-- Başlatıcı simgesi olan her uygulama. Bu olmadan Android 11+ paket görünürlüğü, sonradan yüklenen
+             uygulamaları (TikTok, Reddit…) LauncherApps'ten gizler; çekmeceye ve aramaya hiç gelmezlerdi.
+             QUERY_ALL_PACKAGES'tan dar: yalnız açılabilen uygulamalar görünür olur. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.DIAL" />
         </intent>

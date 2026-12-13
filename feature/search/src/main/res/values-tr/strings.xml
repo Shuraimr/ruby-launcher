@@ -1,18 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Search overlay strings (Turkish). / Arama katmanı metinleri (Türkçe). -->
 <resources>
-    <string name="search_placeholder">Uygulama, kişi, ayar ara</string>
+    <string name="search_pill_short">Ara</string>
+    <string name="search_placeholder">Her yerde ara</string>
     <string name="search_clear">Aramayı temizle</string>
+    <string name="search_quick_web">İnternette ara</string>
+    <string name="search_quick_files">Dosyalarda ara</string>
+    <string name="search_quick_voice">Sesli arama</string>
 
-    <string name="search_section_calculator">HESAP MAKİNESİ</string>
-    <string name="search_section_apps">UYGULAMALAR</string>
-    <string name="search_section_shortcuts">KISAYOLLAR</string>
-    <string name="search_section_contacts">KİŞİLER</string>
-    <string name="search_section_settings">AYARLAR</string>
-    <string name="search_section_web">WEB</string>
+    <!-- Kapsam çipleri -->
+    <string name="search_scope_all">Tümü</string>
+    <string name="search_scope_apps">Uygulamalar</string>
+    <string name="search_scope_files">Dosyalar</string>
+    <string name="search_scope_web">İnternet</string>
+    <string name="search_scope_contacts">Kişiler</string>
+    <string name="search_scope_settings">Ayarlar</string>
+
+    <!-- Dosya alt çipleri -->
+    <string name="search_file_cat_images">Görsel</string>
+    <string name="search_file_cat_video">Video</string>
+    <string name="search_file_cat_audio">Ses</string>
+    <string name="search_file_cat_documents">Belge</string>
+    <string name="search_file_cat_downloads">İndirilenler</string>
+
+    <!-- Boş sorgu bölümleri -->
+    <string name="search_recent_title">Son aramalar</string>
+    <string name="search_frequent_title">Sık açılanlar</string>
+    <string name="search_recent_files_title">Son dosyalar</string>
+    <string name="search_best_match_title">En iyi eşleşme</string>
+    <string name="search_open_app">Aç</string>
+
+    <!-- Sonuç bölümleri -->
+    <string name="search_section_calculator">Hesap makinesi</string>
+    <string name="search_section_apps">Uygulamalar</string>
+    <string name="search_section_shortcuts">Kısayollar</string>
+    <string name="search_section_files">Dosyalar</string>
+    <string name="search_section_contacts">Kişiler</string>
+    <string name="search_section_settings">Ayarlar</string>
+    <string name="search_section_web">İnternet</string>
 
     <string name="search_calculator_copy">Sonucu kopyala</string>
     <string name="search_calculator_copied">Kopyalandı</string>
+
+    <string name="search_files_prompt">Dosyaları aramak için izin ver</string>
+    <string name="search_files_grant">İzin ver</string>
+    <string name="search_files_open_settings">Ayarlardan izin ver</string>
+    <string name="search_files_all_access_hint">Belgeler ve indirilenler için tüm dosyalara erişim ver</string>
+    <string name="search_files_empty">Eşleşen dosya bulunamadı</string>
+    <string name="search_file_share">Paylaş</string>
+    <string name="search_file_type_image">Görsel</string>
+    <string name="search_file_type_video">Video</string>
+    <string name="search_file_type_audio">Ses</string>
+    <string name="search_file_type_document">Belge</string>
+    <string name="search_file_type_download">İndirilen</string>
 
     <string name="search_contacts_prompt">Kişilerde de ara</string>
     <string name="search_contacts_grant">İzin ver</string>
@@ -22,6 +62,7 @@
 
     <string name="search_setting_subtitle">Ayarlar</string>
 
-    <string name="search_web_action">\u201c%1$s\u201d için web\u2019de ara</string>
+    <string name="search_web_action">\u201c%1$s\u201d için internette ara</string>
     <string name="search_play_store_action">Play Store\u2019da ara</string>
+    <string name="search_no_results">Sonuç bulunamadı</string>
 </resources>

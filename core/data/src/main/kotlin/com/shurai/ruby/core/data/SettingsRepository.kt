@@ -23,6 +23,7 @@ import com.shurai.ruby.core.model.HapticsLevel
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.SwipeDownAction
@@ -45,14 +46,28 @@ class SettingsRepository(private val context: Context) {
 
     val settings: Flow<Settings> = context.settingsStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-        .map { prefs -> prefs.toSettings() }
+        .map { prefs -> preferencesToSettings(prefs) }
         .distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) = update { it[THEME_MODE] = mode.name }
 
     suspend fun setColorScheme(id: ColorSchemeId) = update { it[COLOR_SCHEME] = id.name }
 
-    suspend fun setThemedIcons(enabled: Boolean) = update { it[THEMED_ICONS] = enabled }
+    suspend fun setIconStyle(style: IconStyle) = update { it[ICON_STYLE] = style.name }
+
+    suspend fun setIconCornerPercent(percent: Int) = update {
+        it[ICON_CORNER_PERCENT] = percent.coerceIn(
+            Settings.MIN_ICON_CORNER_PERCENT,
+            Settings.MAX_ICON_CORNER_PERCENT,
+        )
+    }
+
+    suspend fun setUiCornerPercent(percent: Int) = update {
+        it[UI_CORNER_PERCENT] = percent.coerceIn(
+            Settings.MIN_UI_CORNER_PERCENT,
+            Settings.MAX_UI_CORNER_PERCENT,
+        )
+    }
 
     suspend fun setFont(font: FontChoice) = update { it[FONT] = font.name }
 
@@ -113,7 +128,16 @@ class SettingsRepository(private val context: Context) {
     suspend fun restoreSettings(restored: Settings) = update { prefs ->
         prefs[THEME_MODE] = restored.themeMode.name
         prefs[COLOR_SCHEME] = restored.colorScheme.name
-        prefs[THEMED_ICONS] = restored.themedIcons
+        prefs[ICON_STYLE] = restored.iconStyle.name
+        prefs[ICON_CORNER_PERCENT] = restored.iconCornerPercent.coerceIn(
+            Settings.MIN_ICON_CORNER_PERCENT,
+            Settings.MAX_ICON_CORNER_PERCENT,
+        )
+        prefs[UI_CORNER_PERCENT] = restored.uiCornerPercent.coerceIn(
+            Settings.MIN_UI_CORNER_PERCENT,
+            Settings.MAX_UI_CORNER_PERCENT,
+        )
+        prefs.remove(THEMED_ICONS)
         prefs[FONT] = restored.font.name
         // A backed-up PHOTO wallpaper file does not exist on another device; fall back to RUBY crystal.
         // Fotoğraf duvar kâğıdı başka cihazda bulunmayabilir; PHOTO yedeği RUBY kristal olarak geri yüklenir.
@@ -142,7 +166,15 @@ class SettingsRepository(private val context: Context) {
         prefs[SWIPE_DOWN] = restored.swipeDown.name
         prefs[DOUBLE_TAP] = restored.doubleTap.name
         prefs[DISABLED_SEARCH_PROVIDERS] = restored.disabledSearchProviders - SearchProviderIds.APPS
+        prefs[SEARCH_PROVIDER_ORDER] = SettingsMigration.resolveSearchProviderOrder(restored.searchProviderOrder)
+            .joinToString(",")
         prefs[WEB_SEARCH_ENGINE] = restored.webSearchEngine.name
+        prefs[SEARCH_WEB_SUGGESTIONS] = restored.searchWebSuggestions
+        prefs[SEARCH_SHOW_RECENT_FILES] = restored.searchShowRecentFiles
+        prefs[SEARCH_AUTO_KEYBOARD] = restored.searchAutoKeyboard
+        prefs[SEARCH_ENTER_OPENS_TOP] = restored.searchEnterOpensTop
+        prefs[SEARCH_LIVE_MOTION] = restored.searchLiveMotion
+        prefs[SEARCH_SAVE_HISTORY] = restored.searchSaveHistory
         prefs[NOTIFICATION_DOTS] = restored.notificationDots
         prefs[ANIMATION_SPEED] = restored.animationSpeed.name
         prefs[HAPTICS] = restored.haptics.name
@@ -165,9 +197,25 @@ class SettingsRepository(private val context: Context) {
         it[DISABLED_SEARCH_PROVIDERS] = disabled - SearchProviderIds.APPS
     }
 
+    suspend fun setSearchProviderOrder(order: List<String>) = update {
+        it[SEARCH_PROVIDER_ORDER] = SettingsMigration.resolveSearchProviderOrder(order).joinToString(",")
+    }
+
     suspend fun setWebSearchEngine(engine: WebSearchEngine) = update {
         it[WEB_SEARCH_ENGINE] = engine.name
     }
+
+    suspend fun setSearchWebSuggestions(enabled: Boolean) = update { it[SEARCH_WEB_SUGGESTIONS] = enabled }
+
+    suspend fun setSearchShowRecentFiles(enabled: Boolean) = update { it[SEARCH_SHOW_RECENT_FILES] = enabled }
+
+    suspend fun setSearchAutoKeyboard(enabled: Boolean) = update { it[SEARCH_AUTO_KEYBOARD] = enabled }
+
+    suspend fun setSearchEnterOpensTop(enabled: Boolean) = update { it[SEARCH_ENTER_OPENS_TOP] = enabled }
+
+    suspend fun setSearchLiveMotion(enabled: Boolean) = update { it[SEARCH_LIVE_MOTION] = enabled }
+
+    suspend fun setSearchSaveHistory(enabled: Boolean) = update { it[SEARCH_SAVE_HISTORY] = enabled }
 
     suspend fun setDefaultHomePromptDismissed(dismissed: Boolean) = update { it[DEFAULT_HOME_PROMPT_DISMISSED] = dismissed }
 
@@ -190,55 +238,15 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { prefs -> block(prefs) }
     }
 
-    private fun Preferences.toSettings(): Settings {
-        val defaults = Settings()
-        return Settings(
-            themeMode = enumOrNull<ThemeMode>(this[THEME_MODE]) ?: defaults.themeMode,
-            colorScheme = enumOrNull<ColorSchemeId>(this[COLOR_SCHEME]) ?: defaults.colorScheme,
-            themedIcons = this[THEMED_ICONS] ?: defaults.themedIcons,
-            font = enumOrNull<FontChoice>(this[FONT]) ?: defaults.font,
-            // v0.1.0 stored a boolean; read it as a fallback so the choice survives the update.
-            // v0.1.0 bir boolean saklıyordu; seçim güncellemede kaybolmasın diye yedek olarak okunur.
-            wallpaperKind = enumOrNull<WallpaperKind>(this[WALLPAPER_KIND])
-                ?: this[RUBY_WALLPAPER]?.let { if (it) WallpaperKind.RUBY else WallpaperKind.SYSTEM }
-                ?: defaults.wallpaperKind,
-            wallpaperPhotoVersion = this[WALLPAPER_PHOTO_VERSION] ?: defaults.wallpaperPhotoVersion,
-            iconShape = enumOrNull<IconShape>(this[ICON_SHAPE]) ?: defaults.iconShape,
-            iconSize = enumOrNull<IconSize>(this[ICON_SIZE]) ?: defaults.iconSize,
-            labels = enumOrNull<IconLabels>(this[ICON_LABELS]) ?: defaults.labels,
-            gridColumns = (this[GRID_COLUMNS] ?: defaults.gridColumns).coerceIn(
-                Settings.GRID_COLUMN_OPTIONS.min(),
-                Settings.GRID_COLUMN_OPTIONS.max(),
-            ),
-            gridRows = (this[GRID_ROWS] ?: defaults.gridRows).coerceIn(
-                Settings.GRID_ROW_OPTIONS.min(),
-                Settings.GRID_ROW_OPTIONS.max(),
-            ),
-            glanceEnabled = this[GLANCE_ENABLED] ?: defaults.glanceEnabled,
-            layoutLocked = this[LAYOUT_LOCKED] ?: defaults.layoutLocked,
-            drawerSort = enumOrNull<DrawerSort>(this[DRAWER_SORT]) ?: defaults.drawerSort,
-            drawerFrequent = this[DRAWER_FREQUENT] ?: defaults.drawerFrequent,
-            hiddenApps = this[HIDDEN_APPS] ?: defaults.hiddenApps,
-            swipeUp = enumOrNull<SwipeUpAction>(this[SWIPE_UP]) ?: defaults.swipeUp,
-            swipeDown = enumOrNull<SwipeDownAction>(this[SWIPE_DOWN]) ?: defaults.swipeDown,
-            doubleTap = enumOrNull<DoubleTapAction>(this[DOUBLE_TAP]) ?: defaults.doubleTap,
-            disabledSearchProviders = (this[DISABLED_SEARCH_PROVIDERS] ?: defaults.disabledSearchProviders) -
-                SearchProviderIds.APPS,
-            webSearchEngine = enumOrNull<WebSearchEngine>(this[WEB_SEARCH_ENGINE]) ?: defaults.webSearchEngine,
-            notificationDots = this[NOTIFICATION_DOTS] ?: defaults.notificationDots,
-            animationSpeed = enumOrNull<AnimationSpeed>(this[ANIMATION_SPEED]) ?: defaults.animationSpeed,
-            haptics = enumOrNull<HapticsLevel>(this[HAPTICS]) ?: defaults.haptics,
-            defaultHomePromptDismissed = this[DEFAULT_HOME_PROMPT_DISMISSED] ?: defaults.defaultHomePromptDismissed,
-        )
-    }
-
-    private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
-        name?.let { value -> enumValues<E>().firstOrNull { it.name == value } }
-
-    private companion object {
+    internal companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val COLOR_SCHEME = stringPreferencesKey("color_scheme")
+        // Legacy boolean kept read-only for migrating pre-06a installs to IconStyle.
+        // 06a öncesi kurulumları IconStyle'a taşımak için yalnız okunan eski anahtar.
         val THEMED_ICONS = booleanPreferencesKey("themed_icons")
+        val ICON_STYLE = stringPreferencesKey("icon_style")
+        val ICON_CORNER_PERCENT = intPreferencesKey("icon_corner_percent")
+        val UI_CORNER_PERCENT = intPreferencesKey("ui_corner_percent")
         val FONT = stringPreferencesKey("font")
         val RUBY_WALLPAPER = booleanPreferencesKey("ruby_wallpaper")
         val WALLPAPER_KIND = stringPreferencesKey("wallpaper_kind")
@@ -257,7 +265,14 @@ class SettingsRepository(private val context: Context) {
         val SWIPE_DOWN = stringPreferencesKey("swipe_down")
         val DOUBLE_TAP = stringPreferencesKey("double_tap")
         val DISABLED_SEARCH_PROVIDERS = stringSetPreferencesKey("disabled_search_providers")
+        val SEARCH_PROVIDER_ORDER = stringPreferencesKey("search_provider_order")
         val WEB_SEARCH_ENGINE = stringPreferencesKey("web_search_engine")
+        val SEARCH_WEB_SUGGESTIONS = booleanPreferencesKey("search_web_suggestions")
+        val SEARCH_SHOW_RECENT_FILES = booleanPreferencesKey("search_show_recent_files")
+        val SEARCH_AUTO_KEYBOARD = booleanPreferencesKey("search_auto_keyboard")
+        val SEARCH_ENTER_OPENS_TOP = booleanPreferencesKey("search_enter_opens_top")
+        val SEARCH_LIVE_MOTION = booleanPreferencesKey("search_live_motion")
+        val SEARCH_SAVE_HISTORY = booleanPreferencesKey("search_save_history")
         val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val HAPTICS = stringPreferencesKey("haptics")
@@ -265,5 +280,70 @@ class SettingsRepository(private val context: Context) {
         val HOME_SEEDED = booleanPreferencesKey("home_seeded")
         val HOME_FILLED_V2 = booleanPreferencesKey("home_filled_v2")
         val HOME_FILLED_V3 = booleanPreferencesKey("home_filled_v3")
+
+        internal fun preferencesToSettings(prefs: Preferences): Settings {
+            val defaults = Settings()
+            val iconStyle = SettingsMigration.resolveIconStyle(
+                rawStyle = prefs[ICON_STYLE],
+                legacyThemedIcons = prefs[THEMED_ICONS],
+            )
+            val (iconShape, iconCornerPercent) = SettingsMigration.resolveIconShapeAndCorner(
+                rawShape = prefs[ICON_SHAPE],
+                rawCornerPercent = prefs[ICON_CORNER_PERCENT],
+            )
+            val uiCornerPercent = SettingsMigration.resolveUiCornerPercent(prefs[UI_CORNER_PERCENT])
+            return Settings(
+                themeMode = enumOrNull<ThemeMode>(prefs[THEME_MODE]) ?: defaults.themeMode,
+                colorScheme = enumOrNull<ColorSchemeId>(prefs[COLOR_SCHEME]) ?: defaults.colorScheme,
+                iconStyle = iconStyle,
+                iconCornerPercent = iconCornerPercent,
+                uiCornerPercent = uiCornerPercent,
+                font = enumOrNull<FontChoice>(prefs[FONT]) ?: defaults.font,
+                // v0.1.0 stored a boolean; read it as a fallback so the choice survives the update.
+                // v0.1.0 bir boolean saklıyordu; seçim güncellemede kaybolmasın diye yedek olarak okunur.
+                wallpaperKind = enumOrNull<WallpaperKind>(prefs[WALLPAPER_KIND])
+                    ?: prefs[RUBY_WALLPAPER]?.let { if (it) WallpaperKind.RUBY else WallpaperKind.SYSTEM }
+                    ?: defaults.wallpaperKind,
+                wallpaperPhotoVersion = prefs[WALLPAPER_PHOTO_VERSION] ?: defaults.wallpaperPhotoVersion,
+                iconShape = iconShape,
+                iconSize = enumOrNull<IconSize>(prefs[ICON_SIZE]) ?: defaults.iconSize,
+                labels = enumOrNull<IconLabels>(prefs[ICON_LABELS]) ?: defaults.labels,
+                gridColumns = (prefs[GRID_COLUMNS] ?: defaults.gridColumns).coerceIn(
+                    Settings.GRID_COLUMN_OPTIONS.min(),
+                    Settings.GRID_COLUMN_OPTIONS.max(),
+                ),
+                gridRows = (prefs[GRID_ROWS] ?: defaults.gridRows).coerceIn(
+                    Settings.GRID_ROW_OPTIONS.min(),
+                    Settings.GRID_ROW_OPTIONS.max(),
+                ),
+                glanceEnabled = prefs[GLANCE_ENABLED] ?: defaults.glanceEnabled,
+                layoutLocked = prefs[LAYOUT_LOCKED] ?: defaults.layoutLocked,
+                drawerSort = enumOrNull<DrawerSort>(prefs[DRAWER_SORT]) ?: defaults.drawerSort,
+                drawerFrequent = prefs[DRAWER_FREQUENT] ?: defaults.drawerFrequent,
+                hiddenApps = prefs[HIDDEN_APPS] ?: defaults.hiddenApps,
+                swipeUp = enumOrNull<SwipeUpAction>(prefs[SWIPE_UP]) ?: defaults.swipeUp,
+                swipeDown = enumOrNull<SwipeDownAction>(prefs[SWIPE_DOWN]) ?: defaults.swipeDown,
+                doubleTap = enumOrNull<DoubleTapAction>(prefs[DOUBLE_TAP]) ?: defaults.doubleTap,
+                disabledSearchProviders = (prefs[DISABLED_SEARCH_PROVIDERS] ?: defaults.disabledSearchProviders) -
+                    SearchProviderIds.APPS,
+                searchProviderOrder = SettingsMigration.resolveSearchProviderOrder(
+                    prefs[SEARCH_PROVIDER_ORDER]?.split(',')?.filter { it.isNotBlank() },
+                ),
+                webSearchEngine = enumOrNull<WebSearchEngine>(prefs[WEB_SEARCH_ENGINE]) ?: defaults.webSearchEngine,
+                searchWebSuggestions = prefs[SEARCH_WEB_SUGGESTIONS] ?: defaults.searchWebSuggestions,
+                searchShowRecentFiles = prefs[SEARCH_SHOW_RECENT_FILES] ?: defaults.searchShowRecentFiles,
+                searchAutoKeyboard = prefs[SEARCH_AUTO_KEYBOARD] ?: defaults.searchAutoKeyboard,
+                searchEnterOpensTop = prefs[SEARCH_ENTER_OPENS_TOP] ?: defaults.searchEnterOpensTop,
+                searchLiveMotion = prefs[SEARCH_LIVE_MOTION] ?: defaults.searchLiveMotion,
+                searchSaveHistory = prefs[SEARCH_SAVE_HISTORY] ?: defaults.searchSaveHistory,
+                notificationDots = prefs[NOTIFICATION_DOTS] ?: defaults.notificationDots,
+                animationSpeed = enumOrNull<AnimationSpeed>(prefs[ANIMATION_SPEED]) ?: defaults.animationSpeed,
+                haptics = enumOrNull<HapticsLevel>(prefs[HAPTICS]) ?: defaults.haptics,
+                defaultHomePromptDismissed = prefs[DEFAULT_HOME_PROMPT_DISMISSED] ?: defaults.defaultHomePromptDismissed,
+            )
+        }
+
+        private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
+            name?.let { value -> enumValues<E>().firstOrNull { it.name == value } }
     }
 }

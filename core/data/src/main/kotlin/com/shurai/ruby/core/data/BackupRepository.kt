@@ -161,226 +161,11 @@ class BackupRepository(
         }.getOrElse { BackupRestoreResult.Failed }
     }
 
-    internal fun serialize(settings: Settings, layout: HomeLayout, appVersion: String): String {
-        val root = JSONObject()
-        root.put(KEY_VERSION, SCHEMA_VERSION)
-        root.put(KEY_APP_VERSION, appVersion)
-        root.put(KEY_EXPORTED_AT, Instant.now().toString())
+    internal fun serialize(settings: Settings, layout: HomeLayout, appVersion: String): String =
+        serializeBackup(settings, layout, appVersion)
 
-        val settingsObj = JSONObject().apply {
-            put("themeMode", settings.themeMode.name)
-            put("colorScheme", settings.colorScheme.name)
-            put("themedIcons", settings.themedIcons)
-            put("font", settings.font.name)
-            put("wallpaperKind", settings.wallpaperKind.name)
-            put("iconShape", settings.iconShape.name)
-            put("iconSize", settings.iconSize.name)
-            put("labels", settings.labels.name)
-            put("gridColumns", settings.gridColumns)
-            put("gridRows", settings.gridRows)
-            put("glanceEnabled", settings.glanceEnabled)
-            put("layoutLocked", settings.layoutLocked)
-            put("drawerSort", settings.drawerSort.name)
-            put("drawerFrequent", settings.drawerFrequent)
-            put("swipeUp", settings.swipeUp.name)
-            put("swipeDown", settings.swipeDown.name)
-            put("doubleTap", settings.doubleTap.name)
-            put("disabledSearchProviders", JSONArray(settings.disabledSearchProviders.sorted()))
-            put("webSearchEngine", settings.webSearchEngine.name)
-            put("notificationDots", settings.notificationDots)
-            put("animationSpeed", settings.animationSpeed.name)
-            put("haptics", settings.haptics.name)
-        }
-        root.put(KEY_SETTINGS, settingsObj)
-
-        val homeArray = JSONArray()
-        for (placed in layout.items) {
-            val cell = placed.cell
-            when (val item = placed.item) {
-                is HomeItem.App -> {
-                    homeArray.put(
-                        JSONObject().apply {
-                            put("type", "APP")
-                            put("page", cell.page)
-                            put("x", cell.x)
-                            put("y", cell.y)
-                            put("packageName", item.key.packageName)
-                            put("className", item.key.className)
-                            put("userSerial", item.key.userSerial)
-                        },
-                    )
-                }
-
-                is HomeItem.Folder -> {
-                    val memberArray = JSONArray()
-                    for (appKey in item.apps) {
-                        memberArray.put(
-                            JSONObject().apply {
-                                put("packageName", appKey.packageName)
-                                put("className", appKey.className)
-                                put("userSerial", appKey.userSerial)
-                            },
-                        )
-                    }
-                    homeArray.put(
-                        JSONObject().apply {
-                            put("type", "FOLDER")
-                            put("page", cell.page)
-                            put("x", cell.x)
-                            put("y", cell.y)
-                            put("name", item.name)
-                            put("spanX", item.spanX)
-                            put("spanY", item.spanY)
-                            put("apps", memberArray)
-                        },
-                    )
-                }
-
-                is HomeItem.Widget -> {
-                    homeArray.put(
-                        JSONObject().apply {
-                            put("type", "WIDGET")
-                            put("page", cell.page)
-                            put("x", cell.x)
-                            put("y", cell.y)
-                            put("widgetKind", item.kind.name)
-                            put("spanX", item.spanX)
-                            put("spanY", item.spanY)
-                        },
-                    )
-                }
-            }
-        }
-        root.put(KEY_HOME_ITEMS, homeArray)
-        root.put(KEY_HIDDEN_APPS, JSONArray(settings.hiddenApps.sorted()))
-        return root.toString(2)
-    }
-
-    internal fun parseAndInspect(rawJson: String, installed: List<AppEntry>): BackupInspectResult {
-        val root = runCatching { JSONObject(rawJson) }.getOrNull()
-            ?: return BackupInspectResult.InvalidFormat
-
-        if (!root.has(KEY_VERSION)) return BackupInspectResult.InvalidFormat
-        val version = root.optInt(KEY_VERSION, -1)
-        if (version <= 0) return BackupInspectResult.InvalidFormat
-        if (version > SCHEMA_VERSION) return BackupInspectResult.UnsupportedVersion(version)
-
-        val settingsObj = root.optJSONObject(KEY_SETTINGS) ?: return BackupInspectResult.InvalidFormat
-        val defaults = Settings()
-
-        val hiddenSet = HashSet<String>()
-        val hiddenArr = root.optJSONArray(KEY_HIDDEN_APPS)
-        if (hiddenArr != null) {
-            for (i in 0 until hiddenArr.length()) {
-                val id = hiddenArr.optString(i).trim()
-                if (id.isNotEmpty()) hiddenSet += id
-            }
-        }
-
-        val disabledProviders = HashSet<String>()
-        val disabledArr = settingsObj.optJSONArray("disabledSearchProviders")
-        if (disabledArr != null) {
-            for (i in 0 until disabledArr.length()) {
-                val id = disabledArr.optString(i).trim()
-                if (id.isNotEmpty() && id != SearchProviderIds.APPS) disabledProviders += id
-            }
-        }
-
-        val parsedSettings = Settings(
-            themeMode = enumOrNull<ThemeMode>(settingsObj.optString("themeMode")) ?: defaults.themeMode,
-            colorScheme = enumOrNull<ColorSchemeId>(settingsObj.optString("colorScheme")) ?: defaults.colorScheme,
-            themedIcons = settingsObj.optBoolean("themedIcons", defaults.themedIcons),
-            font = enumOrNull<FontChoice>(settingsObj.optString("font")) ?: defaults.font,
-            wallpaperKind = enumOrNull<WallpaperKind>(settingsObj.optString("wallpaperKind")) ?: defaults.wallpaperKind,
-            iconShape = enumOrNull<IconShape>(settingsObj.optString("iconShape")) ?: defaults.iconShape,
-            iconSize = enumOrNull<IconSize>(settingsObj.optString("iconSize")) ?: defaults.iconSize,
-            labels = enumOrNull<IconLabels>(settingsObj.optString("labels")) ?: defaults.labels,
-            gridColumns = settingsObj.optInt("gridColumns", defaults.gridColumns)
-                .coerceIn(Settings.GRID_COLUMN_OPTIONS.min(), Settings.GRID_COLUMN_OPTIONS.max()),
-            gridRows = settingsObj.optInt("gridRows", defaults.gridRows)
-                .coerceIn(Settings.GRID_ROW_OPTIONS.min(), Settings.GRID_ROW_OPTIONS.max()),
-            glanceEnabled = settingsObj.optBoolean("glanceEnabled", defaults.glanceEnabled),
-            layoutLocked = settingsObj.optBoolean("layoutLocked", defaults.layoutLocked),
-            drawerSort = enumOrNull<DrawerSort>(settingsObj.optString("drawerSort")) ?: defaults.drawerSort,
-            drawerFrequent = settingsObj.optBoolean("drawerFrequent", defaults.drawerFrequent),
-            hiddenApps = hiddenSet,
-            swipeUp = enumOrNull<SwipeUpAction>(settingsObj.optString("swipeUp")) ?: defaults.swipeUp,
-            swipeDown = enumOrNull<SwipeDownAction>(settingsObj.optString("swipeDown")) ?: defaults.swipeDown,
-            doubleTap = enumOrNull<DoubleTapAction>(settingsObj.optString("doubleTap")) ?: defaults.doubleTap,
-            disabledSearchProviders = disabledProviders,
-            webSearchEngine = enumOrNull<WebSearchEngine>(settingsObj.optString("webSearchEngine")) ?: defaults.webSearchEngine,
-            notificationDots = settingsObj.optBoolean("notificationDots", defaults.notificationDots),
-            animationSpeed = enumOrNull<AnimationSpeed>(settingsObj.optString("animationSpeed")) ?: defaults.animationSpeed,
-            haptics = enumOrNull<HapticsLevel>(settingsObj.optString("haptics")) ?: defaults.haptics,
-        )
-
-        val apps = ArrayList<BackupHomeApp>()
-        val folders = ArrayList<BackupHomeFolder>()
-        val widgets = ArrayList<BackupHomeWidget>()
-
-        val homeArray = root.optJSONArray(KEY_HOME_ITEMS) ?: JSONArray()
-        for (i in 0 until homeArray.length()) {
-            val item = homeArray.optJSONObject(i) ?: continue
-            val type = item.optString("type")
-            val cell = HomeCell(
-                page = item.optInt("page", 0),
-                x = item.optInt("x", 0),
-                y = item.optInt("y", 0),
-            )
-            when (type) {
-                "APP" -> {
-                    val pkg = item.optString("packageName").trim()
-                    val cls = item.optString("className").trim()
-                    if (pkg.isEmpty() || cls.isEmpty()) continue
-                    val serial = item.optLong("userSerial", 0L)
-                    apps += BackupHomeApp(BackupAppRef(pkg, cls, serial), cell)
-                }
-
-                "FOLDER" -> {
-                    val name = item.optString("name").orEmpty()
-                    val spanX = item.optInt("spanX", 1).coerceAtLeast(1)
-                    val spanY = item.optInt("spanY", 1).coerceAtLeast(1)
-                    val memberArr = item.optJSONArray("apps") ?: JSONArray()
-                    val members = ArrayList<BackupAppRef>()
-                    for (j in 0 until memberArr.length()) {
-                        val m = memberArr.optJSONObject(j) ?: continue
-                        val pkg = m.optString("packageName").trim()
-                        val cls = m.optString("className").trim()
-                        if (pkg.isEmpty() || cls.isEmpty()) continue
-                        members += BackupAppRef(pkg, cls, m.optLong("userSerial", 0L))
-                    }
-                    if (members.isNotEmpty()) {
-                        folders += BackupHomeFolder(name, cell, members, spanX, spanY)
-                    }
-                }
-
-                "WIDGET" -> {
-                    val kind = enumOrNull<WidgetKind>(item.optString("widgetKind")) ?: continue
-                    val spanX = item.optInt("spanX", kind.spanX).coerceAtLeast(1)
-                    val spanY = item.optInt("spanY", kind.spanY).coerceAtLeast(1)
-                    widgets += BackupHomeWidget(kind, cell, spanX, spanY)
-                }
-            }
-        }
-
-        val draft = ParsedBackup(
-            schemaVersion = version,
-            settings = parsedSettings,
-            apps = apps,
-            folders = folders,
-            widgets = widgets,
-            hiddenApps = hiddenSet,
-            installedMatchCount = 0,
-            skippedAppsCount = 0,
-        )
-        val preview = resolveAgainstInstalled(draft, installed)
-        return BackupInspectResult.Valid(
-            draft.copy(
-                installedMatchCount = preview.apps.size + preview.folders.sumOf { it.apps.size },
-                skippedAppsCount = preview.skippedCount,
-            ),
-        )
-    }
+    internal fun parseAndInspect(rawJson: String, installed: List<AppEntry>): BackupInspectResult =
+        parseAndInspectBackup(rawJson, installed)
 
     private data class ResolvedLayout(
         val apps: List<Pair<AppKey, HomeCell>>,
@@ -388,59 +173,6 @@ class BackupRepository(
         val folders: List<DefaultFolderPlan>,
         val skippedCount: Int,
     )
-
-    private fun resolveAgainstInstalled(backup: ParsedBackup, installed: List<AppEntry>): ResolvedLayout {
-        val exactByKey = installed.associateBy { it.key }
-        val byComponent = installed.groupBy { it.key.packageName to it.key.className }
-
-        fun findInstalled(ref: BackupAppRef): AppKey? {
-            val exact = AppKey(ref.packageName, ref.className, ref.userSerial)
-            if (exact in exactByKey) return exact
-            // Fall back to matching package + class in the primary profile if userSerial changed across devices.
-            // Başka cihazda userSerial değiştiyse ana profildeki aynı paket + sınıf eşleşmesine düş.
-            val candidates = byComponent[ref.packageName to ref.className].orEmpty()
-            return (candidates.firstOrNull { !it.isWork } ?: candidates.firstOrNull())?.key
-        }
-
-        var skipped = 0
-        val resolvedApps = ArrayList<Pair<AppKey, HomeCell>>()
-        for (app in backup.apps) {
-            val match = findInstalled(app.app)
-            if (match != null) {
-                resolvedApps += match to app.cell
-            } else {
-                skipped++
-            }
-        }
-
-        val resolvedFolders = ArrayList<DefaultFolderPlan>()
-        for (folder in backup.folders) {
-            val members = ArrayList<AppKey>()
-            for (ref in folder.apps) {
-                val match = findInstalled(ref)
-                if (match != null) {
-                    members += match
-                } else {
-                    skipped++
-                }
-            }
-            if (members.isNotEmpty()) {
-                resolvedFolders += DefaultFolderPlan(
-                    name = folder.name,
-                    cell = folder.cell,
-                    spanX = folder.spanX,
-                    spanY = folder.spanY,
-                    apps = members,
-                )
-            }
-        }
-
-        val resolvedWidgets = backup.widgets.map { DefaultWidgetPlan(it.kind, it.cell, it.spanX, it.spanY) }
-        return ResolvedLayout(resolvedApps, resolvedWidgets, resolvedFolders, skipped)
-    }
-
-    private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
-        name?.takeIf { it.isNotEmpty() }?.let { v -> enumValues<E>().firstOrNull { it.name == v } }
 
     companion object {
         const val SCHEMA_VERSION = 1
@@ -450,5 +182,335 @@ class BackupRepository(
         private const val KEY_SETTINGS = "settings"
         private const val KEY_HOME_ITEMS = "homeItems"
         private const val KEY_HIDDEN_APPS = "hiddenApps"
+
+        internal fun serializeBackup(settings: Settings, layout: HomeLayout, appVersion: String): String {
+            val root = JSONObject()
+            root.put(KEY_VERSION, SCHEMA_VERSION)
+            root.put(KEY_APP_VERSION, appVersion)
+            root.put(KEY_EXPORTED_AT, Instant.now().toString())
+
+            val settingsObj = JSONObject().apply {
+                put("themeMode", settings.themeMode.name)
+                put("colorScheme", settings.colorScheme.name)
+                put("iconStyle", settings.iconStyle.name)
+                put("iconCornerPercent", settings.iconCornerPercent)
+                put("uiCornerPercent", settings.uiCornerPercent)
+                put("font", settings.font.name)
+                put("wallpaperKind", settings.wallpaperKind.name)
+                put("iconShape", settings.iconShape.name)
+                put("iconSize", settings.iconSize.name)
+                put("labels", settings.labels.name)
+                put("gridColumns", settings.gridColumns)
+                put("gridRows", settings.gridRows)
+                put("glanceEnabled", settings.glanceEnabled)
+                put("layoutLocked", settings.layoutLocked)
+                put("drawerSort", settings.drawerSort.name)
+                put("drawerFrequent", settings.drawerFrequent)
+                put("swipeUp", settings.swipeUp.name)
+                put("swipeDown", settings.swipeDown.name)
+                put("doubleTap", settings.doubleTap.name)
+                put("disabledSearchProviders", JSONArray(settings.disabledSearchProviders.sorted()))
+                put("searchProviderOrder", JSONArray(settings.searchProviderOrder))
+                put("webSearchEngine", settings.webSearchEngine.name)
+                put("searchWebSuggestions", settings.searchWebSuggestions)
+                put("searchShowRecentFiles", settings.searchShowRecentFiles)
+                put("searchAutoKeyboard", settings.searchAutoKeyboard)
+                put("searchEnterOpensTop", settings.searchEnterOpensTop)
+                put("searchLiveMotion", settings.searchLiveMotion)
+                put("searchSaveHistory", settings.searchSaveHistory)
+                put("notificationDots", settings.notificationDots)
+                put("animationSpeed", settings.animationSpeed.name)
+                put("haptics", settings.haptics.name)
+            }
+            root.put(KEY_SETTINGS, settingsObj)
+
+            val homeArray = JSONArray()
+            for (placed in layout.items) {
+                val cell = placed.cell
+                when (val item = placed.item) {
+                    is HomeItem.App -> {
+                        homeArray.put(
+                            JSONObject().apply {
+                                put("type", "APP")
+                                put("page", cell.page)
+                                put("x", cell.x)
+                                put("y", cell.y)
+                                put("packageName", item.key.packageName)
+                                put("className", item.key.className)
+                                put("userSerial", item.key.userSerial)
+                            },
+                        )
+                    }
+
+                    is HomeItem.Folder -> {
+                        val memberArray = JSONArray()
+                        for (appKey in item.apps) {
+                            memberArray.put(
+                                JSONObject().apply {
+                                    put("packageName", appKey.packageName)
+                                    put("className", appKey.className)
+                                    put("userSerial", appKey.userSerial)
+                                },
+                            )
+                        }
+                        homeArray.put(
+                            JSONObject().apply {
+                                put("type", "FOLDER")
+                                put("page", cell.page)
+                                put("x", cell.x)
+                                put("y", cell.y)
+                                put("name", item.name)
+                                put("spanX", item.spanX)
+                                put("spanY", item.spanY)
+                                put("apps", memberArray)
+                            },
+                        )
+                    }
+
+                    is HomeItem.Widget -> {
+                        homeArray.put(
+                            JSONObject().apply {
+                                put("type", "WIDGET")
+                                put("page", cell.page)
+                                put("x", cell.x)
+                                put("y", cell.y)
+                                put("widgetKind", item.kind.name)
+                                put("spanX", item.spanX)
+                                put("spanY", item.spanY)
+                            },
+                        )
+                    }
+                }
+            }
+            root.put(KEY_HOME_ITEMS, homeArray)
+            root.put(KEY_HIDDEN_APPS, JSONArray(settings.hiddenApps.sorted()))
+            return root.toString(2)
+        }
+
+        internal fun parseAndInspectBackup(rawJson: String, installed: List<AppEntry>): BackupInspectResult {
+            val root = runCatching { JSONObject(rawJson) }.getOrNull()
+                ?: return BackupInspectResult.InvalidFormat
+
+            if (!root.has(KEY_VERSION)) return BackupInspectResult.InvalidFormat
+            val version = root.optInt(KEY_VERSION, -1)
+            if (version <= 0) return BackupInspectResult.InvalidFormat
+            if (version > SCHEMA_VERSION) return BackupInspectResult.UnsupportedVersion(version)
+
+            val settingsObj = root.optJSONObject(KEY_SETTINGS) ?: return BackupInspectResult.InvalidFormat
+            val defaults = Settings()
+
+            val hiddenSet = HashSet<String>()
+            val hiddenArr = root.optJSONArray(KEY_HIDDEN_APPS)
+            if (hiddenArr != null) {
+                for (i in 0 until hiddenArr.length()) {
+                    val id = hiddenArr.optString(i).trim()
+                    if (id.isNotEmpty()) hiddenSet += id
+                }
+            }
+
+            val disabledProviders = HashSet<String>()
+            val disabledArr = settingsObj.optJSONArray("disabledSearchProviders")
+            if (disabledArr != null) {
+                for (i in 0 until disabledArr.length()) {
+                    val id = disabledArr.optString(i).trim()
+                    if (id.isNotEmpty() && id != SearchProviderIds.APPS) disabledProviders += id
+                }
+            }
+
+            val rawIconStyle = if (settingsObj.has("iconStyle") && !settingsObj.isNull("iconStyle")) {
+                settingsObj.optString("iconStyle").takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            val legacyThemedIcons = if (settingsObj.has("themedIcons") && !settingsObj.isNull("themedIcons")) {
+                settingsObj.optBoolean("themedIcons")
+            } else {
+                null
+            }
+            val rawIconShape = if (settingsObj.has("iconShape") && !settingsObj.isNull("iconShape")) {
+                settingsObj.optString("iconShape").takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            val rawIconCorner = if (settingsObj.has("iconCornerPercent") && !settingsObj.isNull("iconCornerPercent")) {
+                settingsObj.optInt("iconCornerPercent", Settings.DEFAULT_ICON_CORNER_PERCENT)
+            } else {
+                null
+            }
+            val rawUiCorner = if (settingsObj.has("uiCornerPercent") && !settingsObj.isNull("uiCornerPercent")) {
+                settingsObj.optInt("uiCornerPercent", Settings.DEFAULT_UI_CORNER_PERCENT)
+            } else {
+                null
+            }
+
+            val iconStyle = SettingsMigration.resolveIconStyle(rawIconStyle, legacyThemedIcons)
+            val (iconShape, iconCornerPercent) = SettingsMigration.resolveIconShapeAndCorner(
+                rawShape = rawIconShape,
+                rawCornerPercent = rawIconCorner,
+            )
+            val uiCornerPercent = SettingsMigration.resolveUiCornerPercent(rawUiCorner)
+
+            val rawOrderList = settingsObj.optJSONArray("searchProviderOrder")?.let { arr ->
+                List(arr.length()) { idx -> arr.optString(idx) }
+            }
+            val searchProviderOrder = SettingsMigration.resolveSearchProviderOrder(rawOrderList)
+
+            val parsedSettings = Settings(
+                themeMode = enumOrNull<ThemeMode>(settingsObj.optString("themeMode")) ?: defaults.themeMode,
+                colorScheme = enumOrNull<ColorSchemeId>(settingsObj.optString("colorScheme")) ?: defaults.colorScheme,
+                iconStyle = iconStyle,
+                iconCornerPercent = iconCornerPercent,
+                uiCornerPercent = uiCornerPercent,
+                font = enumOrNull<FontChoice>(settingsObj.optString("font")) ?: defaults.font,
+                wallpaperKind = enumOrNull<WallpaperKind>(settingsObj.optString("wallpaperKind")) ?: defaults.wallpaperKind,
+                iconShape = iconShape,
+                iconSize = enumOrNull<IconSize>(settingsObj.optString("iconSize")) ?: defaults.iconSize,
+                labels = enumOrNull<IconLabels>(settingsObj.optString("labels")) ?: defaults.labels,
+                gridColumns = settingsObj.optInt("gridColumns", defaults.gridColumns)
+                    .coerceIn(Settings.GRID_COLUMN_OPTIONS.min(), Settings.GRID_COLUMN_OPTIONS.max()),
+                gridRows = settingsObj.optInt("gridRows", defaults.gridRows)
+                    .coerceIn(Settings.GRID_ROW_OPTIONS.min(), Settings.GRID_ROW_OPTIONS.max()),
+                glanceEnabled = settingsObj.optBoolean("glanceEnabled", defaults.glanceEnabled),
+                layoutLocked = settingsObj.optBoolean("layoutLocked", defaults.layoutLocked),
+                drawerSort = enumOrNull<DrawerSort>(settingsObj.optString("drawerSort")) ?: defaults.drawerSort,
+                drawerFrequent = settingsObj.optBoolean("drawerFrequent", defaults.drawerFrequent),
+                hiddenApps = hiddenSet,
+                swipeUp = enumOrNull<SwipeUpAction>(settingsObj.optString("swipeUp")) ?: defaults.swipeUp,
+                swipeDown = enumOrNull<SwipeDownAction>(settingsObj.optString("swipeDown")) ?: defaults.swipeDown,
+                doubleTap = enumOrNull<DoubleTapAction>(settingsObj.optString("doubleTap")) ?: defaults.doubleTap,
+                disabledSearchProviders = disabledProviders,
+                searchProviderOrder = searchProviderOrder,
+                webSearchEngine = enumOrNull<WebSearchEngine>(settingsObj.optString("webSearchEngine")) ?: defaults.webSearchEngine,
+                searchWebSuggestions = settingsObj.optBoolean("searchWebSuggestions", defaults.searchWebSuggestions),
+                searchShowRecentFiles = settingsObj.optBoolean("searchShowRecentFiles", defaults.searchShowRecentFiles),
+                searchAutoKeyboard = settingsObj.optBoolean("searchAutoKeyboard", defaults.searchAutoKeyboard),
+                searchEnterOpensTop = settingsObj.optBoolean("searchEnterOpensTop", defaults.searchEnterOpensTop),
+                searchLiveMotion = settingsObj.optBoolean("searchLiveMotion", defaults.searchLiveMotion),
+                searchSaveHistory = settingsObj.optBoolean("searchSaveHistory", defaults.searchSaveHistory),
+                notificationDots = settingsObj.optBoolean("notificationDots", defaults.notificationDots),
+                animationSpeed = enumOrNull<AnimationSpeed>(settingsObj.optString("animationSpeed")) ?: defaults.animationSpeed,
+                haptics = enumOrNull<HapticsLevel>(settingsObj.optString("haptics")) ?: defaults.haptics,
+            )
+
+            val apps = ArrayList<BackupHomeApp>()
+            val folders = ArrayList<BackupHomeFolder>()
+            val widgets = ArrayList<BackupHomeWidget>()
+
+            val homeArray = root.optJSONArray(KEY_HOME_ITEMS) ?: JSONArray()
+            for (i in 0 until homeArray.length()) {
+                val item = homeArray.optJSONObject(i) ?: continue
+                val type = item.optString("type")
+                val cell = HomeCell(
+                    page = item.optInt("page", 0),
+                    x = item.optInt("x", 0),
+                    y = item.optInt("y", 0),
+                )
+                when (type) {
+                    "APP" -> {
+                        val pkg = item.optString("packageName").trim()
+                        val cls = item.optString("className").trim()
+                        if (pkg.isEmpty() || cls.isEmpty()) continue
+                        val serial = item.optLong("userSerial", 0L)
+                        apps += BackupHomeApp(BackupAppRef(pkg, cls, serial), cell)
+                    }
+
+                    "FOLDER" -> {
+                        val name = item.optString("name").orEmpty()
+                        val spanX = item.optInt("spanX", 1).coerceAtLeast(1)
+                        val spanY = item.optInt("spanY", 1).coerceAtLeast(1)
+                        val memberArr = item.optJSONArray("apps") ?: JSONArray()
+                        val members = ArrayList<BackupAppRef>()
+                        for (j in 0 until memberArr.length()) {
+                            val m = memberArr.optJSONObject(j) ?: continue
+                            val pkg = m.optString("packageName").trim()
+                            val cls = m.optString("className").trim()
+                            if (pkg.isEmpty() || cls.isEmpty()) continue
+                            members += BackupAppRef(pkg, cls, m.optLong("userSerial", 0L))
+                        }
+                        if (members.isNotEmpty()) {
+                            folders += BackupHomeFolder(name, cell, members, spanX, spanY)
+                        }
+                    }
+
+                    "WIDGET" -> {
+                        val kind = enumOrNull<WidgetKind>(item.optString("widgetKind")) ?: continue
+                        val spanX = item.optInt("spanX", kind.spanX).coerceAtLeast(1)
+                        val spanY = item.optInt("spanY", kind.spanY).coerceAtLeast(1)
+                        widgets += BackupHomeWidget(kind, cell, spanX, spanY)
+                    }
+                }
+            }
+
+            val draft = ParsedBackup(
+                schemaVersion = version,
+                settings = parsedSettings,
+                apps = apps,
+                folders = folders,
+                widgets = widgets,
+                hiddenApps = hiddenSet,
+                installedMatchCount = 0,
+                skippedAppsCount = 0,
+            )
+            val preview = resolveAgainstInstalled(draft, installed)
+            return BackupInspectResult.Valid(
+                draft.copy(
+                    installedMatchCount = preview.apps.size + preview.folders.sumOf { it.apps.size },
+                    skippedAppsCount = preview.skippedCount,
+                ),
+            )
+        }
+
+        private fun resolveAgainstInstalled(backup: ParsedBackup, installed: List<AppEntry>): ResolvedLayout {
+            val exactByKey = installed.associateBy { it.key }
+            val byComponent = installed.groupBy { it.key.packageName to it.key.className }
+
+            fun findInstalled(ref: BackupAppRef): AppKey? {
+                val exact = AppKey(ref.packageName, ref.className, ref.userSerial)
+                if (exact in exactByKey) return exact
+                // Fall back to matching package + class in the primary profile if userSerial changed across devices.
+                // Başka cihazda userSerial değiştiyse ana profildeki aynı paket + sınıf eşleşmesine düş.
+                val candidates = byComponent[ref.packageName to ref.className].orEmpty()
+                return (candidates.firstOrNull { !it.isWork } ?: candidates.firstOrNull())?.key
+            }
+
+            var skipped = 0
+            val resolvedApps = ArrayList<Pair<AppKey, HomeCell>>()
+            for (app in backup.apps) {
+                val match = findInstalled(app.app)
+                if (match != null) {
+                    resolvedApps += match to app.cell
+                } else {
+                    skipped++
+                }
+            }
+
+            val resolvedFolders = ArrayList<DefaultFolderPlan>()
+            for (folder in backup.folders) {
+                val members = ArrayList<AppKey>()
+                for (ref in folder.apps) {
+                    val match = findInstalled(ref)
+                    if (match != null) {
+                        members += match
+                    } else {
+                        skipped++
+                    }
+                }
+                if (members.isNotEmpty()) {
+                    resolvedFolders += DefaultFolderPlan(
+                        name = folder.name,
+                        cell = folder.cell,
+                        spanX = folder.spanX,
+                        spanY = folder.spanY,
+                        apps = members,
+                    )
+                }
+            }
+
+            val resolvedWidgets = backup.widgets.map { DefaultWidgetPlan(it.kind, it.cell, it.spanX, it.spanY) }
+            return ResolvedLayout(resolvedApps, resolvedWidgets, resolvedFolders, skipped)
+        }
+
+        private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
+            name?.takeIf { it.isNotEmpty() }?.let { v -> enumValues<E>().firstOrNull { it.name == v } }
     }
 }

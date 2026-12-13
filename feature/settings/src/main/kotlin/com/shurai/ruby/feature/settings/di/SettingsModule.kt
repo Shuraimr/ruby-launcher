@@ -13,6 +13,7 @@ val settingsModule = module {
             settingsRepository = get(),
             appsRepository = get(),
             homeRepository = get(),
+            recentSearchesRepository = get(),
             wallpaperSource = get(),
             systemActions = get(),
             updateRepository = get(),

@@ -17,10 +17,12 @@ import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.HapticsLevel
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
 
 private val LocalRubyColors = staticCompositionLocalOf { TelaDark }
 private val LocalRubyMotion = staticCompositionLocalOf { RubyMotion(animationsEnabled = true) }
+private val LocalRubyCorners = staticCompositionLocalOf { RubyCorners(scale = 1f) }
 private val LocalRubyIsDark = staticCompositionLocalOf { true }
 private val LocalRubyHapticsLevel = staticCompositionLocalOf { HapticsLevel.LIGHT }
 private val LocalRubySystemAnimationsEnabled = staticCompositionLocalOf { true }
@@ -35,6 +37,11 @@ object RubyTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalRubyMotion.current
+
+    val corners: RubyCorners
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRubyCorners.current
 
     val isDark: Boolean
         @Composable
@@ -60,6 +67,7 @@ fun RubyTheme(
     font: FontChoice = FontChoice.INTER,
     animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
     hapticsLevel: HapticsLevel = HapticsLevel.LIGHT,
+    uiCornerPercent: Int = Settings.DEFAULT_UI_CORNER_PERCENT,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -86,17 +94,55 @@ fun RubyTheme(
             speedMultiplier = if (enabled) animationSpeed.multiplier else 0f,
         )
     }
+    val corners = remember(uiCornerPercent) {
+        val clamped = uiCornerPercent.coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)
+        RubyCorners(scale = clamped / 100f)
+    }
     val materialScheme = remember(colors, dark) { colors.toMaterialScheme(dark) }
     val typography = remember(font) { rubyTypography(font.fontFamily()) }
+    val shapes = remember(corners) { corners.toMaterialShapes() }
 
     CompositionLocalProvider(
         LocalRubyColors provides colors,
         LocalRubyMotion provides motion,
+        LocalRubyCorners provides corners,
         LocalRubyIsDark provides dark,
         LocalRubyHapticsLevel provides hapticsLevel,
         LocalRubySystemAnimationsEnabled provides systemAnimationsEnabled,
     ) {
-        MaterialTheme(colorScheme = materialScheme, typography = typography, content = content)
+        MaterialTheme(
+            colorScheme = materialScheme,
+            typography = typography,
+            shapes = shapes,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Temporarily overrides [RubyTheme.corners] and Material shapes within a subtree so Settings can
+ * preview corner slider drags live before writing the settled value to DataStore.
+ *
+ * Bir alt ağaçta [RubyTheme.corners] ve Material şekillerini geçici olarak ezer; böylece Ayarlar
+ * kaydırıcı sürüklenirken DataStore'a yazmadan önce ekranı canlı güncelleyebilir.
+ */
+@Composable
+fun RubyCornersOverride(
+    uiCornerPercent: Int,
+    content: @Composable () -> Unit,
+) {
+    val corners = remember(uiCornerPercent) {
+        val clamped = uiCornerPercent.coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)
+        RubyCorners(scale = clamped / 100f)
+    }
+    val shapes = remember(corners) { corners.toMaterialShapes() }
+    CompositionLocalProvider(LocalRubyCorners provides corners) {
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            typography = MaterialTheme.typography,
+            shapes = shapes,
+            content = content,
+        )
     }
 }
 

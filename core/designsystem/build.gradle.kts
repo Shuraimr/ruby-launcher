@@ -7,6 +7,10 @@ plugins {
 
 android {
     namespace = "com.shurai.ruby.core.designsystem"
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -14,4 +18,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.robolectric)
 }

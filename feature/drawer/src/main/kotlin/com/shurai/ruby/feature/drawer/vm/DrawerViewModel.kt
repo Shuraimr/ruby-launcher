@@ -15,19 +15,22 @@ import com.shurai.ruby.core.data.HomeRepository
 import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.AppMatcher
 import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.HomeLayout
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.platform.AppLauncher
 import com.shurai.ruby.core.platform.ShortcutsSource
 import com.shurai.ruby.core.platform.widget.NotificationBridge
 import com.shurai.ruby.feature.drawer.data.UsageCounter
 import com.shurai.ruby.feature.drawer.data.UsageSnapshot
-import com.shurai.ruby.feature.drawer.platform.DrawerSystemExtras
+import androidx.compose.ui.graphics.asImageBitmap
+import com.shurai.ruby.core.platform.AppSystemExtras
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,14 +84,17 @@ data class DrawerUiState(
     val selectedTab: DrawerTab = DrawerTab.PERSONAL,
     val gridColumns: Int = 4,
     val gridRows: Int = 5,
-    val themedIcons: Boolean = true,
-    val iconShape: IconShape = IconShape.CIRCLE,
+    val iconStyle: IconStyle = IconStyle.DEPTH,
+    val iconShape: IconShape = IconShape.ROUNDED,
+    val iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     val iconSize: IconSize = IconSize.MEDIUM,
     val showLabels: Boolean = true,
     val badgedPackages: Set<String> = emptySet(),
     val canAddToHome: Boolean = true,
     val voiceSearchAvailable: Boolean = false,
     val appMenu: DrawerAppMenuState? = null,
+    val filterQuery: String = "",
+    val isFilterActive: Boolean = false,
 )
 
 sealed interface DrawerEvent {
@@ -106,6 +112,10 @@ sealed interface DrawerEvent {
     data class AddToHome(val key: AppKey) : DrawerEvent
     data class UninstallOrDisable(val key: AppKey, val isSystemApp: Boolean) : DrawerEvent
     data object LaunchVoiceSearch : DrawerEvent
+    data object ActivateFilter : DrawerEvent
+    data class FilterQueryChanged(val value: String) : DrawerEvent
+    data object ClearFilter : DrawerEvent
+    data object LaunchFirstFilteredApp : DrawerEvent
     data object ResetOverlays : DrawerEvent
 }
 
@@ -116,13 +126,15 @@ class DrawerViewModel(
     private val appLauncher: AppLauncher,
     private val shortcutsSource: ShortcutsSource,
     notificationBridge: NotificationBridge,
-    private val extras: DrawerSystemExtras,
+    private val extras: AppSystemExtras,
     private val usageCounter: UsageCounter,
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(DrawerTab.PERSONAL)
     private val appMenu = MutableStateFlow<DrawerAppMenuState?>(null)
     private val hiddenSheetOpen = MutableStateFlow(false)
+    private val filterQuery = MutableStateFlow("")
+    private val isFilterActive = MutableStateFlow(false)
     private val voiceIntent = MutableStateFlow<Intent?>(null)
     private val installTimes = MutableStateFlow<Map<String, Long>>(emptyMap())
     private var menuLoadJob: Job? = null
@@ -144,6 +156,8 @@ class DrawerViewModel(
         val tab: DrawerTab,
         val appMenu: DrawerAppMenuState?,
         val hiddenSheetOpen: Boolean,
+        val filterQuery: String,
+        val isFilterActive: Boolean,
     )
 
     private val repoState = combine(
@@ -167,8 +181,10 @@ class DrawerViewModel(
         selectedTab,
         appMenu,
         hiddenSheetOpen,
-    ) { tab, menu, hiddenOpen ->
-        LocalUiState(tab, menu, hiddenOpen)
+        filterQuery,
+        isFilterActive,
+    ) { tab, menu, hiddenOpen, query, filterActive ->
+        LocalUiState(tab, menu, hiddenOpen, query, filterActive)
     }
 
     val uiState: StateFlow<DrawerUiState> = combine(
@@ -285,10 +301,37 @@ class DrawerViewModel(
                 viewModelScope.launch { extras.launchVoiceSearch(intent) }
             }
 
+            DrawerEvent.ActivateFilter -> {
+                isFilterActive.value = true
+            }
+
+            is DrawerEvent.FilterQueryChanged -> {
+                isFilterActive.value = true
+                filterQuery.value = event.value
+            }
+
+            DrawerEvent.ClearFilter -> {
+                filterQuery.value = ""
+                isFilterActive.value = false
+            }
+
+            DrawerEvent.LaunchFirstFilteredApp -> {
+                val first = uiState.value.apps.firstOrNull() ?: return
+                appMenu.value = null
+                filterQuery.value = ""
+                isFilterActive.value = false
+                viewModelScope.launch {
+                    val launched = appLauncher.launch(first.key, null)
+                    if (launched) usageCounter.recordLaunch(first.key)
+                }
+            }
+
             DrawerEvent.ResetOverlays -> {
                 menuLoadJob?.cancel()
                 appMenu.value = null
                 hiddenSheetOpen.value = false
+                filterQuery.value = ""
+                isFilterActive.value = false
             }
         }
     }
@@ -300,6 +343,7 @@ class DrawerViewModel(
             val isSystem = extras.isSystemApp(event.entry.key)
             val shortcuts = shortcutsSource.shortcutsFor(event.entry.key)
             val icons = extras.loadShortcutIcons(event.entry.key, shortcuts.map { it.id })
+                .mapValues { it.value.asImageBitmap() }
             val rows = shortcuts.map { DrawerShortcutRow(it, icons[it.id]) }
             val current = appMenu.value
             if (current != null && current.entry.key == event.entry.key) {
@@ -344,29 +388,42 @@ class DrawerViewModel(
             return if (primary != 0) primary else a.key.id.compareTo(b.key.id)
         }
 
+        val trimmedQuery = local.filterQuery.trim()
+        val isFiltering = trimmedQuery.isNotEmpty()
         val sort = repo.settings.drawerSort
-        val sorted = when (sort) {
-            DrawerSort.AZ -> filtered.sortedWith { a, b -> alphaCompare(a, b) }
+        val sorted = if (isFiltering) {
+            filtered.mapNotNull { entry ->
+                val score = AppMatcher.score(entry.label, trimmedQuery)
+                if (score > 0) entry to score else null
+            }.sortedWith(
+                compareByDescending<Pair<AppEntry, Int>> { it.second }
+                    .thenBy { it.first.label.length }
+                    .thenComparator { a, b -> alphaCompare(a.first, b.first) },
+            ).map { it.first }
+        } else {
+            when (sort) {
+                DrawerSort.AZ -> filtered.sortedWith { a, b -> alphaCompare(a, b) }
 
-            DrawerSort.FREQUENT -> filtered.sortedWith { a, b ->
-                val byCount = data.usage.count(b.key).compareTo(data.usage.count(a.key))
-                if (byCount != 0) return@sortedWith byCount
-                val byLast = data.usage.lastLaunchedAt(b.key).compareTo(data.usage.lastLaunchedAt(a.key))
-                if (byLast != 0) return@sortedWith byLast
-                alphaCompare(a, b)
-            }
+                DrawerSort.FREQUENT -> filtered.sortedWith { a, b ->
+                    val byCount = data.usage.count(b.key).compareTo(data.usage.count(a.key))
+                    if (byCount != 0) return@sortedWith byCount
+                    val byLast = data.usage.lastLaunchedAt(b.key).compareTo(data.usage.lastLaunchedAt(a.key))
+                    if (byLast != 0) return@sortedWith byLast
+                    alphaCompare(a, b)
+                }
 
-            DrawerSort.RECENT -> filtered.sortedWith { a, b ->
-                val byInstall = (data.installTimes[b.key.id] ?: 0L).compareTo(data.installTimes[a.key.id] ?: 0L)
-                if (byInstall != 0) byInstall else alphaCompare(a, b)
+                DrawerSort.RECENT -> filtered.sortedWith { a, b ->
+                    val byInstall = (data.installTimes[b.key.id] ?: 0L).compareTo(data.installTimes[a.key.id] ?: 0L)
+                    if (byInstall != 0) byInstall else alphaCompare(a, b)
+                }
             }
         }
 
-        // Alphabet scrubber only applies to A-Z order; hiding it in Frequent/Recent prevents misleading jumps.
-        // Harf kaydırıcı yalnızca A-Z sırasında geçerlidir; Sık/Yeni'de gizlenir ki yanlış zıplama olmasın.
+        // Alphabet scrubber only applies to unfiltered A-Z order.
+        // Harf kaydırıcı yalnızca süzülmemiş A-Z sırasında geçerlidir.
         val itemLetters: List<String>
         val letters: List<DrawerLetter>
-        if (sort == DrawerSort.AZ) {
+        if (!isFiltering && sort == DrawerSort.AZ) {
             val itemLetterList = ArrayList<String>(sorted.size)
             val letterList = ArrayList<DrawerLetter>()
             val seen = HashSet<String>()
@@ -384,7 +441,7 @@ class DrawerViewModel(
             letters = emptyList()
         }
 
-        val frequentApps = if (repo.settings.drawerFrequent) {
+        val frequentApps = if (!isFiltering && repo.settings.drawerFrequent) {
             data.usage.topFrequent(filtered, limit = FREQUENT_LIMIT)
         } else {
             emptyList()
@@ -423,14 +480,17 @@ class DrawerViewModel(
             selectedTab = activeTab,
             gridColumns = repo.settings.gridColumns,
             gridRows = gridRows,
-            themedIcons = repo.settings.themedIcons,
+            iconStyle = repo.settings.iconStyle,
             iconShape = repo.settings.iconShape,
+            iconCornerPercent = repo.settings.iconCornerPercent,
             iconSize = repo.settings.iconSize,
             showLabels = repo.settings.labels != IconLabels.HIDE,
             badgedPackages = if (repo.settings.notificationDots) repo.activeNotificationPackages else emptySet(),
             canAddToHome = canAddToHome,
             voiceSearchAvailable = data.voiceIntent != null,
             appMenu = local.appMenu,
+            filterQuery = local.filterQuery,
+            isFilterActive = local.isFilterActive,
         )
     }
 

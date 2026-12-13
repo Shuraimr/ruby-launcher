@@ -7,6 +7,10 @@ plugins {
 
 android {
     namespace = "com.shurai.ruby.core.data"
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -21,4 +25,6 @@ dependencies {
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.robolectric)
 }

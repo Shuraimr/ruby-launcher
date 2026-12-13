@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -102,7 +101,8 @@ fun WidgetPickerSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val corners = RubyTheme.corners
+    val sheetShape = corners.shape(topStart = 28.dp, topEnd = 28.dp)
 
     Surface(
         modifier = modifier,
@@ -124,7 +124,7 @@ fun WidgetPickerSheetContent(
                 Box(
                     modifier = Modifier
                         .size(width = 32.dp, height = 4.dp)
-                        .clip(CircleShape)
+                        .clip(corners.pill)
                         .background(colors.kenar),
                 )
             }
@@ -196,7 +196,7 @@ fun WidgetPickerSheetBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RubyTheme.corners.shape(14.dp))
                     .background(colors.ton)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
@@ -353,11 +353,13 @@ private fun PickerPreviewCard(
     preview: @Composable () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val cardShape = corners.shape(22.dp)
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(cardShape)
             .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
+        shape = cardShape,
         color = colors.yuzey2,
         border = BorderStroke(1.dp, colors.kenarInce),
     ) {
@@ -384,7 +386,7 @@ private fun PickerPreviewCard(
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(corners.pill)
                         .background(colors.yuzey3)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {

@@ -11,10 +11,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 internal object SearchIcons {
-    val ArrowOutward: ImageVector by lazy {
-        icon("ArrowOutward", "M6,6v2h8.59L5,17.59L6.41,19L16,9.41V18h2V6H6z")
-    }
-
     val Call: ImageVector by lazy {
         icon(
             "Call",

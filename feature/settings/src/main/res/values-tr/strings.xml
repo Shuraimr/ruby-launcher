@@ -38,16 +38,33 @@
     <string name="settings_font_atkinson">Atkinson</string>
     <string name="settings_font_maple">Maple Mono</string>
 
+    <string name="settings_ui_corners">Arayüz köşeleri</string>
+    <string name="settings_ui_corners_sharp">Keskin</string>
+    <string name="settings_ui_corners_round">Yuvarlak</string>
+    <string name="settings_percent_value">%%%1$d</string>
+
     <string name="settings_icons_section">Simgeler</string>
-    <string name="settings_themed_icons">Tüm simgeleri temaya uydur</string>
-    <string name="settings_themed_icons_summary">Tek renk katmanı olmayan simgeler de renk şemasına boyanır</string>
+    <string name="settings_icon_style">Simge stili</string>
+    <string name="settings_icon_style_depth">Derinlik</string>
+    <string name="settings_icon_style_tonal">Renkli</string>
+    <string name="settings_icon_style_glass">Cam</string>
+    <string name="settings_icon_style_system">Sistem</string>
+    <string name="settings_icon_style_original">Orijinal</string>
+    <string name="settings_icon_style_depth_desc">Tema tonu, üstten hafif ışık ve yumuşak gölgeyle</string>
+    <string name="settings_icon_style_tonal_desc">Her uygulama kendi simge renginden yumuşak bir ton alır</string>
+    <string name="settings_icon_style_glass_desc">Yarı saydam yüzey, ince kenar ve vurgu rengi glif</string>
+    <string name="settings_icon_style_system_desc">Android\'in temalı simgeleri, duvar kâğıdı renkleriyle</string>
+    <string name="settings_icon_style_original_desc">Her uygulamanın kendi renkli simgesi</string>
 
     <string name="settings_icon_shape">Simge şekli</string>
-    <string name="settings_icon_shape_circle">Daire</string>
-    <string name="settings_icon_shape_rounded_square">Yuvarlak kare</string>
+    <string name="settings_icon_shape_rounded">Yuvarlak</string>
     <string name="settings_icon_shape_teardrop">Damla</string>
+    <string name="settings_icon_corner">Köşe</string>
+    <string name="settings_icon_corner_square">Kare</string>
+    <string name="settings_icon_corner_circle">Daire</string>
     <string name="settings_icon_shape_hero_circle">daire simgeler</string>
-    <string name="settings_icon_shape_hero_rounded_square">yuvarlak kare simgeler</string>
+    <string name="settings_icon_shape_hero_rounded">yuvarlak simgeler</string>
+    <string name="settings_icon_shape_hero_square">kare simgeler</string>
     <string name="settings_icon_shape_hero_teardrop">damla simgeler</string>
 
     <string name="settings_icon_size">Simge boyutu</string>
@@ -124,19 +141,54 @@
     <string name="settings_section_search_notifications">Arama ve bildirimler</string>
     <string name="settings_search">Arama</string>
     <string name="settings_search_summary">%1$d kaynak · %2$s</string>
-    <string name="settings_search_sources">Arama kaynakları</string>
+    <string name="settings_search_sources">Kaynaklar</string>
+    <string name="settings_search_sources_hint">Sonuç bölüm sırası için tutamaçtan sürükle</string>
+    <string name="settings_search_drag_handle_cd">%1$s sırasını değiştir</string>
     <string name="settings_search_source_apps">Uygulamalar</string>
     <string name="settings_search_source_apps_always_on">Her zaman açık</string>
     <string name="settings_search_source_shortcuts">Kısayollar</string>
+    <string name="settings_search_source_files">Dosyalar</string>
     <string name="settings_search_source_contacts">Kişiler</string>
     <string name="settings_search_source_settings">Ayarlar</string>
     <string name="settings_search_source_calculator">Hesap makinesi</string>
-    <string name="settings_search_source_web">Web</string>
-    <string name="settings_web_search">Web arama motoru</string>
+    <string name="settings_search_source_web">İnternet</string>
+    <string name="settings_search_files_status_all">Tüm dosyalara erişim var</string>
+    <string name="settings_search_files_status_media">Medya izni var · Tüm dosyalar için izin ver</string>
+    <string name="settings_search_files_status_none">İzin gerekli · İzin vermek için dokun</string>
+
+    <string name="settings_search_section_web">İnternet</string>
+    <string name="settings_web_search">Arama motoru</string>
     <string name="settings_engine_google">Google</string>
     <string name="settings_engine_duckduckgo">DuckDuckGo</string>
     <string name="settings_engine_startpage">Startpage</string>
     <string name="settings_engine_bing">Bing</string>
+    <string name="settings_search_web_suggestions">Arama önerileri</string>
+    <string name="settings_search_web_suggestions_sub">Yazdıkların öneri için arama motoruna gider</string>
+
+    <string name="settings_search_section_files">Dosyalar</string>
+    <string name="settings_search_all_files_access">Tüm dosyalara erişim</string>
+    <string name="settings_search_all_files_on">Açık · belgeler ve indirilenler aranır</string>
+    <string name="settings_search_all_files_off">Kapalı · belgeler ve indirilenler için sistem ayarını aç</string>
+    <string name="settings_search_recent_files">Son açılan dosyaları göster</string>
+    <string name="settings_search_recent_files_sub">Arama boş açılınca son 3 dosyayı göster</string>
+
+    <string name="settings_search_section_behavior">Davranış</string>
+    <string name="settings_search_auto_keyboard">Klavye kendiliğinden açılsın</string>
+    <string name="settings_search_enter_opens_top">Enter en iyi eşleşmeyi açsın</string>
+    <string name="settings_search_live_motion">Canlı hareket</string>
+    <string name="settings_search_live_motion_sub">Kapalıyken açılış basit solma</string>
+
+    <string name="settings_search_section_history">Geçmiş</string>
+    <string name="settings_search_save_history">Son aramaları kaydet</string>
+    <string name="settings_search_clear_history">Geçmişi temizle</string>
+    <string name="settings_search_history_empty">Kayıtlı arama yok</string>
+    <plurals name="settings_search_history_count">
+        <item quantity="one">%1$d kayıtlı arama</item>
+        <item quantity="other">%1$d kayıtlı arama</item>
+    </plurals>
+    <string name="settings_search_clear_dialog_title">Arama geçmişi temizlensin mi?</string>
+    <string name="settings_search_clear_dialog_body">Kayıtlı tüm son aramalar silinecek.</string>
+    <string name="settings_search_clear_dialog_confirm">Temizle</string>
 
     <string name="settings_notification_dots">Bildirim noktaları</string>
     <string name="settings_status_on">Açık</string>

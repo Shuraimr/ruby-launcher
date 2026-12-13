@@ -1,18 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Search overlay strings (default English). / Arama katmanı metinleri (varsayılan İngilizce). -->
 <resources>
-    <string name="search_placeholder">Search apps, contacts, settings</string>
+    <string name="search_pill_short">Search</string>
+    <string name="search_placeholder">Search everywhere</string>
     <string name="search_clear">Clear search</string>
+    <string name="search_quick_web">Search web</string>
+    <string name="search_quick_files">Search files</string>
+    <string name="search_quick_voice">Voice search</string>
 
-    <string name="search_section_calculator">CALCULATOR</string>
-    <string name="search_section_apps">APPS</string>
-    <string name="search_section_shortcuts">SHORTCUTS</string>
-    <string name="search_section_contacts">CONTACTS</string>
-    <string name="search_section_settings">SETTINGS</string>
-    <string name="search_section_web">WEB</string>
+    <!-- Scope chips / Kapsam çipleri -->
+    <string name="search_scope_all">All</string>
+    <string name="search_scope_apps">Apps</string>
+    <string name="search_scope_files">Files</string>
+    <string name="search_scope_web">Web</string>
+    <string name="search_scope_contacts">Contacts</string>
+    <string name="search_scope_settings">Settings</string>
+
+    <!-- File sub-chips / Dosya alt çipleri -->
+    <string name="search_file_cat_images">Images</string>
+    <string name="search_file_cat_video">Video</string>
+    <string name="search_file_cat_audio">Audio</string>
+    <string name="search_file_cat_documents">Documents</string>
+    <string name="search_file_cat_downloads">Downloads</string>
+
+    <!-- Empty-query sections / Boş sorgu bölümleri -->
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_frequent_title">Frequent apps</string>
+    <string name="search_recent_files_title">Recent files</string>
+    <string name="search_best_match_title">Best match</string>
+    <string name="search_open_app">Open</string>
+
+    <!-- Result sections / Sonuç bölümleri -->
+    <string name="search_section_calculator">Calculator</string>
+    <string name="search_section_apps">Apps</string>
+    <string name="search_section_shortcuts">Shortcuts</string>
+    <string name="search_section_files">Files</string>
+    <string name="search_section_contacts">Contacts</string>
+    <string name="search_section_settings">Settings</string>
+    <string name="search_section_web">Web</string>
 
     <string name="search_calculator_copy">Copy result</string>
     <string name="search_calculator_copied">Copied</string>
+
+    <string name="search_files_prompt">Allow access to search files</string>
+    <string name="search_files_grant">Allow</string>
+    <string name="search_files_open_settings">Allow in settings</string>
+    <string name="search_files_all_access_hint">Grant all-files access for documents &amp; downloads</string>
+    <string name="search_files_empty">No matching files</string>
+    <string name="search_file_share">Share</string>
+    <string name="search_file_type_image">Image</string>
+    <string name="search_file_type_video">Video</string>
+    <string name="search_file_type_audio">Audio</string>
+    <string name="search_file_type_document">Document</string>
+    <string name="search_file_type_download">Download</string>
 
     <string name="search_contacts_prompt">Search contacts too</string>
     <string name="search_contacts_grant">Allow</string>
@@ -24,4 +64,5 @@
 
     <string name="search_web_action">Search the web for \u201c%1$s\u201d</string>
     <string name="search_play_store_action">Search in Play Store</string>
+    <string name="search_no_results">No results found</string>
 </resources>

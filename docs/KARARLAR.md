@@ -35,6 +35,22 @@
 
 - Varsayılan duvar kâğıdı (2026-12-12): koyu zemin üzerinde düz renkli fasetli kristal (sağ altta büyük, sağ üstte küçük), hafif tela ışıma. Gradyan duvar kâğıdı kaldırıldı. Figma bileşen seti `9:691` (Tema=Koyu `9:689` / Açık `9:690`). Kodda SVG/VectorDrawable olarak gömülür.
 
+## Dock (2026-12-13)
+
+- Dock 4 uygulama (kullanıcı kararı); 4 sütunlu ızgarayla hizalı. Eski Figma panelindeki 5'li dock geçersiz.
+- Dock baştan Material tarzında yeniden tasarlanacak; önce Figma, onay, sonra kod. Seçenek panosu `193:2582` (A kapsız, B yüzey kabı, C Expressive araç çubuğu), seçim bekliyor.
+
+## Arama (2026-12-13, kullanıcı)
+
+- Dock altındaki "Uygulama, kişi, ayar ara" çubuğu tamamen kalkar (kullanıcı: berbat). Dock panosundaki (`193:2582`) arama çubukları bu yüzden geçersiz; dock stili seçimi aramasız yapılacak.
+- Yerine dock'un ÜSTÜNDE çok amaçlı arama: internet + dosyalar + uygulamalar (+ kişi, ayar, kısayol, hesap makinesi), sağlam ve animasyonlu. Ayarlar'da buna geniş yer ayrılır (kendi sayfası).
+- Uygulama çekmecesinde arama yalnız uygulama arar, listeyi yerinde süzer; genel aramayı açmaz.
+- Çekmecenin görünümü beğeniliyor ("kafası güzel"); sorun bulunabilirlik.
+- Taslak pano `194:2792` (S0–S7), onay bekliyor.
+- Hap kaba bulundu (2026-12-13): daha küçük olacak, dokununca büyüyecek. Yeni taslak `197:3028` (A1–A4): 40 dp "Ara" hapı → basılı 44 dp → genişleyen "Her yerde ara" → açık arama. S0/S1 (`194:2792`) bunun yerine geçer.
+- Sayfa göstergesi niri/DMS çalışma alanı tarzı (kullanıcının görseli): kapsül içinde noktalar, etkin sayfa uzun hap; kaydırırken hap uzayıp yeni sayfaya akar. Taslak `197:3028` B1–B4.
+- Gösterge ayrı satırda dikeyde çok yer kaplıyordu (2026-12-13, kullanıcı): arama hapının **içine** alındı. Tek 40 dp hap: solda "Ara", ince ayraç, sağda sayfa noktaları. Kaydırırken "Ara" ve ayraç içeri çekilir, hapın tamamı göstergeye döner; bırakınca "Ara" geri açılır. "Ara"ya dokunmak aramayı, noktalara dokunmak/yana kaydırmak sayfa seçimini açar.
+
 ## Kabul edilen sınırlar
 
 - Son uygulamalar ekranı ve gezinme hareketi animasyonları (Quickstep) yapılamaz: üçüncü taraf launcher'lara kapalı.
@@ -68,8 +84,28 @@
 
 ## Figma
 
+- **Tek kaynak (2026-12-13, kullanıcı):** Dosya `Bf4YZWhL8XfzEUx6H5ErfY`, sayfa "30 · RUBY · tek kaynak (tüm ekranlar)" (`206:2`), kullanıcı onayladı (2026-12-13). Her UI değişikliği önce burada çizilir, onaydan sonra kodlanır; kodla Figma ayrışırsa ikisi eşitlenir, tek eksik ya da uyumsuzluk kalmaz. Aşağıdaki eski sayfa ve panolar (174:2, 193:2582, 194:2792, 197:3028, 200:3444) yalnız geçmiş.
+  - B1 Simgeler (`ikon/<Ad>`, koddaki Material yolları), B2 Bileşenler (Simge set 207:29, Arama hapı 207:54, Dock 207:56, Ayar satırı 207:133, Üst çubuk 207:135, Segment 207:141, Çip 207:154, Kaydırıcı kartı 207:156, widget'lar, klasörler, Klavye 213:1166), değişkenler koleksiyonu 174:3 (Koyu 174:0 / Açık 174:1, koddaki RubyColors ile aynı).
+  - Ekranlar `209:50`: E01–E08 ana ekran, E10–E13 çekmece, E14–E17 arama, E20–E27 ayarlar, alt satırda açık tema kopyaları (E01L…E24L).
+- **Dock = B "yüzey kabı" (kullanıcı, 2026-12-13):** 4 etiketsiz simge, %92 yuzey1, 32 köşe, çizgi ve gölge yok.
+- Arama yüzeyinde bölüm başlıkları cümle düzeninde (Ayarlar'daki grup başlıklarıyla aynı ses), BÜYÜK HARF değil.
+
 - **Güncel tasarım (2026-12-12, onaylı):** rubychat dilinde baştan çizildi. Dosya `Bf4YZWhL8XfzEUx6H5ErfY`, sayfa "29 · RUBY başlatıcı (rubychat dili)" (`174:2`): bilgi mimarisi `178:894`, ana ekran `176:36`, çekmece `177:132`, arama `177:396`, simgeye uzun basma `177:596`, boş alana uzun basma `177:703`. Ana ekran tek sayfa; dock + arama tek yüzen panelde; dock etiketsiz. Aşağıdaki eski taslaklar geçersiz.
 
 - Dosya: `0uLL0I6jKKZy6IdRjMD0bH`
 - 01 · Bilgi mimarisi: düğüm `1:2` (2026-12-12, onay bekliyor)
 - 02 · Telefon (sayfa `3:2`, kaba taslak, onay bekliyor): Ana ekran `5:5`, Çekmece `5:106`, Arama `5:252`, Klasör `7:167`, Kısayol menüsü `7:239`, Düzenleme kipi `7:310`, Açık tema kopyaları y=1000 (`8:393`, `8:426`, `8:474`), Bileşenler `3:3` (simge `3:88`, arama çubuğu `3:102`)
+
+## Uygulama görünümü (2026-12-13)
+
+- Kullanıcı: ızgaradaki uygulamaların "duruşu gelişebilir". Seçenek panosu `200:3444`: A derinlik (tema tonu + ışık/gölge, yuvarlak kare), B her uygulamanın kendi tonu (Material You tonal), C cam (bulanık yarı saydam daire). Etiket üçünde de 12 sp Medium + gölge.
+- **Seçim (kullanıcı, 2026-12-13): A varsayılan.** Ayarlar › Duvar kâğıdı ve stil'de simge stili seçilebilir: A Derinlik, B Renkli (uygulamanın kendi tonu), C Cam, Sistem (Android temalı simgeleri, sistemin Material You renkleriyle), Orijinal (uygulamanın kendi simgesi). Eski "Temalı simgeler" anahtarı bunun içine girer.
+- Simge köşesi kaydırıcıyla 0–%50 (50 = daire, 0 = keskin kare); A'nın varsayılanı %32. Damla şekli ayrı seçenek olarak kalır.
+- Arayüzün genel köşe yuvarlaklığı da ayarlanabilir: %0–100 (0 = tamamen keskin köşe). Kartlar, paneller, haplar, düğmeler ölçeklenir; bildirim noktası, radyo düğmesi gibi gerçek daireler daire kalır.
+- C'de gerçek arka plan bulanıklığı yeni kütüphane ister (Haze); şimdilik yarı saydam yüzey + parlak kenar, bulanıklık sonra.
+
+## Ayarlar v3 (2026-12-13) — reddedildi
+
+- Üç yeni yön (kategori kutuları, ifadeli liste, canlı stüdyo; pano silindi) reddedildi: "orijinali daha iyi". Ayarlar bugünkü yapısında kalır (`188:1750` dili).
+- Yalnız simge kısmı alınır: stil kartları (her stilde gerçek simge önizlemesi) + köşe kaydırıcısı (Kare ↔ Daire, değer çipi). Mevcut "Simgeler" bölümüne girer (görev 06a zaten böyle).
+- "Daha güzel yap" isteğinde neon, parlama, gradyan, renkli kategori daireleri yok; var olanı inceltmek.

@@ -16,6 +16,7 @@ import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.model.WallpaperKind
@@ -43,7 +44,9 @@ sealed interface WallpaperStyleEvent {
     data class SetWallpaperKind(val kind: WallpaperKind) : WallpaperStyleEvent
     data class SetColorScheme(val id: ColorSchemeId) : WallpaperStyleEvent
     data class SetThemeMode(val mode: ThemeMode) : WallpaperStyleEvent
-    data class SetThemedIcons(val enabled: Boolean) : WallpaperStyleEvent
+    data class SetIconStyle(val style: IconStyle) : WallpaperStyleEvent
+    data class SetIconCorner(val percent: Int) : WallpaperStyleEvent
+    data class SetUiCorner(val percent: Int) : WallpaperStyleEvent
     data class SetFont(val font: FontChoice) : WallpaperStyleEvent
     data class SetIconShape(val shape: IconShape) : WallpaperStyleEvent
     data class SetIconSize(val size: IconSize) : WallpaperStyleEvent
@@ -119,8 +122,16 @@ class WallpaperStyleViewModel(
                 settingsRepository.setFont(event.font)
             }
 
-            is WallpaperStyleEvent.SetThemedIcons -> viewModelScope.launch {
-                settingsRepository.setThemedIcons(event.enabled)
+            is WallpaperStyleEvent.SetIconStyle -> viewModelScope.launch {
+                settingsRepository.setIconStyle(event.style)
+            }
+
+            is WallpaperStyleEvent.SetIconCorner -> viewModelScope.launch {
+                settingsRepository.setIconCornerPercent(event.percent)
+            }
+
+            is WallpaperStyleEvent.SetUiCorner -> viewModelScope.launch {
+                settingsRepository.setUiCornerPercent(event.percent)
             }
 
             is WallpaperStyleEvent.SetIconShape -> viewModelScope.launch {

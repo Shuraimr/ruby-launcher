@@ -45,6 +45,28 @@ class SearchActions(private val context: Context) {
         ),
     )
 
+    /** Opens a MediaStore file with ACTION_VIEW + MIME + read URI permission grant. / Bir MediaStore dosyasını uygun MIME ve okuma izniyle açar. */
+    suspend fun openFile(contentUri: String, mimeType: String): Boolean = startActivityOnIo(
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(Uri.parse(contentUri), mimeType.ifBlank { "*/*" })
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
+
+    /** Shares a MediaStore file via the system chooser with read URI permission grant. / Bir MediaStore dosyasını sistem paylaşım sayfasıyla paylaşır. */
+    suspend fun shareFile(contentUri: String, mimeType: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val uri = Uri.parse(contentUri)
+            val send = Intent(Intent.ACTION_SEND)
+                .setType(mimeType.ifBlank { "*/*" })
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(send, null)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(chooser)
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun copyToClipboard(label: String, text: String): Boolean = withContext(Dispatchers.Main.immediate) {
         runCatching {
             val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@runCatching false

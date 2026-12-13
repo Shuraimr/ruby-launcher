@@ -1,8 +1,9 @@
-// Local platform helpers for drawer (voice search check, system app flag, shortcut icons).
-// Why local: core:platform is frozen during this task and feature modules never import each other.
-// Çekmeceye özgü yerel platform yardımcıları (sesli arama kontrolü, sistem bayrağı, kısayol simgeleri).
-// Neden yerel: bu görevde core:platform değişmiyor ve özellik modülleri birbirini import etmez.
-package com.shurai.ruby.feature.drawer.platform
+// App-level system lookups shared by home and drawer: voice search, calendar/alarms, system-app flag,
+// shortcut icons and install times. Once lived as two copies inside feature modules (01b cleanup).
+// Ana ekran ve çekmecenin ortak kullandığı uygulama düzeyi sistem sorguları: sesli arama, takvim/alarm,
+// sistem uygulaması bayrağı, kısayol simgeleri ve kurulum zamanları. Eskiden özellik modüllerinde iki
+// kopya hâlindeydi (01b temizliği).
+package com.shurai.ruby.core.platform
 
 import android.content.Context
 import android.content.Intent
@@ -15,15 +16,22 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.UserManager
+import android.provider.AlarmClock
 import android.speech.RecognizerIntent
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import android.util.Log
 import com.shurai.ruby.core.model.AppKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-class DrawerSystemExtras(private val context: Context) {
+/**
+ * All calls run on [Dispatchers.IO]. Shortcut icons come back as plain [Bitmap]s because this module has
+ * no Compose; callers convert them with `asImageBitmap()`.
+ *
+ * Bütün çağrılar [Dispatchers.IO] üzerinde çalışır. Bu modülde Compose olmadığı için kısayol simgeleri düz
+ * [Bitmap] olarak döner; çağıran taraf `asImageBitmap()` ile çevirir.
+ */
+class AppSystemExtras(private val context: Context) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager = context.getSystemService(UserManager::class.java)
     private val densityDpi = context.resources.displayMetrics.densityDpi
@@ -39,13 +47,33 @@ class DrawerSystemExtras(private val context: Context) {
         }
     }
 
-    suspend fun launchVoiceSearch(intent: Intent) = withContext(Dispatchers.IO) {
-        runCatching {
-            context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        Unit
+    // Each opener returns whether an activity actually started; a failure is logged instead of silently
+    // swallowed (01b cleanup), so "nothing happened" on a phone can be traced in logcat.
+    // Her açıcı bir etkinliğin gerçekten başlayıp başlamadığını döner; hata sessizce yutulmak yerine
+    // günlüğe yazılır (01b temizliği), böylece telefonda "hiçbir şey olmadı" logcat'te izlenebilir.
+    suspend fun launchVoiceSearch(intent: Intent): Boolean = withContext(Dispatchers.IO) {
+        startSafely(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "voice search")
     }
 
+    suspend fun openCalendar(): Boolean = withContext(Dispatchers.IO) {
+        val primary = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val fallback = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_APP_CALENDAR)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startSafely(primary, "calendar") || startSafely(fallback, "calendar fallback")
+    }
+
+    suspend fun openAlarms(): Boolean = withContext(Dispatchers.IO) {
+        startSafely(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "alarms")
+    }
+
+    private fun startSafely(intent: Intent, what: String): Boolean =
+        runCatching { context.startActivity(intent) }
+            .onFailure { Log.w(TAG, "Could not open $what", it) }
+            .isSuccess
+
+    /** True when the package carries FLAG_SYSTEM, so uninstall is replaced by Disable → App info. */
     suspend fun isSystemApp(key: AppKey): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val la = launcherApps ?: return@runCatching false
@@ -56,7 +84,8 @@ class DrawerSystemExtras(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    suspend fun loadShortcutIcons(key: AppKey, ids: List<String>): Map<String, ImageBitmap> =
+    /** Loads 32 dp icons for the shortcuts currently shown in the long-press menu. */
+    suspend fun loadShortcutIcons(key: AppKey, ids: List<String>): Map<String, Bitmap> =
         withContext(Dispatchers.IO) {
             if (ids.isEmpty()) return@withContext emptyMap()
             runCatching {
@@ -68,17 +97,18 @@ class DrawerSystemExtras(private val context: Context) {
                     .setPackage(key.packageName)
                     .setShortcutIds(ids)
                     .setQueryFlags(ShortcutQuery.FLAG_MATCH_MANIFEST or ShortcutQuery.FLAG_MATCH_DYNAMIC)
-                val result = HashMap<String, ImageBitmap>(ids.size)
+                val result = HashMap<String, Bitmap>(ids.size)
                 la.getShortcuts(query, user).orEmpty().forEach { info ->
                     val drawable = runCatching {
                         la.getShortcutIconDrawable(info, densityDpi)
                     }.getOrNull() ?: return@forEach
-                    result[info.id] = drawable.toSquareBitmap(shortcutIconPx).asImageBitmap()
+                    result[info.id] = drawable.toSquareBitmap(shortcutIconPx)
                 }
                 result
             }.getOrDefault(emptyMap())
         }
 
+    /** First install time per app id; used by the drawer's "newest first" sort. */
     suspend fun loadInstallTimes(keys: List<AppKey>): Map<String, Long> = withContext(Dispatchers.IO) {
         if (keys.isEmpty()) return@withContext emptyMap()
         val pm = context.packageManager
@@ -141,5 +171,6 @@ class DrawerSystemExtras(private val context: Context) {
 
     private companion object {
         const val SHORTCUT_ICON_DP = 32f
+        const val TAG = "RubyExtras"
     }
 }

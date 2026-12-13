@@ -6,9 +6,15 @@ plugins {
 
 android {
     namespace = "com.shurai.ruby.feature.search"
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     implementation(projects.core.data)
     implementation(projects.core.platform)
+
+    testImplementation(libs.robolectric)
 }

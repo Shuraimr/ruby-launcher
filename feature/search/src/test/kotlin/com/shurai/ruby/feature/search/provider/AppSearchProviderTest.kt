@@ -80,6 +80,30 @@ class AppSearchProviderTest {
         assertTrue(provider.search("   ").first().isEmpty())
     }
 
+    @Test
+    fun initialsMatchCamelCaseMultiWordAndTurkishLetters() = runTest {
+        val apps = listOf(
+            app("com.zhiliaoapp.musically", "TikTok"),
+            app("com.google.android.apps.maps", "Google Maps"),
+            app("com.example.sehir", "Şehir Rehberi"),
+            app("com.example.tt", "Türk Telekom"),
+            app("com.example.notes", "Notlar"),
+        )
+        val provider = AppSearchProvider(flowOf(apps))
+
+        val ttMatches = provider.search("tt").first().filterIsInstance<SearchResult.App>().map { it.entry.label }
+        assertTrue("Expected TikTok for 'tt', got $ttMatches", "TikTok" in ttMatches)
+        assertTrue("Expected Türk Telekom for 'tt', got $ttMatches", "Türk Telekom" in ttMatches)
+
+        val gmMatches = provider.search("gm").first().filterIsInstance<SearchResult.App>().map { it.entry.label }
+        assertEquals(listOf("Google Maps"), gmMatches)
+
+        val srAscii = provider.search("sr").first().filterIsInstance<SearchResult.App>().map { it.entry.label }
+        val srTurkish = provider.search("şr").first().filterIsInstance<SearchResult.App>().map { it.entry.label }
+        assertEquals(listOf("Şehir Rehberi"), srAscii)
+        assertEquals(listOf("Şehir Rehberi"), srTurkish)
+    }
+
     private fun app(pkg: String, label: String) = AppEntry(
         key = AppKey(packageName = pkg, className = "$pkg.Main", userSerial = 0L),
         label = label,

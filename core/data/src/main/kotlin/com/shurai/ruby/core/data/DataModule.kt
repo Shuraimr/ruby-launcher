@@ -15,6 +15,8 @@ val dataModule = module {
     single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single { RubyDatabase.create(androidContext()) }
     single { SettingsRepository(androidContext()) }
+    single { RecentSearchesRepository(androidContext()) }
+    single { UsageCounter(androidContext()) }
     single { AppsRepository(get(), get(), get()) }
     single { HomeRepository(androidContext(), get(), get(), get(), get(), get()) }
     single { BackupRepository(androidContext(), get(), get(), get()) }

@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -82,12 +81,14 @@ import com.shurai.ruby.core.designsystem.component.AppIconBadge
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyScrim
+import com.shurai.ruby.core.designsystem.component.RubySwitch
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.vm.AppMenuState
@@ -111,8 +112,9 @@ import kotlin.math.roundToInt
 internal fun HomeAppMenuOverlay(
     visible: Boolean,
     state: AppMenuState,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabels: Boolean,
     layoutLocked: Boolean,
@@ -168,19 +170,21 @@ internal fun HomeAppMenuOverlay(
             if (state.isDock) {
                 AppIconBadge(
                     key = state.entry.key,
-                    themed = themedIcons,
-                    size = AppIconDefaults.IconSize,
+                    style = iconStyle,
+                    cornerPercent = iconCornerPercent,
                     iconShape = iconShape,
+                    size = AppIconDefaults.IconSize,
                 )
             } else {
                 AppIcon(
                     key = state.entry.key,
                     label = state.entry.label,
-                    themed = themedIcons,
+                    style = iconStyle,
                     onClick = onDismiss,
                     showLabel = showLabels,
                     onWallpaper = onWallpaper,
                     iconShape = iconShape,
+                    cornerPercent = iconCornerPercent,
                     iconSize = iconSize,
                 )
             }
@@ -220,7 +224,7 @@ internal fun HomeAppMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RubyTheme.corners.shape(20.dp),
                     color = colors.yuzey2,
                     border = BorderStroke(1.dp, colors.kenar),
                     shadowElevation = 6.dp,
@@ -244,14 +248,14 @@ internal fun HomeAppMenuOverlay(
                             )
                             if (!layoutLocked) {
                                 MenuFooterButton(
-                                    icon = HomeIcons.RemoveFromHome,
+                                    icon = RubyIcons.RemoveFromHome,
                                     label = stringResource(R.string.home_action_remove),
                                     onClick = { onRemove(state.placedItemId) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             MenuFooterButton(
-                                icon = if (state.isSystemApp) HomeIcons.Disable else RubyIcons.Delete,
+                                icon = if (state.isSystemApp) RubyIcons.Disable else RubyIcons.Delete,
                                 label = stringResource(
                                     if (state.isSystemApp) R.string.home_action_disable else DesignR.string.action_uninstall,
                                 ),
@@ -362,6 +366,7 @@ internal fun HomeEmptySpaceMenuOverlay(
     onAddWidget: () -> Unit,
     onWallpaper: () -> Unit,
     onSettings: () -> Unit,
+    onToggleLock: (Boolean) -> Unit = {},
 ) {
     val colors = RubyTheme.colors
     val density = LocalDensity.current
@@ -375,7 +380,7 @@ internal fun HomeEmptySpaceMenuOverlay(
         val screenW = constraints.maxWidth
         val screenH = constraints.maxHeight
         val effectiveW = if (menuSize.width > 0) menuSize.width else menuWidthPx
-        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 164.dp.roundToPx() }
+        val effectiveH = if (menuSize.height > 0) menuSize.height else with(density) { 216.dp.roundToPx() }
         val minY = statusTopPx + marginPx
         val maxY = (screenH - navBottomPx - marginPx - effectiveH).coerceAtLeast(minY)
         val menuX = (point.x.roundToInt() - effectiveW / 2)
@@ -402,7 +407,7 @@ internal fun HomeEmptySpaceMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RubyTheme.corners.shape(20.dp),
                     color = colors.yuzey2,
                     border = BorderStroke(1.dp, colors.kenar),
                     shadowElevation = 6.dp,
@@ -426,6 +431,17 @@ internal fun HomeEmptySpaceMenuOverlay(
                             icon = RubyIcons.Settings,
                             label = stringResource(R.string.home_menu_settings),
                             onClick = onSettings,
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = colors.kenar)
+                        // Lock toggle lives here too (Figma E06) so the layout can be frozen without opening Settings.
+                        // Kilit anahtarı burada da var (Figma E06): Ayarlar'a girmeden düzen dondurulabilsin.
+                        EmptyMenuRow(
+                            icon = RubyIcons.Lock,
+                            label = stringResource(R.string.home_menu_lock_layout),
+                            onClick = { onToggleLock(!layoutLocked) },
+                            trailing = {
+                                RubySwitch(checked = layoutLocked, onCheckedChange = null)
+                            },
                         )
                     }
                 }
@@ -505,7 +521,7 @@ internal fun HomeWidgetMenuOverlay(
                 modifier = Modifier
                     .offset { IntOffset(state.anchor.left.roundToInt(), state.anchor.top.roundToInt()) }
                     .size(width = anchorW, height = anchorH)
-                    .border(2.dp, colors.ton, RoundedCornerShape(WidgetDimensions.CornerRadius)),
+                    .border(2.dp, colors.ton, RubyTheme.corners.shape(WidgetDimensions.CornerRadius)),
             )
             if (resizable) {
                 val handleX = anchorCenterX - with(density) { 36.dp.roundToPx() }
@@ -538,7 +554,7 @@ internal fun HomeWidgetMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RubyTheme.corners.shape(20.dp),
                     color = colors.yuzey2,
                     border = BorderStroke(1.dp, colors.kenar),
                     shadowElevation = 6.dp,
@@ -556,7 +572,7 @@ internal fun HomeWidgetMenuOverlay(
                             HorizontalDivider(thickness = 1.dp, color = colors.kenar)
                         }
                         EmptyMenuRow(
-                            icon = HomeIcons.RemoveFromHome,
+                            icon = RubyIcons.RemoveFromHome,
                             label = stringResource(R.string.widget_action_remove),
                             onClick = { onRemove(state.placedItemId) },
                         )
@@ -629,7 +645,7 @@ internal fun HomeFolderMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RubyTheme.corners.shape(20.dp),
                     color = colors.yuzey2,
                     border = BorderStroke(1.dp, colors.kenar),
                     shadowElevation = 6.dp,
@@ -653,7 +669,7 @@ internal fun HomeFolderMenuOverlay(
                             )
                             HorizontalDivider(thickness = 1.dp, color = colors.kenar)
                             EmptyMenuRow(
-                                icon = HomeIcons.RemoveFromHome,
+                                icon = RubyIcons.RemoveFromHome,
                                 label = stringResource(R.string.home_action_remove),
                                 onClick = onRemove,
                             )
@@ -670,6 +686,7 @@ private fun EmptyMenuRow(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = RubyTheme.colors
     Row(
@@ -691,9 +708,11 @@ private fun EmptyMenuRow(
             text = label,
             color = colors.yazi,
             fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        trailing?.invoke()
     }
 }
 
@@ -710,8 +729,9 @@ private fun EmptyMenuRow(
 internal fun HomeFolderOverlay(
     visible: Boolean,
     folder: OpenFolderState,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabels: Boolean,
     badgedPackages: Set<String>,
@@ -754,7 +774,7 @@ internal fun HomeFolderOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RubyTheme.corners.shape(12.dp))
                     .then(
                         if (!editing && !layoutLocked) {
                             Modifier.clickable(role = Role.Button) { editing = true }
@@ -854,8 +874,9 @@ internal fun HomeFolderOverlay(
                                 if (entry != null) {
                                     FolderAppIconCell(
                                         entry = entry,
-                                        themedIcons = themedIcons,
+                                        iconStyle = iconStyle,
                                         iconShape = iconShape,
+                                        iconCornerPercent = iconCornerPercent,
                                         iconSize = iconSize,
                                         showLabels = showLabels,
                                         hasBadge = entry.key.packageName in badgedPackages,
@@ -886,8 +907,9 @@ internal fun HomeFolderOverlay(
             visible = visible,
             source = source,
             previewApps = folder.apps,
-            themedIcons = themedIcons,
+            iconStyle = iconStyle,
             iconShape = iconShape,
+            iconCornerPercent = iconCornerPercent,
             onPanelTap = { if (editing) commitRename() },
             onExitFinished = onExitFinished,
             content = panelContent,
@@ -917,7 +939,7 @@ internal fun HomeFolderOverlay(
                         indication = null,
                         onClick = { if (editing) commitRename() },
                     ),
-                shape = RoundedCornerShape(28.dp),
+                shape = RubyTheme.corners.shape(28.dp),
                 color = colors.yuzey2,
                 border = BorderStroke(1.dp, colors.kenar),
                 shadowElevation = 8.dp,
@@ -931,8 +953,9 @@ internal fun HomeFolderOverlay(
 @Composable
 private fun FolderAppIconCell(
     entry: AppEntry,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabels: Boolean,
     hasBadge: Boolean,
@@ -943,12 +966,13 @@ private fun FolderAppIconCell(
     AppIcon(
         key = entry.key,
         label = entry.label,
-        themed = themedIcons,
+        style = iconStyle,
         onClick = onClick,
         onLongClick = { anchor?.let(onLongClick) },
         showLabel = showLabels,
         onWallpaper = false,
         iconShape = iconShape,
+        cornerPercent = iconCornerPercent,
         iconSize = iconSize,
         badge = hasBadge,
         modifier = Modifier.onGloballyPositioned { coords ->

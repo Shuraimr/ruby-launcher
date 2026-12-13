@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -55,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyScrim
+import com.shurai.ruby.core.designsystem.component.RubySwitch
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
@@ -63,6 +62,7 @@ import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.HapticsLevel
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WallpaperKind
@@ -534,7 +534,7 @@ fun SettingsContent(
                                     indication = null,
                                     onClick = {},
                                 ),
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RubyTheme.corners.shape(24.dp),
                             color = colors.yuzey2,
                             border = BorderStroke(1.dp, colors.kenar),
                             shadowElevation = 8.dp,
@@ -560,7 +560,7 @@ fun SettingsContent(
                                     Box(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
-                                            .clip(CircleShape)
+                                            .clip(RubyTheme.corners.pill)
                                             .clickable(role = Role.Button) {
                                                 haptics.tick()
                                                 showResetLayoutDialog = false
@@ -578,7 +578,7 @@ fun SettingsContent(
                                     Box(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 72.dp, minHeight = 44.dp)
-                                            .clip(CircleShape)
+                                            .clip(RubyTheme.corners.pill)
                                             .background(colors.uyari.copy(alpha = 0.18f))
                                             .clickable(role = Role.Button) {
                                                 haptics.confirm()
@@ -612,6 +612,7 @@ private fun AppearanceHeroCard(
     onClick: () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     val haptics = rememberRubyHaptics()
     val wallpaperLabel = stringResource(
         when (settings.wallpaperKind) {
@@ -626,14 +627,15 @@ private fun AppearanceHeroCard(
     val secondarySummary = stringResource(
         R.string.settings_hero_summary_secondary,
         stringResource(fontLabelRes(settings.font)),
-        stringResource(iconShapeHeroRes(settings.iconShape)),
+        stringResource(iconShapeHeroRes(settings.iconShape, settings.iconCornerPercent)),
     )
-    val iconShape = settings.iconShape.toComposeShape()
+    val iconShape = settings.iconShape.toComposeShape(settings.iconCornerPercent)
+    val previewFrameShape = corners.shape(14.dp)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(corners.shape(24.dp))
             .background(colors.yuzey2)
             .clickable(role = Role.Button) {
                 haptics.tick()
@@ -650,8 +652,8 @@ private fun AppearanceHeroCard(
             Box(
                 modifier = Modifier
                     .size(width = 64.dp, height = 112.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(BorderStroke(1.dp, colors.kenar), RoundedCornerShape(14.dp)),
+                    .clip(previewFrameShape)
+                    .border(BorderStroke(1.dp, colors.kenar), previewFrameShape),
             ) {
                 WallpaperKindPreview(
                     kind = settings.wallpaperKind,
@@ -664,7 +666,7 @@ private fun AppearanceHeroCard(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(horizontal = 5.dp, vertical = 7.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(corners.shape(8.dp))
                         .background(colors.yuzey1.copy(alpha = 0.92f))
                         .padding(horizontal = 4.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -674,7 +676,9 @@ private fun AppearanceHeroCard(
                             modifier = Modifier
                                 .size(9.dp)
                                 .clip(iconShape)
-                                .background(if (settings.themedIcons) colors.ton else colors.vurgu),
+                                .background(
+                                    if (settings.iconStyle == IconStyle.ORIGINAL) colors.vurgu else colors.ton,
+                                ),
                         )
                     }
                 }
@@ -719,6 +723,7 @@ private fun AboutRubyCard(
     onGitHub: () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     val haptics = rememberRubyHaptics()
     val displayVersion = versionName.ifBlank { "0.2.0" }
 
@@ -727,7 +732,7 @@ private fun AboutRubyCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(corners.shape(24.dp))
                 .background(colors.yuzey2)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -742,7 +747,7 @@ private fun AboutRubyCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(corners.shape(12.dp))
                         .background(colors.yuzey1),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -782,7 +787,7 @@ private fun AboutRubyCard(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 44.dp)
-                        .clip(CircleShape)
+                        .clip(corners.pill)
                         .background(colors.ton)
                         .clickable(role = Role.Button) {
                             haptics.tick()
@@ -806,8 +811,8 @@ private fun AboutRubyCard(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 44.dp)
-                        .clip(CircleShape)
-                        .border(BorderStroke(1.dp, colors.kenar), CircleShape)
+                        .clip(corners.pill)
+                        .border(BorderStroke(1.dp, colors.kenar), corners.pill)
                         .clickable(role = Role.Button) {
                             haptics.tick()
                             onGitHub()

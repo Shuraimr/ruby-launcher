@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -68,6 +67,8 @@ import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.feature.drawer.R
 import com.shurai.ruby.feature.drawer.vm.DrawerAppMenuState
 import com.shurai.ruby.feature.drawer.vm.DrawerShortcutRow
@@ -78,8 +79,9 @@ private const val DRAWER_MENU_SCRIM_ALPHA = 0.72f
 @Composable
 internal fun DrawerAppMenuOverlay(
     state: DrawerAppMenuState?,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabels: Boolean,
     canAddToHome: Boolean,
@@ -129,11 +131,12 @@ internal fun DrawerAppMenuOverlay(
                 AppIcon(
                     key = retained.entry.key,
                     label = retained.entry.label,
-                    themed = themedIcons,
+                    style = iconStyle,
                     onClick = { if (isVisible) dismissing = true },
                     showLabel = showLabels,
                     onWallpaper = false,
                     iconShape = iconShape,
+                    cornerPercent = iconCornerPercent,
                     iconSize = iconSize,
                 )
             }
@@ -184,8 +187,9 @@ internal fun DrawerAppMenuOverlay(
 fun DrawerAppMenuPreview(
     state: DrawerAppMenuState,
     progress: Float,
-    themedIcons: Boolean = true,
-    iconShape: IconShape = IconShape.CIRCLE,
+    iconStyle: IconStyle = IconStyle.DEPTH,
+    iconShape: IconShape = IconShape.ROUNDED,
+    iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     iconSize: Dp = 56.dp,
     showLabels: Boolean = true,
     canAddToHome: Boolean = true,
@@ -216,11 +220,12 @@ fun DrawerAppMenuPreview(
             AppIcon(
                 key = state.entry.key,
                 label = state.entry.label,
-                themed = themedIcons,
+                style = iconStyle,
                 onClick = {},
                 showLabel = showLabels,
                 onWallpaper = false,
                 iconShape = iconShape,
+                cornerPercent = iconCornerPercent,
                 iconSize = iconSize,
             )
         }
@@ -320,7 +325,7 @@ private fun DrawerAppMenuCard(
                 indication = null,
                 onClick = {},
             ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RubyTheme.corners.shape(20.dp),
         color = colors.yuzey2,
         border = BorderStroke(1.dp, colors.kenar),
         shadowElevation = 6.dp,
@@ -351,7 +356,7 @@ private fun DrawerAppMenuCard(
                     )
                 }
                 DrawerMenuButton(
-                    icon = if (state.isSystemApp) DrawerIcons.Disable else RubyIcons.Delete,
+                    icon = if (state.isSystemApp) RubyIcons.Disable else RubyIcons.Delete,
                     label = stringResource(
                         if (state.isSystemApp) R.string.drawer_action_disable else DesignR.string.action_uninstall,
                     ),

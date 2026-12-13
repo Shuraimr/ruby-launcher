@@ -6,7 +6,15 @@
     <string name="drawer_tab_personal">Personal</string>
     <string name="drawer_tab_work">Work</string>
     <string name="drawer_frequent_title">Frequently used</string>
-    <string name="drawer_search_placeholder">Search apps, contacts, settings</string>
+    <string name="drawer_search_placeholder">Search apps</string>
+    <string name="drawer_filter_clear">Clear filter</string>
+    <string name="drawer_filter_empty">No apps found</string>
+    <string name="drawer_search_everywhere">Search everywhere</string>
+    <string name="drawer_search_everywhere_for">Search everywhere for “%1$s”</string>
+    <plurals name="drawer_filter_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
     <string name="drawer_search_action">Search</string>
     <string name="drawer_voice_search">Voice search</string>
     <string name="drawer_sort_az">A–Z</string>

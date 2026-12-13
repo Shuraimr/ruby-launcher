@@ -6,6 +6,23 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] İskelet kodu (agy, 01 + 01b) — derleniyor, telefonda doğrulanmadı
 - [ ] İlk derleme + telefonda deneme
 
+## Sıradaki sürüm (kodlandı, telefonda doğrulanmadı)
+- [ ] Sonradan yüklenen uygulamalar (TikTok, Reddit…) çekmecede ve aramada görünüyor mu: manifest'e MAIN/LAUNCHER `<queries>` eklendi (Android 11+ paket görünürlüğü onları gizliyordu)
+
+## Simge stili ve köşeler (görev 06a, 2026-12-13)
+
+- [x] `IconStyle` (DEPTH varsayılan, TONAL, GLASS, SYSTEM, ORIGINAL); `themedIcons` taşınır (false → ORIGINAL)
+- [x] Simge köşesi kaydırıcısı 0–%50 + Damla; Arayüz köşeleri %0–100 (`RubyTheme.corners`)
+- [x] Ayarlar › Duvar kâğıdı ve stil: stil seçici (canlı önizleme), iki kaydırıcı; yedekleme yeni alanları taşır
+- [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
+- [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
+
+## Arama (görev 06b, Figma `206:2` E14–E17 ve E24–E25, 2026-12-13, telefonda doğrulanmadı)
+- [x] Derleme, birim testleri ve ekran görüntüleri 70–78 Figma ile karşılaştırıldı (dock B ve cümle düzeni başlıklar sonradan eşitlendi)
+- [ ] Telefonda: hap → kap dönüşümüyle açılış/kapanış, kaydırırken hap yalnız noktalar, klavye üstündeki alan
+- [ ] Telefonda: dosya izinleri (medya + isteğe bağlı tüm dosyalar), internet önerileri (Google/DDG), son aramalar ve geçmişi temizle
+- [ ] Telefonda: çekmece süzgeci baş harf eşleşmesi ("tt" → TikTok), Ayarlar › Arama kaynak sıralaması sürükleme
+
 ## v0.3.2 (2026-12-13, telefonda doğrulanmadı)
 - [ ] Klasör açılışı kap dönüşümü: dokunulan kutu büyüyüp açık klasöre dönüşüyor, kapanınca geri küçülüyor (Robolectric karelerinde doğru)
 
@@ -48,10 +65,11 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda deneme (kullanıcı, spor salonunda): varsayılan launcher yapma, çekmece, arama, uzun basma, ayarlar, güncelleyici
 
 ## Temizlik (01b raporundan)
-- [ ] 48 dp arama hapı, uzun basma menüsü ve eksik simgeler (Mic, Disable, RemoveFromHome, ArrowOutward) üç feature'da yerel → core:designsystem'e taşı
-- [ ] Kısayol simgesi, sistem uygulaması sorgusu, takvim/alarm/sesli arama → core:platform'a taşı
-- [ ] HomeRepository.addToFirstFreeCell tek sayfa (page 0) kuralına uymalı; DOCK_SIZE 5
-- [ ] `runCatching` dönüş değeri uyarıları (başarısızlık sessizce yutuluyor)
+- [x] Arama hapı (`RubySearchPill`) ve ortak simgeler (Mic, Disable, RemoveFromHome, ArrowOutward) core:designsystem'de; kullanılmayan `RubySearchBar` silindi
+- [x] Kısayol simgesi, sistem uygulaması sorgusu, takvim/alarm/sesli arama, kurulum zamanları → core:platform `AppSystemExtras`
+- [x] `runCatching` uyarıları: açılamayan etkinlik artık logcat'e yazılıyor (`RubyExtras`), sessiz yutma yok
+- [ ] Uzun basma menüsü home ve drawer'da hâlâ ayrı (içerikleri farklı: dock/klasör/widget satırları); ortak kabuk çıkarılabilir mi bak
+- [ ] Eski `BasicTextField(value, onValueChange)` → `TextFieldState` (klasör adı, arama alanı); yalnız kullanımdan kalkma uyarısı
 
 ## Sonraki aşama: v0.2 (plan, 2026-12-12)
 Sıra: önce v0.1 deneme hataları, sonra aşağıdakiler. Her madde ayrı brif (`docs/gorevler/03-…`), Neon yazar, Claude derler.
@@ -61,12 +79,6 @@ Sıra: önce v0.1 deneme hataları, sonra aşağıdakiler. Her madde ayrı brif 
 4. Bildirim rozetleri (NotificationListenerService, izinle).
 5. Widget'lar (`feature:widgets`, AppWidgetHost): boş alana uzun basma menüsüne "Widget ekle" satırı ancak o zaman girer.
 6. Baseline Profile + açılış ölçümü.
-
-## Temizlik (01b raporundan)
-- [ ] 48 dp arama hapı, uzun basma menüsü ve eksik simgeler (Mic, Disable, RemoveFromHome, ArrowOutward) üç feature'da yerel → core:designsystem'e taşı
-- [ ] Kısayol simgesi, sistem uygulaması sorgusu, takvim/alarm/sesli arama → core:platform'a taşı
-- [ ] HomeRepository.addToFirstFreeCell tek sayfa (page 0) kuralına uymalı; DOCK_SIZE 5
-- [ ] `runCatching` dönüş değeri uyarıları (başarısızlık sessizce yutuluyor)
 
 ## Sonra
 - [ ] Hareketler modülü (`feature:gestures`: çift dokun kilitle)

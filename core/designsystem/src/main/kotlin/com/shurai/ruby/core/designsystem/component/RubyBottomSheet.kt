@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,7 +63,6 @@ private const val SHEET_FLING_VELOCITY_PX_PER_MS = 0.5f
 private const val SHEET_MIN_FLING_DRAG_DP = 24f
 private const val SHEET_DRAG_CLOSE_MIN_MS = 100
 private const val SHEET_DRAG_CLOSE_MAX_MS = 200
-private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 /**
  * Animated dismiss trigger provided inside [RubyBottomSheet] content so close buttons or item picks
@@ -408,9 +405,10 @@ private fun RubySheetSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     Surface(
         modifier = modifier,
-        shape = SheetTopShape,
+        shape = corners.shape(topStart = 28.dp, topEnd = 28.dp),
         color = colors.yuzey1,
         border = BorderStroke(1.dp, colors.kenarInce),
         shadowElevation = 8.dp,
@@ -430,7 +428,7 @@ private fun RubySheetSurface(
                     Box(
                         modifier = Modifier
                             .size(width = 32.dp, height = 4.dp)
-                            .clip(CircleShape)
+                            .clip(corners.pill)
                             .background(colors.kenar),
                     )
                 }

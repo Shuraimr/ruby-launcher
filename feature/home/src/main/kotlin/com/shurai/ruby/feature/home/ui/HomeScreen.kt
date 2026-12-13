@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,17 +79,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.component.rememberRetained
+import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.WidgetKind
@@ -142,6 +144,8 @@ fun HomeScreen(
     openWidgetPickerSignal: Int = 0,
     dragController: HomeDragController = rememberHomeDragController(),
     onPagerScrollProgress: (Float) -> Unit = {},
+    onSearchPillBoundsChanged: (ComposeRect) -> Unit = {},
+    searchOpenProgress: () -> Float = { 0f },
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -213,6 +217,8 @@ fun HomeScreen(
         modifier = modifier,
         dragController = dragController,
         onPagerScrollProgress = onPagerScrollProgress,
+        onSearchPillBoundsChanged = onSearchPillBoundsChanged,
+        searchOpenProgress = searchOpenProgress,
         homeResetSignal = homeResetSignal,
     )
 }
@@ -247,6 +253,9 @@ fun HomeContent(
     dragState: HomeDragUiState? = null,
     dragController: HomeDragController? = null,
     onPagerScrollProgress: (Float) -> Unit = {},
+    onSearchPillBoundsChanged: (ComposeRect) -> Unit = {},
+    searchOpenProgress: () -> Float = { 0f },
+    previewPageOffsetFraction: Float? = null,
     homeResetSignal: Int = 0,
 ) {
     val haptics = rememberRubyHaptics()
@@ -523,10 +532,22 @@ fun HomeContent(
         if (state.openFolder != null) folderMounted = true
         val hiddenFolderId = if (folderMounted && retainedFolder?.anchor != null) retainedFolder.placedItemId else null
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = searchOpenProgress().coerceIn(0f, 1f)
+                    if (p > 0f) {
+                        val scale = lerp(1f, 0.94f, p)
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = (1f - p * 1.5f).coerceIn(0f, 1f)
+                    }
+                },
+        ) {
             // Top area: during active drag show the top action pills; otherwise at-a-glance or spacer.
             // Üst alan: sürükleme boyunca üst hedef haplarını, normalde bir bakışta başlığını göster.
-            if (isActivelyDragging && activeDragState != null) {
+            if (isActivelyDragging) {
                 DragTopTargetsBar(
                     item = activeDragState.item,
                     activeTarget = activeDragState.activeTopTarget,
@@ -577,8 +598,9 @@ fun HomeContent(
                         rows = state.gridRows,
                         items = pageItems,
                         widgetStates = widgetStates,
-                        themedIcons = state.themedIcons,
+                        iconStyle = state.iconStyle,
                         iconShape = state.iconShape,
+                        iconCornerPercent = state.iconCornerPercent,
                         iconSize = state.iconSize.dp.dp,
                         showLabels = state.showLabels,
                         badgedPackages = state.badgedPackages,
@@ -672,7 +694,7 @@ fun HomeContent(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 24.dp, vertical = 8.dp),
-                        shape = CircleShape,
+                        shape = RubyTheme.corners.pill,
                         color = colors.ton,
                         border = BorderStroke(1.dp, colors.kenarInce),
                         shadowElevation = 4.dp,
@@ -690,26 +712,49 @@ fun HomeContent(
                 }
             }
 
-            // Page indicator dots above dock: active 8 dp yazi, inactive 6 dp yazi2 60%; hidden on single page.
-            // Dock'un üstünde sayfa noktaları: etkin 8 dp yazi, diğerleri 6 dp yazi2 %60; tek sayfada gizli.
-            if (displayPageCount > 1) {
-                HomePageIndicator(
+            // Unified search pill + niri/DMS page indicator centered right above the dock (Figma 197:3028).
+            // Dock'un hemen üstünde ortalı birleşik arama hapı + niri/DMS sayfa göstergesi (Figma 197:3028).
+            val effectivePageOffset = previewPageOffsetFraction ?: pagerState.currentPageOffsetFraction
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 10.dp)
+                    .graphicsLayer {
+                        // Hide the stationary pill while the Search container transform draws its own morphing container.
+                        // Arama kap dönüşümü kendi şekil değiştiren kabını çizerken alttaki sabit hapı gizle.
+                        alpha = if (searchOpenProgress() > 0.01f) 0f else 1f
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                HomeSearchPagePill(
                     pageCount = displayPageCount,
                     currentPage = pagerState.currentPage.coerceIn(0, displayPageCount - 1),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 8.dp),
+                    pageOffsetFraction = effectivePageOffset,
+                    isScrolling = pagerState.isScrollInProgress,
+                    voiceSearchAvailable = state.voiceSearchAvailable,
+                    onSearchClick = onOpenSearch,
+                    onVoiceSearchClick = { onEvent(HomeEvent.LaunchVoiceSearch) },
+                    onSelectPage = { targetPage ->
+                        pagerScope.launch {
+                            val clamped = targetPage.coerceIn(0, displayPageCount - 1)
+                            if (motion.animationsEnabled) {
+                                pagerState.animateScrollToPage(clamped)
+                            } else {
+                                pagerState.scrollToPage(clamped)
+                            }
+                        }
+                    },
+                    onBoundsChanged = onSearchPillBoundsChanged,
+                    previewScrollMode = previewPageOffsetFraction != null,
                 )
-            } else {
-                Spacer(Modifier.height(16.dp))
             }
 
             HomeFloatingPanel(
                 dockItems = state.dockItems,
-                themedIcons = state.themedIcons,
+                iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
+                iconCornerPercent = state.iconCornerPercent,
                 badgedPackages = state.badgedPackages,
-                voiceSearchAvailable = state.voiceSearchAvailable,
                 dragState = activeDragState,
                 onDockBoundsChanged = { dragController?.dockBounds = it },
                 onDockClick = { slot, bounds ->
@@ -731,8 +776,6 @@ fun HomeContent(
                         onPromote = { onEvent(HomeEvent.DismissAppMenu) },
                     )
                 },
-                onSearchClick = onOpenSearch,
-                onVoiceSearchClick = { onEvent(HomeEvent.LaunchVoiceSearch) },
             )
         }
 
@@ -742,8 +785,9 @@ fun HomeContent(
             HomeFolderOverlay(
                 visible = state.openFolder != null,
                 folder = retainedFolder,
-                themedIcons = state.themedIcons,
+                iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
+                iconCornerPercent = state.iconCornerPercent,
                 iconSize = state.iconSize.dp.dp,
                 showLabels = state.showLabels,
                 badgedPackages = state.badgedPackages,
@@ -800,6 +844,7 @@ fun HomeContent(
                     onEvent(HomeEvent.DismissEmptyMenu)
                     onOpenSettings()
                 },
+                onToggleLock = { onEvent(HomeEvent.SetLayoutLocked(it)) },
             )
         }
 
@@ -812,8 +857,9 @@ fun HomeContent(
             HomeAppMenuOverlay(
                 visible = state.appMenu != null,
                 state = retainedAppMenu,
-                themedIcons = state.themedIcons,
+                iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
+                iconCornerPercent = state.iconCornerPercent,
                 iconSize = state.iconSize.dp.dp,
                 showLabels = state.showLabels,
                 layoutLocked = state.layoutLocked,
@@ -908,37 +954,14 @@ fun HomeContent(
             FloatingDraggedItemLayer(
                 dragState = activeDragState,
                 widgetStates = widgetStates,
-                themedIcons = state.themedIcons,
+                iconStyle = state.iconStyle,
                 iconShape = state.iconShape,
+                iconCornerPercent = state.iconCornerPercent,
                 iconSize = state.iconSize.dp.dp,
                 cellWidth = measuredCellWidth,
                 cellHeight = measuredCellHeight,
                 colGap = WidgetDimensions.ColumnGap,
                 rowGap = WidgetDimensions.RowGap,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomePageIndicator(
-    pageCount: Int,
-    currentPage: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = RubyTheme.colors
-    Row(
-        modifier = modifier.height(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (i in 0 until pageCount) {
-            val active = i == currentPage
-            Box(
-                modifier = Modifier
-                    .size(if (active) 8.dp else 6.dp)
-                    .clip(CircleShape)
-                    .background(if (active) colors.yazi else colors.yazi2.copy(alpha = 0.6f)),
             )
         }
     }
@@ -975,7 +998,7 @@ private fun AtAGlanceHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RubyTheme.corners.shape(8.dp))
                     .clickable(role = Role.Button, onClick = onDateClick)
                     .padding(vertical = 2.dp),
             )
@@ -992,7 +1015,7 @@ private fun AtAGlanceHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RubyTheme.corners.shape(8.dp))
                     .clickable(role = Role.Button, onClick = onAlarmClick)
                     .padding(vertical = 2.dp),
             )
@@ -1010,7 +1033,7 @@ private fun DefaultHomePromptCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = RubyTheme.corners.shape(20.dp),
         color = colors.yuzey2,
         border = BorderStroke(1.dp, colors.kenar),
     ) {
@@ -1070,8 +1093,9 @@ private fun HomeGridArea(
     rows: Int,
     items: List<HomeGridSlot>,
     widgetStates: HomeWidgetsUiState,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabels: Boolean,
     badgedPackages: Set<String>,
@@ -1132,7 +1156,7 @@ private fun HomeGridArea(
         ) {
             // 1. Drag background guides: empty-cell dots (4 dp yazi 28%) + dashed origin & target frames.
             // 1. Sürükleme kılavuzları: boş hücre noktaları (4 dp yazi %28) + kesik başlangıç/hedef çerçeveleri.
-            if (isDragging && dragState != null) {
+            if (isDragging) {
                 val draggedId = dragState.item.placedItemId
                 val occupied = HashSet<Pair<Int, Int>>()
                 for (slot in items) {
@@ -1203,11 +1227,11 @@ private fun HomeGridArea(
                     val reflowCell = dragState?.reflowOffsets?.get(slot.placedItemId)
                     val effectiveX = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.x else slot.x
                     val effectiveY = if (reflowCell != null && reflowCell.page == pageIndex) reflowCell.y else slot.y
-                    val isBeingDragged = isDragging && dragState?.item?.placedItemId == slot.placedItemId
+                    val isBeingDragged = isDragging && dragState.item.placedItemId == slot.placedItemId
                     val isResizingThis = widgetResize != null && widgetResize.placedItemId == slot.placedItemId
 
-                    val displaySpanX = if (isResizingThis) widgetResize!!.spanX else slot.spanX
-                    val displaySpanY = if (isResizingThis) widgetResize!!.previewSpanY else slot.spanY
+                    val displaySpanX = if (isResizingThis) widgetResize.spanX else slot.spanX
+                    val displaySpanY = if (isResizingThis) widgetResize.previewSpanY else slot.spanY
                     val itemWidth = cellWidth * displaySpanX + colGap * (displaySpanX - 1)
                     val itemHeight = cellHeight * displaySpanY + rowGap * (displaySpanY - 1)
 
@@ -1239,8 +1263,9 @@ private fun HomeGridArea(
                         when (slot) {
                             is HomeGridSlot.App -> GridAppCell(
                                 slot = slot,
-                                themedIcons = themedIcons,
+                                iconStyle = iconStyle,
                                 iconShape = iconShape,
+                                iconCornerPercent = iconCornerPercent,
                                 iconSize = iconSize,
                                 showLabel = showLabels,
                                 hasBadge = slot.entry.key.packageName in badgedPackages,
@@ -1252,8 +1277,9 @@ private fun HomeGridArea(
                             is HomeGridSlot.Folder -> if (slot.spanX >= 2 && slot.spanY >= 2) {
                                 GridFolderBoxCell(
                                     slot = slot,
-                                    themedIcons = themedIcons,
+                                    iconStyle = iconStyle,
                                     iconShape = iconShape,
+                                    iconCornerPercent = iconCornerPercent,
                                     onWallpaper = onWallpaper,
                                     onClick = { anchor -> onFolderClick(slot, anchor) },
                                     onLongClick = { anchor -> onFolderLongClick(slot, anchor) },
@@ -1261,8 +1287,9 @@ private fun HomeGridArea(
                             } else {
                                 GridFolderIconCell(
                                     slot = slot,
-                                    themedIcons = themedIcons,
+                                    iconStyle = iconStyle,
                                     iconShape = iconShape,
+                                    iconCornerPercent = iconCornerPercent,
                                     iconSize = iconSize,
                                     showLabel = showLabels,
                                     onWallpaper = onWallpaper,
@@ -1277,7 +1304,7 @@ private fun HomeGridArea(
                                 isNewlyAdded = slot.placedItemId == newlyAddedWidgetId,
                                 isRemoving = slot.placedItemId in removingWidgetIds,
                                 isHighlighted = slot.placedItemId == selectedWidgetId || isResizingThis,
-                                highlightValid = if (isResizingThis) widgetResize!!.fits else true,
+                                highlightValid = if (isResizingThis) widgetResize.fits else true,
                                 longPressEnabled = !overlaysOpen && !layoutLocked && dragState == null,
                                 onLongClick = { anchor -> onWidgetLongClick(slot, anchor) },
                                 onEvent = onEvent,
@@ -1287,7 +1314,7 @@ private fun HomeGridArea(
 
                     // Show bottom resize handle + "4 × 2" pill while actively resizing this widget.
                     // Bu widget aktif olarak boyutlandırılırken alt tutamaç ve "4 × 2" hapını göster.
-                    if (isResizingThis && slot is HomeGridSlot.Widget && widgetResize != null) {
+                    if (isResizingThis && slot is HomeGridSlot.Widget) {
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(targetPxX, targetPxY) }
@@ -1379,7 +1406,7 @@ private fun GridWidgetCell(
         Modifier.border(
             width = 2.dp,
             color = if (highlightValid) colors.ton else colors.uyari,
-            shape = RoundedCornerShape(WidgetDimensions.CornerRadius),
+            shape = RubyTheme.corners.shape(WidgetDimensions.CornerRadius),
         )
     } else {
         Modifier
@@ -1491,8 +1518,9 @@ private fun Modifier.widgetLongPress(
 @Composable
 private fun GridAppCell(
     slot: HomeGridSlot.App,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabel: Boolean,
     hasBadge: Boolean,
@@ -1504,7 +1532,7 @@ private fun GridAppCell(
     AppIcon(
         key = slot.entry.key,
         label = slot.entry.label,
-        themed = themedIcons,
+        style = iconStyle,
         onClick = {
             val rect = anchor?.let {
                 Rect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
@@ -1517,6 +1545,7 @@ private fun GridAppCell(
         showLabel = showLabel,
         onWallpaper = onWallpaper,
         iconShape = iconShape,
+        cornerPercent = iconCornerPercent,
         iconSize = iconSize,
         badge = hasBadge,
         modifier = Modifier.onGloballyPositioned { coords ->
@@ -1527,15 +1556,16 @@ private fun GridAppCell(
 }
 
 /**
- * 1×1 folder icon: `yuzey3` circle with 2×2 mini app icons and label below.
- * 1×1 klasör simgesi: `yuzey3` daire içinde 2×2 küçük simgeler ve altta ad.
+ * 1×1 folder icon: `yuzey3` tile matching the icon shape/corners with 2×2 mini app icons and label below.
+ * 1×1 klasör simgesi: simge şeklini/köşesini izleyen `yuzey3` kap içinde 2×2 küçük simgeler ve altta ad.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GridFolderIconCell(
     slot: HomeGridSlot.Folder,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     iconSize: Dp,
     showLabel: Boolean,
     onWallpaper: Boolean,
@@ -1544,9 +1574,9 @@ private fun GridFolderIconCell(
 ) {
     val colors = RubyTheme.colors
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
-    // Tap opens from the container's own bounds (circle or box, not the label) so the open folder grows
+    // Tap opens from the container's own bounds (tile or box, not the label) so the open folder grows
     // out of exactly that shape. Long-press menus keep using the whole cell.
-    // Dokunuş kabın kendi sınırlarından açılır (ad değil, daire ya da kutu); açık klasör tam o şekilden
+    // Dokunuş kabın kendi sınırlarından açılır (ad değil, simge ya da kutu); açık klasör tam o şekilden
     // büyür. Uzun basma menüleri bütün hücreyi kullanmaya devam eder.
     var containerAnchor by remember { mutableStateOf<MenuAnchor?>(null) }
     val title = slot.name.ifBlank { stringResource(R.string.home_folder_untitled) }
@@ -1563,7 +1593,7 @@ private fun GridFolderIconCell(
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RubyTheme.corners.shape(16.dp))
             .combinedClickable(
                 onClick = { onClick(containerAnchor ?: anchor) },
                 onLongClick = { anchor?.let(onLongClick) },
@@ -1578,14 +1608,15 @@ private fun GridFolderIconCell(
                     val rect = coords.boundsInRoot()
                     containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
                 },
-            shape = CircleShape,
+            shape = iconShape.toComposeShape(iconCornerPercent),
             color = colors.yuzey3,
             border = BorderStroke(1.dp, colors.kenar),
         ) {
             FolderPreviewIcons(
                 apps = slot.apps.take(4),
-                themedIcons = themedIcons,
+                iconStyle = iconStyle,
                 iconShape = iconShape,
+                iconCornerPercent = iconCornerPercent,
                 miniSize = 18.dp,
                 gap = 4.dp,
                 modifier = Modifier.padding(8.dp),
@@ -1597,6 +1628,7 @@ private fun GridFolderIconCell(
                 text = title,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     color = colors.yazi,
                     shadow = shadow,
                 ),
@@ -1620,13 +1652,15 @@ private fun GridFolderIconCell(
 @Composable
 private fun GridFolderBoxCell(
     slot: HomeGridSlot.Folder,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     onWallpaper: Boolean,
     onClick: (MenuAnchor?) -> Unit,
     onLongClick: (MenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val boxShape = RubyTheme.corners.shape(32.dp)
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
     // Tap opens from the container's own bounds (circle or box, not the label) so the open folder grows
     // out of exactly that shape. Long-press menus keep using the whole cell.
@@ -1647,7 +1681,7 @@ private fun GridFolderBoxCell(
                 val rect = coords.boundsInRoot()
                 anchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
             }
-            .clip(RoundedCornerShape(32.dp))
+            .clip(boxShape)
             .combinedClickable(
                 onClick = { onClick(containerAnchor ?: anchor) },
                 onLongClick = { anchor?.let(onLongClick) },
@@ -1662,14 +1696,15 @@ private fun GridFolderBoxCell(
                     val rect = coords.boundsInRoot()
                     containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
                 },
-            shape = RoundedCornerShape(32.dp),
+            shape = boxShape,
             color = colors.yuzey2.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, colors.kenarInce),
         ) {
             FolderPreviewIcons(
                 apps = slot.apps.take(4),
-                themedIcons = themedIcons,
+                iconStyle = iconStyle,
                 iconShape = iconShape,
+                iconCornerPercent = iconCornerPercent,
                 miniSize = 48.dp,
                 gap = 12.dp,
                 modifier = Modifier.padding(14.dp),

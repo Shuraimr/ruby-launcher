@@ -25,6 +25,7 @@ import com.shurai.ruby.core.model.HomeLayout
 import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
@@ -42,7 +43,8 @@ import com.shurai.ruby.core.platform.widget.NotificationBridge
 import com.shurai.ruby.core.platform.widget.QuickWidgetSource
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.home.platform.HomeAtAGlanceSource
-import com.shurai.ruby.feature.home.platform.HomeSystemExtras
+import androidx.compose.ui.graphics.asImageBitmap
+import com.shurai.ruby.core.platform.AppSystemExtras
 import com.shurai.ruby.feature.home.widget.AgendaAction
 import com.shurai.ruby.feature.home.widget.AgendaWidgetState
 import com.shurai.ruby.feature.home.widget.BatteryAction
@@ -172,8 +174,9 @@ data class HomeUiState(
     val glanceEnabled: Boolean = true,
     val gridColumns: Int = 4,
     val gridRows: Int = HomeGrid.ROWS,
-    val themedIcons: Boolean = true,
-    val iconShape: IconShape = IconShape.CIRCLE,
+    val iconStyle: IconStyle = IconStyle.DEPTH,
+    val iconShape: IconShape = IconShape.ROUNDED,
+    val iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     val iconSize: IconSize = IconSize.MEDIUM,
     val showLabels: Boolean = true,
     val layoutLocked: Boolean = false,
@@ -277,6 +280,7 @@ sealed interface HomeEvent {
     data class OpenEmptyMenu(val point: MenuPoint) : HomeEvent
     data object DismissEmptyMenu : HomeEvent
     data object OpenWidgetPicker : HomeEvent
+    data class SetLayoutLocked(val locked: Boolean) : HomeEvent
     data object DismissWidgetPicker : HomeEvent
     data class AddWidget(val kind: WidgetKind, val page: Int = 0) : HomeEvent
     data object OpenCalendar : HomeEvent
@@ -328,7 +332,7 @@ class HomeViewModel(
     private val lockActionBridge: LockActionBridge,
     notificationBridge: NotificationBridge,
     private val atAGlanceSource: HomeAtAGlanceSource,
-    private val extras: HomeSystemExtras,
+    private val extras: AppSystemExtras,
     private val musicSource: MusicWidgetSource,
     private val calendarSource: CalendarWidgetSource,
     private val clockSource: ClockWidgetSource,
@@ -664,6 +668,13 @@ class HomeViewModel(
                 overlays.value = overlays.value.copy(emptyMenuPoint = null)
             }
 
+            is HomeEvent.SetLayoutLocked -> {
+                // Persisted like the Settings toggle; uiState picks it up from the settings flow.
+                // Ayarlar'daki anahtar gibi kalıcı yazılır; uiState ayar akışından alır.
+                overlays.value = overlays.value.copy(emptyMenuPoint = null)
+                viewModelScope.launch { settingsRepository.setLayoutLocked(event.locked) }
+            }
+
             HomeEvent.OpenWidgetPicker -> {
                 overlays.value = clearTransientOverlays().copy(
                     widgetPickerOpen = true,
@@ -856,6 +867,7 @@ class HomeViewModel(
             val isSystem = extras.isSystemApp(event.entry.key)
             val shortcuts = shortcutsSource.shortcutsFor(event.entry.key)
             val icons = extras.loadShortcutIcons(event.entry.key, shortcuts.map { it.id })
+                .mapValues { it.value.asImageBitmap() }
             val rows = shortcuts.map { ShortcutRow(it, icons[it.id]) }
             val current = overlays.value.appMenu
             if (current != null && current.placedItemId == event.placedItemId && current.entry.key == event.entry.key) {
@@ -983,8 +995,9 @@ class HomeViewModel(
             glanceEnabled = settings.glanceEnabled && !hasClockWidgetOnPage0,
             gridColumns = settings.gridColumns,
             gridRows = settings.gridRows,
-            themedIcons = settings.themedIcons,
+            iconStyle = settings.iconStyle,
             iconShape = settings.iconShape,
+            iconCornerPercent = settings.iconCornerPercent,
             iconSize = settings.iconSize,
             showLabels = settings.labels == IconLabels.SHOW,
             layoutLocked = settings.layoutLocked,

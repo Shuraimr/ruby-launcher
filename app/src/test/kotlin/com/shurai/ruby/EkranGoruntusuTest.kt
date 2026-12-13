@@ -27,19 +27,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.shurai.ruby.core.designsystem.component.RubyBottomSheetFrame
 import com.shurai.ruby.core.designsystem.icon.AppIconImage
 import com.shurai.ruby.core.designsystem.icon.AppIconLoader
 import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
+import com.shurai.ruby.core.designsystem.icon.extractDominantHue
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.model.AnimationSpeed
@@ -51,20 +57,36 @@ import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.FontChoice
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.platform.FilePermissionState
+import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.core.platform.widget.extractAlbumArtColors
 import com.shurai.ruby.core.update.UpdateUiModel
 import com.shurai.ruby.core.update.Version
+import com.shurai.ruby.feature.search.R as SearchR
+import com.shurai.ruby.feature.search.provider.FileCategory
+import com.shurai.ruby.feature.search.provider.SearchResult
+import com.shurai.ruby.feature.search.ui.SearchContainerTransform
+import com.shurai.ruby.feature.search.ui.SearchContent
+import com.shurai.ruby.feature.search.vm.SearchScope
+import com.shurai.ruby.feature.search.vm.SearchSection
+import com.shurai.ruby.feature.search.vm.SearchUiState
+import com.shurai.ruby.feature.search.vm.TopAppMatch
+import com.shurai.ruby.feature.search.vm.TopMatchShortcut
 import com.shurai.ruby.feature.settings.ui.BackupContent
 import com.shurai.ruby.feature.settings.ui.GesturesContent
+import com.shurai.ruby.feature.settings.ui.SearchSettingsContent
 import com.shurai.ruby.feature.settings.ui.SettingsContent
+import com.shurai.ruby.feature.settings.ui.WallpaperStyleContent
 import com.shurai.ruby.feature.settings.vm.BackupStatus
 import com.shurai.ruby.feature.settings.vm.BackupUiState
 import com.shurai.ruby.feature.settings.vm.SettingsUiState
+import com.shurai.ruby.feature.settings.vm.WallpaperStyleUiState
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.drawer.ui.DrawerAppMenuPreview
 import com.shurai.ruby.feature.drawer.ui.DrawerContent
@@ -107,7 +129,9 @@ import com.shurai.ruby.feature.home.widget.WidgetPickerSheetContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Test
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -421,7 +445,8 @@ class EkranGoruntusuTest {
                 themeMode = ThemeMode.DARK,
                 colorScheme = ColorSchemeId.TELA,
                 font = FontChoice.MAPLE_MONO,
-                iconShape = IconShape.CIRCLE,
+                iconShape = IconShape.ROUNDED,
+                iconCornerPercent = 50,
                 gridColumns = 4,
                 gridRows = 5,
                 glanceEnabled = true,
@@ -609,7 +634,9 @@ class EkranGoruntusuTest {
             // Saat widget'ı ekranda olduğu için bir bakışta başlığı otomatik gizlenir.
             glanceEnabled = false,
             gridColumns = 4,
-            themedIcons = false,
+            iconStyle = IconStyle.ORIGINAL,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = 50,
             dockItems = dock,
             gridItems = grid,
             voiceSearchAvailable = true,
@@ -764,8 +791,9 @@ class EkranGoruntusuTest {
                         DrawerAppMenuPreview(
                             state = menuState,
                             progress = 0.5f,
-                            themedIcons = drawerState.themedIcons,
+                            iconStyle = drawerState.iconStyle,
                             iconShape = drawerState.iconShape,
+                            iconCornerPercent = drawerState.iconCornerPercent,
                             iconSize = drawerState.iconSize.dp.dp,
                             showLabels = drawerState.showLabels,
                             canAddToHome = true,
@@ -942,6 +970,471 @@ class EkranGoruntusuTest {
         captureHomeShot("56-kategori-sayfasi-acik", categoryHome, widgets, iconLoader, dark = false)
     }
 
+    // Icon styles (06a): Depth (default), Tonal (per-app hue), Glass, System Material You, Original.
+    // Simge stilleri (06a): Derinlik (varsayılan), Renkli (uygulama tonu), Cam, Sistem, Orijinal.
+    @Test
+    fun simgeStilleri() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+        val baseHome = fakeHomeUiState().copy(
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+        )
+
+        captureHomeShot("60-simge-derinlik", baseHome.copy(iconStyle = IconStyle.DEPTH), widgets, iconLoader, dark = true)
+        captureHomeShot("61-simge-renkli", baseHome.copy(iconStyle = IconStyle.TONAL), widgets, iconLoader, dark = true)
+        captureHomeShot("62-simge-cam", baseHome.copy(iconStyle = IconStyle.GLASS), widgets, iconLoader, dark = true)
+        captureHomeShot("63-simge-sistem", baseHome.copy(iconStyle = IconStyle.SYSTEM), widgets, iconLoader, dark = true)
+        captureHomeShot("64-simge-orijinal", baseHome.copy(iconStyle = IconStyle.ORIGINAL), widgets, iconLoader, dark = true)
+    }
+
+    // Zero-radius corners (06a): iconCornerPercent = 0 and uiCornerPercent = 0 on home + open folder.
+    // Sıfır köşe (06a): simge köşesi 0 + arayüz köşeleri 0, ana ekran + açık klasör.
+    @Test
+    fun koselerSifir() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+        val folderApps = listOf(
+            "WhatsApp", "Telegram", "Instagram", "Discord",
+            "Signal", "X", "Reddit", "LinkedIn",
+        ).mapIndexed { i, label ->
+            AppEntry(AppKey("com.fake.sharp$i", "Main", 0L), label, isWork = false)
+        }
+        val sharpHome = fakeHomeUiState().copy(
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = 0,
+            openFolder = OpenFolderState(
+                placedItemId = 700L,
+                name = "Sosyal",
+                apps = folderApps,
+            ),
+        )
+        captureHomeShot(
+            name = "65-koseler-0",
+            state = sharpHome,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+            uiCornerPercent = 0,
+        )
+    }
+
+    // Settings › Wallpaper & style (06a): UI corners slider + new Icons section (5 styles, shape, corner slider).
+    // Ayarlar › Duvar kâğıdı ve stil (06a): arayüz köşeleri kaydırıcısı + yeni Simgeler bölümü.
+    @Test
+    fun ayarlarSimgeStili() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val dockKeys = listOf(
+            AppKey("com.fake.phone", "com.fake.phone.Main", 0L),
+            AppKey("com.fake.sms", "com.fake.sms.Main", 0L),
+            AppKey("com.fake.browser", "com.fake.browser.Main", 0L),
+            AppKey("com.fake.camera", "com.fake.camera.Main", 0L),
+        )
+        val state = WallpaperStyleUiState(
+            settings = Settings(
+                themeMode = ThemeMode.DARK,
+                colorScheme = ColorSchemeId.TELA,
+                iconStyle = IconStyle.DEPTH,
+                iconShape = IconShape.ROUNDED,
+                iconCornerPercent = 32,
+                uiCornerPercent = 60,
+            ),
+            previewDockKeys = dockKeys,
+            systemWallpaperColors = SystemWallpaperColors(),
+        )
+        captureRoboImage("build/outputs/roborazzi/66-ayarlar-simge-stili.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                uiCornerPercent = state.settings.uiCornerPercent,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    WallpaperStyleContent(
+                        state = state,
+                        onEvent = {},
+                        // Scroll past the top wallpaper phone preview so UI corners + Icon style + Corner slider are framed.
+                        // Üstteki telefon önizlemesini geçip arayüz köşeleri + simge stili + köşe kaydırıcısını kadraja al.
+                        scrollState = ScrollState(initial = 2600),
+                    )
+                }
+            }
+        }
+    }
+
+    // 06b: Unified home search pill + niri/DMS page indicator (idle & mid-page-swipe).
+    // 06b: Birleşik ana ekran arama hapı + niri/DMS sayfa göstergesi (boşta ve sayfa geçişinin ortası).
+    @Test
+    fun aramaHapiBostaVeKaydirirken() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+        val multiPageHome = fakeCategoryPageHomeState(
+            fakeHomeUiState().copy(
+                iconStyle = IconStyle.DEPTH,
+                iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+            ),
+        ).copy(initialPage = 0)
+
+        captureHomeShot(
+            name = "70-hap-bosta",
+            state = multiPageHome,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        captureRoboImage("build/outputs/roborazzi/71-hap-kaydirirken.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = multiPageHome,
+                            widgetStates = widgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                            previewPageOffsetFraction = 0.5f,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // 06b: Search surface — empty state (recents, frequent apps, recent files), query "ti" results, and Files scope.
+    // 06b: Arama yüzeyi — boş sorgu (son aramalar, sık uygulamalar, son dosyalar), "ti" sonuçları ve Dosyalar kapsamı.
+    @Test
+    fun aramaYuzeyiDurumlari() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val sampleFiles = fakeSearchFiles()
+
+        val frequentApps = listOf(
+            AppEntry(AppKey("com.fake.whatsapp", "Main", 0L), "WhatsApp", false),
+            AppEntry(AppKey("com.fake.spotify", "Main", 0L), "Spotify", false),
+            AppEntry(AppKey("com.fake.tiktok", "Main", 0L), "TikTok", false),
+            AppEntry(AppKey("com.fake.maps", "Main", 0L), "Haritalar", false),
+        )
+
+        // 72: Empty query state with recent searches, 4 frequent apps, 3 recent files.
+        val emptyState = SearchUiState(
+            query = "",
+            scope = SearchScope.ALL,
+            recentSearches = listOf("hava durumu", "fatura.pdf", "TikTok", "Bluetooth", "240 * 18%", "Kadıköy"),
+            frequentApps = frequentApps,
+            recentFiles = sampleFiles.take(3),
+            voiceSearchAvailable = true,
+            filePermission = FilePermissionState(hasMediaPermission = true, hasAllFilesAccess = true),
+        )
+        captureRoboImage("build/outputs/roborazzi/72-arama-bos.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    SearchContent(state = emptyState, onEvent = {})
+                }
+            }
+        }
+
+        // 73: Query "ti" with Best Match card (TikTok + shortcuts), Apps, Files, Web suggestions, Contacts, Settings.
+        val tiktok = AppEntry(AppKey("com.zhiliaoapp.musically", "Main", 0L), "TikTok", false)
+        val queryState = SearchUiState(
+            query = "ti",
+            scope = SearchScope.ALL,
+            topMatch = TopAppMatch(
+                app = SearchResult.App(tiktok, score = 300),
+                shortcuts = listOf(
+                    TopMatchShortcut(AppShortcut("s1", tiktok.key.packageName, 0L, "Keşfet")),
+                    TopMatchShortcut(AppShortcut("s2", tiktok.key.packageName, 0L, "Mesajlar")),
+                    TopMatchShortcut(AppShortcut("s3", tiktok.key.packageName, 0L, "Video çek")),
+                    TopMatchShortcut(AppShortcut("s4", tiktok.key.packageName, 0L, "Bildirimler")),
+                ),
+            ),
+            sections = listOf(
+                SearchSection(
+                    providerId = SearchProviderIds.APPS,
+                    order = 0,
+                    titleRes = SearchR.string.search_section_apps,
+                    results = listOf(
+                        SearchResult.App(AppEntry(AppKey("com.fake.timer", "Main", 0L), "Tidal", false), 300),
+                        SearchResult.App(AppEntry(AppKey("com.fake.ticket", "Main", 0L), "Biletix", false), 100),
+                    ),
+                ),
+                SearchSection(
+                    providerId = SearchProviderIds.FILES,
+                    order = 2,
+                    titleRes = SearchR.string.search_section_files,
+                    results = sampleFiles.take(2),
+                ),
+                SearchSection(
+                    providerId = SearchProviderIds.WEB,
+                    order = 3,
+                    titleRes = SearchR.string.search_section_web,
+                    results = listOf(
+                        SearchResult.Web("ti"),
+                        SearchResult.WebSuggestion("tiyatro biletleri", 4),
+                        SearchResult.WebSuggestion("tiktok indir", 3),
+                        SearchResult.WebSuggestion("timelapse nedir", 2),
+                    ),
+                ),
+                SearchSection(
+                    providerId = SearchProviderIds.CONTACTS,
+                    order = 4,
+                    titleRes = SearchR.string.search_section_contacts,
+                    results = listOf(
+                        SearchResult.Contact(1L, "Timur Kaya", "+90 555 123 45 67", "content://c/1", null, 4),
+                    ),
+                ),
+                SearchSection(
+                    providerId = SearchProviderIds.SETTINGS,
+                    order = 5,
+                    titleRes = SearchR.string.search_section_settings,
+                    results = listOf(
+                        SearchResult.Setting("vibration", "Titreşim", "android.settings.SOUND_SETTINGS", 350),
+                    ),
+                ),
+            ),
+            voiceSearchAvailable = true,
+            filePermission = FilePermissionState(hasMediaPermission = true, hasAllFilesAccess = true),
+        )
+        captureRoboImage("build/outputs/roborazzi/73-arama-sonuc.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    SearchContent(state = queryState, onEvent = {})
+                }
+            }
+        }
+
+        // 74: Files scope with category sub-chips and rich file rows (type · folder · size · date).
+        val filesState = SearchUiState(
+            query = "",
+            scope = SearchScope.FILES,
+            fileCategory = FileCategory.DOCUMENTS,
+            sections = listOf(
+                SearchSection(
+                    providerId = SearchProviderIds.FILES,
+                    order = 0,
+                    titleRes = SearchR.string.search_section_files,
+                    results = sampleFiles,
+                ),
+            ),
+            voiceSearchAvailable = true,
+            filePermission = FilePermissionState(hasMediaPermission = true, hasAllFilesAccess = false),
+        )
+        captureRoboImage("build/outputs/roborazzi/74-arama-dosyalar.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    SearchContent(state = filesState, onEvent = {})
+                }
+            }
+        }
+    }
+
+    // 06b: Drawer inline app-only filter ("tt" -> TikTok, Türk Telekom).
+    // 06b: Çekmece yerinde yalnız uygulama süzgeci ("tt" -> TikTok, Türk Telekom).
+    @Test
+    fun cekmeceSuzgec() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val matchedApps = listOf(
+            AppEntry(AppKey("com.zhiliaoapp.musically", "Main", 0L), "TikTok", false),
+            AppEntry(AppKey("com.fake.turktelekom", "Main", 0L), "Türk Telekom", false),
+        )
+        val filteredState = DrawerUiState(
+            apps = matchedApps,
+            frequentApps = emptyList(),
+            letters = emptyList(),
+            itemLetters = emptyList(),
+            filterQuery = "tt",
+            isFilterActive = true,
+            iconStyle = IconStyle.DEPTH,
+        )
+        captureRoboImage("build/outputs/roborazzi/75-cekmece-suzgec.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    DrawerContent(
+                        state = filteredState,
+                        gridState = rememberLazyGridState(),
+                        onEvent = {},
+                        onOpenSearch = {},
+                        onOpenSettings = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+
+    // 06b: Settings › Search sub-page (top: Sources + Web; bottom: Files + Behaviour + History).
+    // 06b: Ayarlar › Arama alt sayfası (üst: Kaynaklar + İnternet; alt: Dosyalar + Davranış + Geçmiş).
+    @Test
+    fun ayarlarArama() {
+        val state = fakeSettingsUiState().copy(
+            settings = Settings(
+                themeMode = ThemeMode.DARK,
+                webSearchEngine = WebSearchEngine.GOOGLE,
+                searchWebSuggestions = true,
+                searchShowRecentFiles = true,
+                searchAutoKeyboard = true,
+                searchEnterOpensTop = true,
+                searchLiveMotion = true,
+                searchSaveHistory = true,
+            ),
+            filePermission = FilePermissionState(hasMediaPermission = true, hasAllFilesAccess = false),
+            recentSearchCount = 6,
+        )
+
+        captureRoboImage("build/outputs/roborazzi/76-ayarlar-arama.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                SearchSettingsContent(
+                    state = state,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 0),
+                )
+            }
+        }
+
+        captureRoboImage("build/outputs/roborazzi/77-ayarlar-arama-alt.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                SearchSettingsContent(
+                    state = state,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 2600),
+                )
+            }
+        }
+    }
+
+    // 06b: Search container transform captured mid-flight (~50%) with manual Compose clock (autoAdvance = false).
+    // 06b: Arama kap dönüşümü açılış ortası (~%50), elle saat ilerletmeli (mainClock.autoAdvance = false).
+    @Test
+    fun aramaAcilisYarim() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+        val multiPageHome = fakeCategoryPageHomeState(
+            fakeHomeUiState().copy(
+                iconStyle = IconStyle.DEPTH,
+                iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+            ),
+        ).copy(initialPage = 0)
+        val searchState = SearchUiState(
+            query = "",
+            scope = SearchScope.ALL,
+            recentSearches = listOf("hava durumu", "fatura.pdf", "TikTok"),
+            frequentApps = listOf(
+                AppEntry(AppKey("com.fake.whatsapp", "Main", 0L), "WhatsApp", false),
+                AppEntry(AppKey("com.fake.spotify", "Main", 0L), "Spotify", false),
+                AppEntry(AppKey("com.fake.tiktok", "Main", 0L), "TikTok", false),
+                AppEntry(AppKey("com.fake.maps", "Main", 0L), "Haritalar", false),
+            ),
+            recentFiles = fakeSearchFiles().take(3),
+            voiceSearchAvailable = true,
+            liveMotion = true,
+            filePermission = FilePermissionState(hasMediaPermission = true, hasAllFilesAccess = true),
+        )
+
+        val rule = createComposeRule()
+        rule.apply(
+            object : Statement() {
+                override fun evaluate() {
+                    rule.mainClock.autoAdvance = false
+                    rule.setContent {
+                        RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.NORMAL) {
+                            CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                                val density = LocalDensity.current
+                                val pillRect = with(density) {
+                                    ComposeRect(
+                                        left = 110.dp.toPx(),
+                                        top = 696.dp.toPx(),
+                                        right = 280.dp.toPx(),
+                                        bottom = 736.dp.toPx(),
+                                    )
+                                }
+                                val openProgress = remember { mutableFloatStateOf(0f) }
+                                Box(Modifier.fillMaxSize()) {
+                                    RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                                    HomeContent(
+                                        state = multiPageHome,
+                                        widgetStates = widgets,
+                                        onWallpaper = true,
+                                        onEvent = {},
+                                        searchOpenProgress = { openProgress.floatValue },
+                                    )
+                                    SearchContainerTransform(
+                                        visible = true,
+                                        sourceBounds = pillRect,
+                                        liveMotion = true,
+                                        voiceSearchAvailable = true,
+                                        onProgressChanged = { openProgress.floatValue = it },
+                                        onExitFinished = {},
+                                    ) {
+                                        SearchContent(
+                                            state = searchState,
+                                            onEvent = {},
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Advance one frame to kick off LaunchedEffect, then 80 ms (~51% of 0.82/380 spring).
+                    // LaunchedEffect'i başlatmak için bir kare, sonra 80 ms (0.82/380 yayının ~%51'i) ilerlet.
+                    rule.mainClock.advanceTimeByFrame()
+                    rule.mainClock.advanceTimeBy(80L)
+                    rule.mainClock.advanceTimeByFrame()
+                    rule.onRoot().captureRoboImage("build/outputs/roborazzi/78-arama-acilis-yarim.png")
+                }
+            },
+            Description.createTestDescription(EkranGoruntusuTest::class.java, "aramaAcilisYarim"),
+        ).evaluate()
+    }
+
+    private fun fakeSearchFiles(): List<SearchResult.FileItem> = listOf(
+        SearchResult.FileItem(
+            fileId = 101L,
+            name = "Tiyatro_Bilet_2026.pdf",
+            mimeType = "application/pdf",
+            sizeBytes = 420_000L,
+            dateModifiedSeconds = 1_765_400_000L,
+            relativePath = "Download",
+            contentUri = "content://media/external/file/101",
+            category = FileCategory.DOCUMENTS,
+            score = 300,
+        ),
+        SearchResult.FileItem(
+            fileId = 102L,
+            name = "Tatil_Kadikoy_Gunbatimi.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 3_450_000L,
+            dateModifiedSeconds = 1_765_310_000L,
+            relativePath = "DCIM/Camera",
+            contentUri = "content://media/external/images/media/102",
+            category = FileCategory.IMAGES,
+            score = 200,
+        ),
+        SearchResult.FileItem(
+            fileId = 103L,
+            name = "Toplanti_Notlari.md",
+            mimeType = "text/markdown",
+            sizeBytes = 18_400L,
+            dateModifiedSeconds = 1_765_220_000L,
+            relativePath = "Documents",
+            contentUri = "content://media/external/file/103",
+            category = FileCategory.DOCUMENTS,
+            score = 180,
+        ),
+        SearchResult.FileItem(
+            fileId = 104L,
+            name = "Ses_Kaydi_04.m4a",
+            mimeType = "audio/mp4",
+            sizeBytes = 1_820_000L,
+            dateModifiedSeconds = 1_765_100_000L,
+            relativePath = "Recordings",
+            contentUri = "content://media/external/audio/media/104",
+            category = FileCategory.AUDIO,
+            score = 150,
+        ),
+    )
+
     private fun captureHomeShot(
         name: String,
         state: HomeUiState,
@@ -949,11 +1442,13 @@ class EkranGoruntusuTest {
         iconLoader: AppIconLoader,
         dark: Boolean,
         dragState: HomeDragUiState? = null,
+        uiCornerPercent: Int = Settings.DEFAULT_UI_CORNER_PERCENT,
     ) {
         captureRoboImage("build/outputs/roborazzi/$name.png") {
             RubyTheme(
                 themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
                 animationSpeed = AnimationSpeed.OFF,
+                uiCornerPercent = uiCornerPercent,
             ) {
                 CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
                     Box(Modifier.fillMaxSize()) {
@@ -1055,5 +1550,78 @@ private class FakeAppIconLoader : AppIconLoader {
         canvas.drawCircle(size / 2f, size / 2f, size * 0.22f, innerPaint)
         val image: ImageBitmap = bmp.asImageBitmap()
         return AppIconImage(full = image, monochrome = null, themeMask = null)
+    }
+}
+
+/**
+ * Icon loader with crisp monochrome glyphs and distinct per-app hues so 06a style screenshots
+ * showcase DEPTH, TONAL, GLASS, SYSTEM and ORIGINAL distinctly.
+ *
+ * 06a stil ekran görüntülerinin DEPTH, TONAL, GLASS, SYSTEM ve ORIGINAL stillerini belirgin
+ * göstermesi için tek renk glifli ve uygulama başına farklı renk tonlu sahte simge yükleyici.
+ */
+private class StyledFakeAppIconLoader : AppIconLoader {
+    override val changes: Flow<String> = emptyFlow()
+
+    private val palette = intArrayOf(
+        0xFFE53935.toInt(), // red
+        0xFF1E88E5.toInt(), // blue
+        0xFF43A047.toInt(), // green
+        0xFFFB8C00.toInt(), // orange
+        0xFF8E24AA.toInt(), // purple
+        0xFF00ACC1.toInt(), // cyan
+        0xFFD81B60.toInt(), // pink
+        0xFFFDD835.toInt(), // yellow
+    )
+
+    private val cache = HashMap<AppKey, AppIconImage>()
+
+    override fun peek(key: AppKey): AppIconImage = cache.getOrPut(key) { buildIcon(key) }
+
+    override suspend fun load(key: AppKey): AppIconImage = peek(key)
+
+    private fun buildIcon(key: AppKey): AppIconImage {
+        val size = 112
+        val idx = kotlin.math.abs(key.packageName.hashCode()) % palette.size
+        val color = palette[idx]
+
+        val fullBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val fullCanvas = Canvas(fullBmp)
+        fullCanvas.drawColor(color)
+        val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0xFFFFFFFF.toInt() }
+        drawGlyph(fullCanvas, size, idx, glyphPaint)
+
+        val monoBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val monoCanvas = Canvas(monoBmp)
+        drawGlyph(monoCanvas, size, idx, glyphPaint)
+
+        return AppIconImage(
+            full = fullBmp.asImageBitmap(),
+            monochrome = monoBmp.asImageBitmap(),
+            themeMask = null,
+            dominantHue = extractDominantHue(fullBmp),
+            dominantHueComputed = true,
+        )
+    }
+
+    private fun drawGlyph(canvas: Canvas, size: Int, variant: Int, paint: Paint) {
+        val c = size / 2f
+        val r = size * 0.24f
+        when (variant % 4) {
+            0 -> canvas.drawCircle(c, c, r, paint)
+            1 -> canvas.drawRoundRect(c - r, c - r, c + r, c + r, r * 0.35f, r * 0.35f, paint)
+            2 -> {
+                val bar = r * 0.36f
+                canvas.drawRoundRect(c - r, c - bar, c + r, c + bar, bar, bar, paint)
+                canvas.drawRoundRect(c - bar, c - r, c + bar, c + r, bar, bar, paint)
+            }
+            else -> {
+                val strokePaint = Paint(paint).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = size * 0.08f
+                }
+                canvas.drawCircle(c, c, r * 0.85f, strokePaint)
+            }
+        }
     }
 }

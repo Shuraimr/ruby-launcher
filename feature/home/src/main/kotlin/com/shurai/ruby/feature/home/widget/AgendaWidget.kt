@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -154,7 +153,7 @@ private fun DayCell(
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 50.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RubyTheme.corners.shape(14.dp))
             .background(bgColor)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 5.dp, horizontal = 2.dp),
@@ -214,7 +213,7 @@ private fun AgendaEventRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RubyTheme.corners.shape(12.dp))
             .background(colors.yuzey2)
             .clickable(role = Role.Button, onClick = onEventClick)
             .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
@@ -224,7 +223,7 @@ private fun AgendaEventRow(
             modifier = Modifier
                 .width(3.dp)
                 .height(28.dp)
-                .clip(CircleShape)
+                .clip(RubyTheme.corners.pill)
                 .background(event.calendarColor),
         )
         Spacer(Modifier.width(10.dp))
@@ -252,7 +251,7 @@ private fun AgendaEventRow(
             Row(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 44.dp, minHeight = 32.dp)
-                    .clip(CircleShape)
+                    .clip(RubyTheme.corners.pill)
                     .background(colors.vurgu)
                     .clickable(role = Role.Button) { onJoinClick(event.meetingUrl) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -277,7 +276,7 @@ private fun AgendaEventRow(
             Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RubyTheme.corners.pill)
                     .background(colors.ton)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {

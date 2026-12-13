@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,7 +99,7 @@ fun MusicWidget(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RubyTheme.corners.shape(14.dp))
                                 .background(colors.ton),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -149,7 +148,7 @@ fun MusicWidget(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 44.dp)
-                                .clip(CircleShape)
+                                .clip(RubyTheme.corners.pill)
                                 .background(colors.ton)
                                 .clickable(role = Role.Button) { onAction(MusicAction.OpenSourceApp) }
                                 .padding(horizontal = 16.dp),
@@ -207,7 +206,7 @@ fun MusicWidget(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RubyTheme.corners.shape(10.dp))
                         .clickable(role = Role.Button) { onAction(MusicAction.OpenSourceApp) }
                         .padding(vertical = 2.dp),
                 ) {
@@ -248,7 +247,7 @@ fun MusicWidget(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .clip(CircleShape)
+                        .clip(RubyTheme.corners.pill)
                         .background(onSurface.copy(alpha = 0.18f)),
                 ) {
                     if (state.progress > 0f) {
@@ -256,7 +255,7 @@ fun MusicWidget(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(state.progress)
-                                .clip(CircleShape)
+                                .clip(RubyTheme.corners.pill)
                                 .background(accentColor),
                         )
                     }
@@ -314,7 +313,7 @@ fun MusicWidget(
                     Box(
                         modifier = Modifier
                             .size(width = 56.dp, height = 44.dp)
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RubyTheme.corners.shape(22.dp))
                             .background(accentColor)
                             .clickable(role = Role.Button) { onAction(MusicAction.PlayPause) },
                         contentAlignment = Alignment.Center,
@@ -392,7 +391,7 @@ fun MusicCompactWidget(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RubyTheme.corners.shape(14.dp))
                         .background(colors.ton),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -463,7 +462,7 @@ fun MusicCompactWidget(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RubyTheme.corners.shape(8.dp))
                         .clickable(role = Role.Button) { onAction(MusicAction.OpenSourceApp) },
                 ) {
                     Text(
@@ -522,7 +521,7 @@ fun MusicCompactWidget(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp)
-                        .clip(CircleShape)
+                        .clip(RubyTheme.corners.pill)
                         .background(onSurface.copy(alpha = 0.18f)),
                 ) {
                     if (state.progress > 0f) {
@@ -530,7 +529,7 @@ fun MusicCompactWidget(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(state.progress)
-                                .clip(CircleShape)
+                                .clip(RubyTheme.corners.pill)
                                 .background(accentColor),
                         )
                     }
@@ -558,7 +557,7 @@ private fun AlbumArtBox(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RubyTheme.corners.shape(14.dp))
                 .background(placeholderBg),
             contentAlignment = Alignment.Center,
         ) {
@@ -610,7 +609,7 @@ private fun OutputChip(
         Row(
             modifier = Modifier
                 .widthIn(max = 108.dp)
-                .clip(CircleShape)
+                .clip(RubyTheme.corners.pill)
                 .background(containerColor)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

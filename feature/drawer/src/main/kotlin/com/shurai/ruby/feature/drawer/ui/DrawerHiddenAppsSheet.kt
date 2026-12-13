@@ -44,13 +44,16 @@ import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.feature.drawer.R
 
 @Composable
 internal fun DrawerHiddenAppsSheet(
     hiddenApps: List<AppEntry>,
-    themedIcons: Boolean,
-    iconShape: IconShape = IconShape.CIRCLE,
+    iconStyle: IconStyle,
+    iconShape: IconShape = IconShape.ROUNDED,
+    iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     onUnhide: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -141,8 +144,9 @@ internal fun DrawerHiddenAppsSheet(
                     ) { entry ->
                         HiddenAppRow(
                             entry = entry,
-                            themedIcons = themedIcons,
+                            iconStyle = iconStyle,
                             iconShape = iconShape,
+                            iconCornerPercent = iconCornerPercent,
                             onUnhide = { onUnhide(entry.key.id) },
                         )
                     }
@@ -157,11 +161,13 @@ internal fun DrawerHiddenAppsSheet(
 @Composable
 private fun HiddenAppRow(
     entry: AppEntry,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int,
     onUnhide: () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -171,9 +177,10 @@ private fun HiddenAppRow(
     ) {
         AppIconBadge(
             key = entry.key,
-            themed = themedIcons,
-            size = 40.dp,
+            style = iconStyle,
+            cornerPercent = iconCornerPercent,
             iconShape = iconShape,
+            size = 40.dp,
         )
         Spacer(Modifier.width(12.dp))
         Text(
@@ -189,14 +196,14 @@ private fun HiddenAppRow(
         Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-                .clip(CircleShape)
+                .clip(corners.pill)
                 .rubyMenuPressHighlight(onClick = onUnhide),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
                     .height(36.dp)
-                    .clip(CircleShape)
+                    .clip(corners.pill)
                     .background(colors.ton)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,

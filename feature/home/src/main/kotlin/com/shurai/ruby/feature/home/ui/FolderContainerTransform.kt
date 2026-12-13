@@ -33,6 +33,8 @@ import androidx.compose.ui.util.lerp
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.IconShape
+import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.feature.home.vm.MenuAnchor
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -62,13 +64,15 @@ internal fun FolderContainerTransform(
     visible: Boolean,
     source: MenuAnchor,
     previewApps: List<AppEntry>,
-    themedIcons: Boolean,
+    iconStyle: IconStyle,
     iconShape: IconShape,
+    iconCornerPercent: Int = Settings.DEFAULT_ICON_CORNER_PERCENT,
     onPanelTap: () -> Unit,
     onExitFinished: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
     val motion = RubyTheme.motion
     val density = LocalDensity.current
     val currentOnExitFinished by rememberUpdatedState(onExitFinished)
@@ -97,11 +101,19 @@ internal fun FolderContainerTransform(
 
     val sourceRect = Rect(source.left, source.top, source.right, source.bottom)
     val sourceWidthDp = with(density) { sourceRect.width.toDp() }
-    // A 1×1 folder is a small circle, a 2×2 folder a large box; their look decides where the morph starts.
-    // 1×1 klasör küçük bir daire, 2×2 klasör büyük bir kutudur; dönüşümün başlangıç görünümü buna bağlı.
+    // A 1×1 folder follows the icon corner percent, while a 2×2 folder box uses the scaled 32 dp UI corner.
+    // 1×1 klasör simge köşe yüzdesini izler; 2×2 klasör kutusu ölçekli 32 dp arayüz köşesini kullanır.
     val isBox = sourceWidthDp > 100.dp
-    val sourceCornerPx = min(min(sourceRect.width, sourceRect.height) / 2f, with(density) { 32.dp.toPx() })
-    val targetCornerPx = with(density) { 28.dp.toPx() }
+    val clampedIconCorner = iconCornerPercent.coerceIn(
+        Settings.MIN_ICON_CORNER_PERCENT,
+        Settings.MAX_ICON_CORNER_PERCENT,
+    )
+    val sourceCornerPx = if (isBox) {
+        with(density) { corners.dp(32.dp).toPx() }
+    } else {
+        min(sourceRect.width, sourceRect.height) * (clampedIconCorner / 100f)
+    }
+    val targetCornerPx = with(density) { corners.dp(28.dp).toPx() }
     val borderPx = with(density) { 1.dp.toPx() }
     val sourceColor = if (isBox) colors.yuzey2.copy(alpha = 0.92f) else colors.yuzey3
     val targetColor = colors.yuzey2
@@ -135,8 +147,9 @@ internal fun FolderContainerTransform(
             Box(modifier = Modifier.fillMaxSize()) {
                 FolderPreviewIcons(
                     apps = previewApps.take(4),
-                    themedIcons = themedIcons,
+                    iconStyle = iconStyle,
                     iconShape = iconShape,
+                    iconCornerPercent = iconCornerPercent,
                     miniSize = if (isBox) 48.dp else 18.dp,
                     gap = if (isBox) 12.dp else 4.dp,
                     modifier = Modifier.padding(if (isBox) 14.dp else 8.dp),

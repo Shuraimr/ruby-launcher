@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -160,7 +159,7 @@ private fun ContactAvatarSlot(
         Column(
             modifier = Modifier
                 .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RubyTheme.corners.shape(14.dp))
                 .clickable(role = Role.Button) {
                     if (!contact.phoneNumber.isNullOrBlank()) {
                         menuExpanded = true

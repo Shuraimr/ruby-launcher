@@ -1,8 +1,10 @@
-// In-memory Turkish-aware app search provider with tiered ranking (exact > prefix > word-start > contains).
-// Bellek içi Türkçe duyarlı uygulama arama sağlayıcısı; kademeli puanlama (tam > baş > kelime başı > içerir).
+// In-memory Turkish-aware app search provider with tiered ranking (exact > prefix > word-start > initials > contains).
+// Bellek içi Türkçe duyarlı uygulama arama sağlayıcısı; kademeli puanlama (tam > baş > kelime başı > baş harf > içerir).
 package com.shurai.ruby.feature.search.provider
 
 import com.shurai.ruby.core.model.AppEntry
+import com.shurai.ruby.core.model.AppMatcher
+import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.feature.search.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -17,11 +19,11 @@ class AppSearchProvider(
     override val sectionTitleRes: Int = R.string.search_section_apps
 
     override fun search(query: String): Flow<List<SearchResult>> {
-        val normQuery = TurkishNormalizer.normalize(query.trim())
-        if (normQuery.isEmpty()) return flowOf(emptyList())
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return flowOf(emptyList())
         return apps.map { entries ->
             entries.mapNotNull { entry ->
-                val points = scoreNormalized(TurkishNormalizer.normalize(entry.label), normQuery)
+                val points = AppMatcher.score(entry.label, trimmed)
                 if (points > 0) SearchResult.App(entry = entry, score = points) else null
             }.sortedWith(
                 compareByDescending<SearchResult.App> { it.score }
@@ -32,38 +34,19 @@ class AppSearchProvider(
     }
 
     companion object {
-        const val ID = "apps"
+        const val ID = SearchProviderIds.APPS
         const val ORDER = 0
 
-        const val SCORE_EXACT = 400
-        const val SCORE_PREFIX = 300
-        const val SCORE_WORD_START = 200
-        const val SCORE_CONTAINS = 100
-
-        private val WORD_SPLIT = Regex("[^a-z0-9]+")
+        const val SCORE_EXACT = AppMatcher.SCORE_EXACT
+        const val SCORE_PREFIX = AppMatcher.SCORE_PREFIX
+        const val SCORE_WORD_START = AppMatcher.SCORE_WORD_START
+        const val SCORE_INITIALS = AppMatcher.SCORE_INITIALS
+        const val SCORE_CONTAINS = AppMatcher.SCORE_CONTAINS
 
         /**
-         * Scores [label] against [query] using Turkish folding. Higher score = stronger match; 0 = no match.
-         * [label]'ı [query]'ye karşı Türkçe katlamayla puanlar. Yüksek puan = daha güçlü eşleşme; 0 = eşleşme yok.
+         * Scores [label] against [query] using Turkish folding, word-start, and initials matching.
+         * [label]'ı [query]'ye karşı Türkçe katlama, kelime başı ve baş harf eşleşmesiyle puanlar.
          */
-        fun score(label: String, query: String): Int {
-            val normQuery = TurkishNormalizer.normalize(query.trim())
-            if (normQuery.isEmpty()) return 0
-            return scoreNormalized(TurkishNormalizer.normalize(label), normQuery)
-        }
-
-        private fun scoreNormalized(normLabel: String, normQuery: String): Int {
-            if (normLabel.isEmpty()) return 0
-            return when {
-                normLabel == normQuery -> SCORE_EXACT
-                normLabel.startsWith(normQuery) -> SCORE_PREFIX
-                matchesWordStart(normLabel, normQuery) -> SCORE_WORD_START
-                normLabel.contains(normQuery) -> SCORE_CONTAINS
-                else -> 0
-            }
-        }
-
-        private fun matchesWordStart(normLabel: String, normQuery: String): Boolean =
-            normLabel.split(WORD_SPLIT).any { word -> word.isNotEmpty() && word.startsWith(normQuery) }
+        fun score(label: String, query: String): Int = AppMatcher.score(label, query)
     }
 }
