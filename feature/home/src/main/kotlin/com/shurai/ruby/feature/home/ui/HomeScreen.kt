@@ -561,10 +561,10 @@ fun HomeContent(
                         null
                     },
                     onLongPress = {
-                        if (!state.layoutLocked) {
-                            haptics.longPress()
-                            onEvent(HomeEvent.EnterEditMode)
-                        }
+                        // When locked the view model answers with the "layout locked" banner instead.
+                        // Kilitliyken görünüm modeli düzenleme yerine "Düzen kilitli" uyarısı gösterir.
+                        if (!state.layoutLocked) haptics.longPress()
+                        onEvent(HomeEvent.EnterEditMode)
                     },
                 )
             }
@@ -935,6 +935,50 @@ fun HomeContent(
                                 },
                                 onEvent = onEvent,
                             )
+                        }
+                    }
+                }
+
+                if (state.lockedBannerVisible) {
+                    // Layout lock silently blocked edit mode, moving and resizing; say it and offer to unlock.
+                    // Düzen kilidi düzenlemeyi, taşımayı ve boyutlandırmayı sessizce engelliyordu; söyle ve kilidi aç.
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                        shape = RubyTheme.corners.pill,
+                        color = colors.ton,
+                        border = BorderStroke(1.dp, colors.kenarInce),
+                        shadowElevation = 4.dp,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_layout_locked),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.tonUstu,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                onClick = { onEvent(HomeEvent.UnlockLayout) },
+                                shape = RubyTheme.corners.pill,
+                                color = colors.vurgu,
+                                modifier = Modifier.height(44.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.home_layout_unlock),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.vurguUstu,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

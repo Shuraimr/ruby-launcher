@@ -40,6 +40,8 @@
     <!-- Widget menüleri ve seçici -->
     <string name="widget_picker_title">Widget ekle</string>
     <string name="widget_picker_section_ruby">RUBY</string>
+    <string name="home_layout_locked">Düzen kilitli</string>
+    <string name="home_layout_unlock">Kilidi aç</string>
     <string name="widget_no_space">Ana ekranda bu widget için boş yer yok</string>
     <string name="widget_action_remove">Kaldır</string>
     <string name="widget_action_configure">Ayarla</string>

@@ -40,6 +40,8 @@
     <!-- Widget menus & picker / Widget menüleri ve seçici -->
     <string name="widget_picker_title">Add widget</string>
     <string name="widget_picker_section_ruby">RUBY</string>
+    <string name="home_layout_locked">Layout is locked</string>
+    <string name="home_layout_unlock">Unlock</string>
     <string name="widget_no_space">No free space on the home screen for this widget</string>
     <string name="widget_action_remove">Remove</string>
     <string name="widget_action_configure">Configure</string>

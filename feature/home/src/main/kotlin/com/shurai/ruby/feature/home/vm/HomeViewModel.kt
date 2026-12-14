@@ -196,6 +196,7 @@ data class HomeUiState(
     val folderAddCandidates: List<AppEntry> = emptyList(),
     val widgetPickerOpen: Boolean = false,
     val noSpaceBannerVisible: Boolean = false,
+    val lockedBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
     val removingWidgetIds: Set<Long> = emptySet(),
 ) {
@@ -285,6 +286,9 @@ sealed interface HomeEvent {
     ) : HomeEvent
     data class UninstallOrDisable(val key: AppKey, val isSystemApp: Boolean) : HomeEvent
     data object EnterEditMode : HomeEvent
+
+    /** Turns off the layout lock from the "layout locked" banner. / "Düzen kilitli" uyarısından kilidi açar. */
+    data object UnlockLayout : HomeEvent
     data object ExitEditMode : HomeEvent
     data class ToggleEditSelection(val placedItemId: Long) : HomeEvent
     data object RemoveSelectedItems : HomeEvent
@@ -325,6 +329,7 @@ private data class HomeOverlayState(
     val folderAddPickerForId: Long? = null,
     val widgetPickerOpen: Boolean = false,
     val noSpaceBannerVisible: Boolean = false,
+    val lockedBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
     val removingWidgetIds: Set<Long> = emptySet(),
 )
@@ -720,8 +725,19 @@ class HomeViewModel(
                 }
             }
 
+            HomeEvent.UnlockLayout -> {
+                lockedDismissJob?.cancel()
+                overlays.value = overlays.value.copy(lockedBannerVisible = false)
+                viewModelScope.launch { settingsRepository.setLayoutLocked(false) }
+            }
+
             HomeEvent.EnterEditMode -> {
-                if (uiState.value.layoutLocked) return
+                if (uiState.value.layoutLocked) {
+                    // Silent refusal looked like a bug ("edit mode is broken"); say why and offer the way out.
+                    // Sessiz ret hata gibi görünüyordu ("düzenleme modu bozuk"); nedenini söyle, çıkış yolunu sun.
+                    showLockedBanner()
+                    return
+                }
                 menuLoadJob?.cancel()
                 overlays.value = clearTransientOverlays().copy(
                     editMode = true,
@@ -896,6 +912,17 @@ class HomeViewModel(
                 is ContactsAction.OpenContact -> contactsSource.openContact(action.id, action.lookupKey)
                 ContactsAction.OpenContactsApp -> contactsSource.openContactsApp()
             }
+        }
+    }
+
+    private var lockedDismissJob: Job? = null
+
+    private fun showLockedBanner() {
+        lockedDismissJob?.cancel()
+        overlays.value = overlays.value.copy(lockedBannerVisible = true)
+        lockedDismissJob = viewModelScope.launch {
+            delay(LOCKED_BANNER_MS)
+            overlays.value = overlays.value.copy(lockedBannerVisible = false)
         }
     }
 
@@ -1146,6 +1173,7 @@ class HomeViewModel(
             folderAddCandidates = folderAddCandidates,
             widgetPickerOpen = overlay.widgetPickerOpen,
             noSpaceBannerVisible = overlay.noSpaceBannerVisible,
+            lockedBannerVisible = overlay.lockedBannerVisible,
             newlyAddedWidgetId = newlyAddedId,
             removingWidgetIds = overlay.removingWidgetIds,
         )
@@ -1156,5 +1184,6 @@ class HomeViewModel(
         const val RECENT_APPS_LIMIT = 5
         const val WIDGET_ANIM_MS = 200L
         const val NO_SPACE_BANNER_MS = 2_800L
+        const val LOCKED_BANNER_MS = 4_000L
     }
 }
