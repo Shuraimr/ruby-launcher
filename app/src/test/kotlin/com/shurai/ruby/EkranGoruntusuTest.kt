@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -50,18 +51,22 @@ import com.shurai.ruby.core.designsystem.icon.AppIconLoader
 import com.shurai.ruby.core.designsystem.icon.LocalAppIconLoader
 import com.shurai.ruby.core.designsystem.icon.extractDominantHue
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.wallpaper.LocalBackdrop
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
+import com.shurai.ruby.core.designsystem.wallpaper.createStaticBackdropState
 import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
 import com.shurai.ruby.core.model.AppShortcut
 import com.shurai.ruby.core.model.BatteryStyle
 import com.shurai.ruby.core.model.BatteryWidgetOptions
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ClockColorMode
 import com.shurai.ruby.core.model.ClockStyle
 import com.shurai.ruby.core.model.ClockWidgetOptions
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.CornerStyle
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.FocusTimerPhase
 import com.shurai.ruby.core.model.FontChoice
@@ -72,8 +77,12 @@ import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.NoteWidgetOptions
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.ShadowDirection
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.UiBorderColor
+import com.shurai.ruby.core.model.UiDensity
+import com.shurai.ruby.core.model.UiStyle
 import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WallpaperScrollMode
@@ -103,11 +112,13 @@ import com.shurai.ruby.feature.settings.ui.GesturesContent
 import com.shurai.ruby.feature.settings.ui.PrivacyContent
 import com.shurai.ruby.feature.settings.ui.SearchSettingsContent
 import com.shurai.ruby.feature.settings.ui.SettingsContent
+import com.shurai.ruby.feature.settings.ui.UiStyleContent
 import com.shurai.ruby.feature.settings.ui.WallpaperAdjustContent
 import com.shurai.ruby.feature.settings.ui.WallpaperStyleContent
 import com.shurai.ruby.feature.settings.vm.BackupStatus
 import com.shurai.ruby.feature.settings.vm.BackupUiState
 import com.shurai.ruby.feature.settings.vm.SettingsUiState
+import com.shurai.ruby.feature.settings.vm.UiStyleUiState
 import com.shurai.ruby.feature.settings.vm.WallpaperStyleUiState
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.drawer.ui.DrawerAppMenuPreview
@@ -123,10 +134,12 @@ import com.shurai.ruby.feature.home.ui.FolderDropKind
 import com.shurai.ruby.feature.home.ui.HomeContent
 import com.shurai.ruby.feature.home.ui.HomeDragUiState
 import com.shurai.ruby.feature.home.ui.WidgetResizeUiState
+import com.shurai.ruby.feature.home.vm.AppMenuState
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
 import com.shurai.ruby.feature.home.vm.HomeUiState
 import com.shurai.ruby.feature.home.vm.MenuAnchor
 import com.shurai.ruby.feature.home.vm.OpenFolderState
+import com.shurai.ruby.feature.home.vm.ShortcutRow
 import com.shurai.ruby.feature.home.widget.AgendaDayItem
 import com.shurai.ruby.feature.home.widget.AgendaEventItem
 import com.shurai.ruby.feature.home.widget.AgendaWidget
@@ -1044,12 +1057,12 @@ class EkranGoruntusuTest {
             widgets = widgets,
             iconLoader = iconLoader,
             dark = true,
-            uiCornerPercent = 0,
+            cornerStrength = 0,
         )
     }
 
-    // Settings › Wallpaper & style (06a): UI corners slider + new Icons section (5 styles, shape, corner slider).
-    // Ayarlar › Duvar kâğıdı ve stil (06a): arayüz köşeleri kaydırıcısı + yeni Simgeler bölümü.
+    // Settings › Wallpaper & style (06a): UI style entry + Icons section (5 styles, shape, size).
+    // Ayarlar › Duvar kâğıdı ve stil (06a): Arayüz stili satırı + Simgeler bölümü.
     @Test
     fun ayarlarSimgeStili() {
         val iconLoader = StyledFakeAppIconLoader()
@@ -1066,7 +1079,7 @@ class EkranGoruntusuTest {
                 iconStyle = IconStyle.DEPTH,
                 iconShape = IconShape.ROUNDED,
                 iconCornerPercent = 32,
-                uiCornerPercent = 60,
+                cornerStrength = 30,
             ),
             previewDockKeys = dockKeys,
             systemWallpaperColors = SystemWallpaperColors(),
@@ -1074,7 +1087,7 @@ class EkranGoruntusuTest {
         captureRoboImage("build/outputs/roborazzi/66-ayarlar-simge-stili.png") {
             RubyTheme(
                 themeMode = ThemeMode.DARK,
-                uiCornerPercent = state.settings.uiCornerPercent,
+                cornerStrength = state.settings.cornerStrength,
                 animationSpeed = AnimationSpeed.OFF,
             ) {
                 CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
@@ -2156,7 +2169,7 @@ class EkranGoruntusuTest {
                 iconStyle = IconStyle.DEPTH,
                 iconShape = IconShape.ROUNDED,
                 iconCornerPercent = 32,
-                uiCornerPercent = 70,
+                cornerStrength = 35,
             ),
             previewDockKeys = dockKeys,
             systemWallpaperColors = SystemWallpaperColors(),
@@ -2164,7 +2177,7 @@ class EkranGoruntusuTest {
         captureRoboImage("build/outputs/roborazzi/106-koseler-grubu.png") {
             RubyTheme(
                 themeMode = ThemeMode.DARK,
-                uiCornerPercent = 70,
+                cornerStrength = 35,
                 animationSpeed = AnimationSpeed.OFF,
             ) {
                 CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
@@ -2305,6 +2318,203 @@ class EkranGoruntusuTest {
         )
     }
 
+    // Task 12 (v10): UI Style screen (I1 top, I2 mid, I3 bottom), translucent blurred & unblurred home,
+    // blurred open app menu, Classic + Compact style, and light theme UI Style screen.
+    // Görev 12 (v10): Arayüz stili ekranı (I1 üst, I2 orta, I3 alt), bulanık/bulanıksız ana ekran,
+    // bulanık açık menü, Klasik + Sıkı görünüm ve açık tema Arayüz stili ekranı.
+    @Test
+    fun arayuzStiliV10() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val widgets = fakeAllWidgetsState()
+        val uiStyleSettings = Settings(
+            themeMode = ThemeMode.DARK,
+            colorScheme = ColorSchemeId.TELA,
+            uiStyle = UiStyle.EXPRESSIVE,
+            density = UiDensity.COMFORTABLE,
+            surfaceOpacity = 100,
+            foregroundLayersEnabled = true,
+            foregroundOpacity = 65,
+            layerOutline = false,
+            borderEnabled = true,
+            borderColor = UiBorderColor.KENAR,
+            borderWidthDp = 1.0f,
+            backgroundBlurEnabled = true,
+            backgroundBlur = 40,
+            shadowEnabled = true,
+            shadowStrength = 50,
+            shadowDirection = ShadowDirection.TOP,
+            cornerStyle = CornerStyle.MATERIAL,
+            cornerStrength = 50,
+            iconCornerPercent = 32,
+            buttonColor = ButtonColorRole.PRIMARY,
+            containerSaturation = 100,
+            menuOpacity = 85,
+            sheetOpacity = 90,
+            scrimEnabled = true,
+            scrimAmount = 50,
+            animationSpeed = AnimationSpeed.NORMAL,
+        )
+        val uiStyleState = UiStyleUiState(
+            settings = uiStyleSettings,
+            systemWallpaperColors = SystemWallpaperColors(),
+        )
+
+        // 113: I1 top — 150 dp live preview + Görünüm + Yüzeyler
+        captureRoboImage("build/outputs/roborazzi/113-arayuz-stili-ust.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                UiStyleContent(
+                    state = uiStyleState,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 0),
+                )
+            }
+        }
+
+        // 114: I2 mid — Kenarlık + Bulanıklık + Gölge + Köşeler + Renkler
+        captureRoboImage("build/outputs/roborazzi/114-arayuz-stili-orta.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                UiStyleContent(
+                    state = uiStyleState,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 1550),
+                )
+            }
+        }
+
+        // 115: I3 bottom — Menüler ve alt sayfalar + Hareket + Varsayılanlara dön
+        captureRoboImage("build/outputs/roborazzi/115-arayuz-stili-alt.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                UiStyleContent(
+                    state = uiStyleState,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 3800),
+                )
+            }
+        }
+
+        val homePage = fakeCategoryPageHomeState(
+            fakeHomeUiState().copy(
+                iconStyle = IconStyle.DEPTH,
+                iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+            ),
+        ).copy(initialPage = 0)
+
+        // 116: Home screen — static backdrop blur ON (40), foreground opacity 55% (I4)
+        val blurOnHomeSettings = Settings(
+            themeMode = ThemeMode.DARK,
+            foregroundLayersEnabled = true,
+            foregroundOpacity = 55,
+            layerOutline = true,
+            backgroundBlurEnabled = true,
+            backgroundBlur = 40,
+        )
+        captureHomeShot(
+            name = "116-ana-ekran-bulanik",
+            state = homePage,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+            uiStyleSettings = blurOnHomeSettings,
+        )
+
+        // 117: Home screen — backdrop blur OFF, foreground opacity 55%
+        captureHomeShot(
+            name = "117-ana-ekran-bulanik-kapali",
+            state = homePage,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+            uiStyleSettings = blurOnHomeSettings.copy(backgroundBlurEnabled = false),
+        )
+
+        // 118: Home screen with open app menu — backdrop blur ON, menu opacity 70%
+        val menuTarget = AppEntry(
+            key = AppKey("com.fake.browser", "com.fake.browser.Main", 0L),
+            label = "Tarayıcı",
+            isWork = false,
+        )
+        val menuOpenHome = homePage.copy(
+            appMenu = AppMenuState(
+                placedItemId = 99L,
+                entry = menuTarget,
+                isDock = false,
+                anchor = MenuAnchor(left = 340f, top = 1220f, right = 520f, bottom = 1420f),
+                shortcuts = listOf(
+                    ShortcutRow(AppShortcut("s1", "com.fake.browser", 0L, "Yeni sekme")),
+                    ShortcutRow(AppShortcut("s2", "com.fake.browser", 0L, "Gizli sekme")),
+                ),
+                isSystemApp = false,
+            ),
+        )
+        captureHomeShot(
+            name = "118-menu-acik-bulanik",
+            state = menuOpenHome,
+            widgets = widgets,
+            iconLoader = iconLoader,
+            dark = true,
+            uiStyleSettings = blurOnHomeSettings.copy(
+                menuOpacity = 70,
+                borderEnabled = true,
+                borderColor = UiBorderColor.KENAR,
+                borderWidthDp = 1.0f,
+            ),
+        )
+
+        // 119: Classic style + Compact density on UI Style screen
+        val classicCompactState = UiStyleUiState(
+            settings = uiStyleSettings.copy(
+                uiStyle = UiStyle.CLASSIC,
+                density = UiDensity.COMPACT,
+                cornerStyle = CornerStyle.FIXED,
+                cornerStrength = 40,
+                layerOutline = true,
+            ),
+            systemWallpaperColors = SystemWallpaperColors(),
+        )
+        captureRoboImage("build/outputs/roborazzi/119-klasik-siki.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                UiStyleContent(
+                    state = classicCompactState,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 0),
+                )
+            }
+        }
+
+        // 120: Light theme UI Style screen
+        val lightUiStyleState = UiStyleUiState(
+            settings = uiStyleSettings.copy(
+                themeMode = ThemeMode.LIGHT,
+                foregroundOpacity = 65,
+            ),
+            systemWallpaperColors = SystemWallpaperColors(),
+        )
+        captureRoboImage("build/outputs/roborazzi/120-arayuz-stili-acik.png") {
+            RubyTheme(
+                themeMode = ThemeMode.LIGHT,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                UiStyleContent(
+                    state = lightUiStyleState,
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 0),
+                )
+            }
+        }
+    }
+
     private fun fakeScenicPhotoBitmap(): ImageBitmap {
         val width = 360
         val height = 360
@@ -2407,20 +2617,75 @@ class EkranGoruntusuTest {
         iconLoader: AppIconLoader,
         dark: Boolean,
         dragState: HomeDragUiState? = null,
-        uiCornerPercent: Int = Settings.DEFAULT_UI_CORNER_PERCENT,
+        cornerStrength: Int = Settings.DEFAULT_CORNER_STRENGTH,
         previewRecentHighlightedIndex: Int? = null,
         palette: ThemePalette = ThemePalette.RUBY,
         catppuccinFlavor: CatppuccinFlavor = CatppuccinFlavor.MOCHA,
+        uiStyleSettings: Settings? = null,
     ) {
+        val style = uiStyleSettings ?: Settings(cornerStrength = cornerStrength)
         captureRoboImage("build/outputs/roborazzi/$name.png") {
             RubyTheme(
                 themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
                 palette = palette,
                 catppuccinFlavor = catppuccinFlavor,
                 animationSpeed = AnimationSpeed.OFF,
-                uiCornerPercent = uiCornerPercent,
+                uiStyle = style.uiStyle,
+                density = style.density,
+                surfaceOpacity = style.surfaceOpacity,
+                foregroundLayersEnabled = style.foregroundLayersEnabled,
+                foregroundOpacity = style.foregroundOpacity,
+                layerOutline = style.layerOutline,
+                borderEnabled = style.borderEnabled,
+                borderColor = style.borderColor,
+                borderWidthDp = style.borderWidthDp,
+                backgroundBlurEnabled = style.backgroundBlurEnabled,
+                backgroundBlur = style.backgroundBlur,
+                shadowEnabled = style.shadowEnabled,
+                shadowStrength = style.shadowStrength,
+                shadowDirection = style.shadowDirection,
+                cornerStyle = style.cornerStyle,
+                cornerStrength = style.cornerStrength,
+                buttonColor = style.buttonColor,
+                containerSaturation = style.containerSaturation,
+                menuOpacity = style.menuOpacity,
+                sheetOpacity = style.sheetOpacity,
+                scrimEnabled = style.scrimEnabled,
+                scrimAmount = style.scrimAmount,
             ) {
-                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                val themeColors = RubyTheme.colors
+                val density = LocalDensity.current
+                val rootW = with(density) { 412.dp.toPx() }.toInt()
+                val rootH = with(density) { 915.dp.toPx() }.toInt()
+                val renderedBackdrop = remember(
+                    dark,
+                    themeColors,
+                    style.backgroundBlurEnabled,
+                    style.backgroundBlur,
+                    uiStyleSettings,
+                ) {
+                    if (uiStyleSettings != null && style.backgroundBlurEnabled && style.backgroundBlur > 0) {
+                        createStaticBackdropState(
+                            wallpaperKind = WallpaperKind.RUBY,
+                            photoFile = null,
+                            rootWidthPx = rootW,
+                            rootHeightPx = rootH,
+                            dark = dark,
+                            colors = themeColors,
+                            adjustments = style.wallpaperAdjustments(),
+                            backgroundBlur = style.backgroundBlur,
+                        )
+                    } else {
+                        null
+                    }
+                }
+                DisposableEffect(renderedBackdrop) {
+                    onDispose { renderedBackdrop?.first?.recycle() }
+                }
+                CompositionLocalProvider(
+                    LocalAppIconLoader provides iconLoader,
+                    LocalBackdrop provides renderedBackdrop?.second,
+                ) {
                     Box(Modifier.fillMaxSize()) {
                         RubyWallpaper(dark = dark, modifier = Modifier.fillMaxSize())
                         HomeContent(

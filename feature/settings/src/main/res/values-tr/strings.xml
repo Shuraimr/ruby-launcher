@@ -258,6 +258,7 @@
     <!-- His grubu -->
     <string name="settings_section_feel">Hareketler ve his</string>
     <string name="settings_animation_speed">Animasyon hızı</string>
+    <string name="settings_animation_slow">Yavaş</string>
     <string name="settings_animation_normal">Normal</string>
     <string name="settings_animation_fast">Hızlı</string>
     <string name="settings_animation_fast_sub">Daha çevik geçişler (×0,6)</string>
@@ -360,4 +361,78 @@
     <string name="settings_update_whats_new">Yenilikler</string>
     <string name="settings_update_show">Göster</string>
     <string name="settings_update_hide">Gizle</string>
+
+    <!-- Arayüz stili sayfası (I1–I3) -->
+    <string name="settings_ui_style">Arayüz stili</string>
+    <string name="settings_ui_style_entry_sub">Saydamlık, bulanıklık, kenar, köşeler ve hareket</string>
+    <string name="settings_ui_style_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_ui_style_blur_on">Bulanıklık açık</string>
+    <string name="settings_ui_style_blur_off">Bulanıklık kapalı</string>
+
+    <string name="settings_ui_style_preview_menu">Menü</string>
+    <string name="settings_ui_style_preview_info">Bilgi</string>
+    <string name="settings_ui_style_preview_edit">Düzenle</string>
+    <string name="settings_ui_style_preview_remove">Kaldır</string>
+    <string name="settings_ui_style_preview_widget">Widget</string>
+    <string name="settings_ui_style_preview_action">Aç</string>
+
+    <string name="settings_ui_style_group_appearance">Görünüm</string>
+    <string name="settings_ui_style_style">Stil</string>
+    <string name="settings_ui_style_expressive">İfadeli</string>
+    <string name="settings_ui_style_classic">Klasik</string>
+    <string name="settings_ui_style_density">Yoğunluk</string>
+    <string name="settings_ui_style_density_spacious">Ferah</string>
+    <string name="settings_ui_style_density_comfortable">Rahat</string>
+    <string name="settings_ui_style_density_compact">Sıkı</string>
+
+    <string name="settings_ui_style_group_surfaces">Yüzeyler</string>
+    <string name="settings_ui_style_surface_opacity">Opaklık</string>
+    <string name="settings_ui_style_foreground_layers">Ön katmanlar</string>
+    <string name="settings_ui_style_foreground_layers_sub">Widget, arama hapı ve klasörler</string>
+    <string name="settings_ui_style_layer_outline">Katman kenarı</string>
+    <string name="settings_ui_style_layer_outline_sub">Kart, hap ve widget\u2019lara 1 dp ince kenar</string>
+
+    <string name="settings_ui_style_group_effects">Kenarlık, bulanıklık ve gölge</string>
+    <string name="settings_ui_style_border">Kenarlık</string>
+    <string name="settings_ui_style_border_color">Kenarlık rengi</string>
+    <string name="settings_ui_style_border_color_kenar">Kenar</string>
+    <string name="settings_ui_style_border_color_vurgu">Vurgu</string>
+    <string name="settings_ui_style_border_color_yazi">Yazı</string>
+    <string name="settings_ui_style_dp_value">%1$.1f dp</string>
+    <string name="settings_ui_style_background_blur">Arka plan bulanıklığı</string>
+    <string name="settings_ui_style_shadow">Gölge</string>
+    <string name="settings_ui_style_shadow_sub">Yoğunluk ve yön</string>
+    <string name="settings_ui_style_shadow_strength">Gölge yoğunluğu</string>
+    <string name="settings_ui_style_shadow_direction">Işık yönü</string>
+    <string name="settings_ui_style_shadow_top">Üst</string>
+    <string name="settings_ui_style_shadow_top_left">Üst-sol</string>
+
+    <string name="settings_ui_style_group_corners">Köşeler</string>
+    <string name="settings_ui_style_corner_style">Köşe stili</string>
+    <string name="settings_ui_style_corner_material">Material</string>
+    <string name="settings_ui_style_corner_fixed">Sabit</string>
+    <string name="settings_ui_style_corner_strength">Yuvarlaklık gücü</string>
+    <string name="settings_ui_style_corner_strength_sub">50 = Material biçimleri; az = keskin, çok = yuvarlak</string>
+    <string name="settings_ui_style_icon_corners_sub">Kare – daire</string>
+
+    <string name="settings_ui_style_group_colors">Renkler</string>
+    <string name="settings_ui_style_button_color">Düğme rengi</string>
+    <string name="settings_ui_style_button_primary">Birincil</string>
+    <string name="settings_ui_style_button_secondary">İkincil</string>
+    <string name="settings_ui_style_button_tertiary">Üçüncül</string>
+    <string name="settings_ui_style_button_neutral">Nötr</string>
+    <string name="settings_ui_style_container_saturation">Kap doygunluğu</string>
+    <string name="settings_ui_style_container_saturation_sub">Renkli kart ve rozetler</string>
+
+    <string name="settings_ui_style_group_overlays">Menüler ve alt sayfalar</string>
+    <string name="settings_ui_style_menu_opacity">Menü saydamlığı</string>
+    <string name="settings_ui_style_sheet_opacity">Alt sayfa saydamlığı</string>
+    <string name="settings_ui_style_scrim">Arka planı karart</string>
+
+    <string name="settings_ui_style_group_motion">Hareket</string>
+    <string name="settings_ui_style_perf_note">Performans: bulanıklık duvar kâğıdından bir kez hesaplanır (küçültülmüş kopya), her karede yeniden yapılmaz.</string>
+    <string name="settings_ui_style_reset_defaults">Varsayılanlara dön</string>
+    <string name="settings_ui_style_decrease_cd">Azalt</string>
+    <string name="settings_ui_style_increase_cd">Artır</string>
+    <string name="settings_ui_style_reset_value_cd">Varsayılana dön</string>
 </resources>

@@ -16,8 +16,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.CornerStyle
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.FontChoice
@@ -28,10 +30,14 @@ import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.ShadowDirection
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.UiBorderColor
+import com.shurai.ruby.core.model.UiDensity
+import com.shurai.ruby.core.model.UiStyle
 import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WallpaperScrollMode
@@ -201,11 +207,114 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun setUiCornerPercent(percent: Int) = update {
-        it[UI_CORNER_PERCENT] = percent.coerceIn(
-            Settings.MIN_UI_CORNER_PERCENT,
-            Settings.MAX_UI_CORNER_PERCENT,
+    suspend fun setUiStyle(style: UiStyle) = update { it[UI_STYLE] = style.name }
+
+    suspend fun setDensity(density: UiDensity) = update { it[UI_DENSITY] = density.name }
+
+    suspend fun setSurfaceOpacity(opacity: Int) = update {
+        it[SURFACE_OPACITY] = opacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+    }
+
+    suspend fun setForegroundLayersEnabled(enabled: Boolean) = update {
+        it[FOREGROUND_LAYERS_ENABLED] = enabled
+    }
+
+    suspend fun setForegroundOpacity(opacity: Int) = update {
+        it[FOREGROUND_OPACITY] = opacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+    }
+
+    suspend fun setLayerOutline(enabled: Boolean) = update { it[LAYER_OUTLINE] = enabled }
+
+    suspend fun setBorderEnabled(enabled: Boolean) = update { it[BORDER_ENABLED] = enabled }
+
+    suspend fun setBorderColor(color: UiBorderColor) = update { it[BORDER_COLOR] = color.name }
+
+    suspend fun setBorderWidthDp(widthDp: Float) = update {
+        it[BORDER_WIDTH_DP] = widthDp.coerceIn(Settings.MIN_BORDER_WIDTH_DP, Settings.MAX_BORDER_WIDTH_DP)
+    }
+
+    suspend fun setBackgroundBlurEnabled(enabled: Boolean) = update {
+        it[BACKGROUND_BLUR_ENABLED] = enabled
+    }
+
+    suspend fun setBackgroundBlur(blur: Int) = update {
+        it[BACKGROUND_BLUR] = blur.coerceIn(Settings.MIN_BACKGROUND_BLUR, Settings.MAX_BACKGROUND_BLUR)
+    }
+
+    suspend fun setShadowEnabled(enabled: Boolean) = update { it[SHADOW_ENABLED] = enabled }
+
+    suspend fun setShadowStrength(strength: Int) = update {
+        it[SHADOW_STRENGTH] = strength.coerceIn(Settings.MIN_SHADOW_STRENGTH, Settings.MAX_SHADOW_STRENGTH)
+    }
+
+    suspend fun setShadowDirection(direction: ShadowDirection) = update {
+        it[SHADOW_DIRECTION] = direction.name
+    }
+
+    suspend fun setCornerStyle(style: CornerStyle) = update { it[CORNER_STYLE] = style.name }
+
+    suspend fun setCornerStrength(strength: Int) = update {
+        it[CORNER_STRENGTH] = strength.coerceIn(Settings.MIN_CORNER_STRENGTH, Settings.MAX_CORNER_STRENGTH)
+        it.remove(UI_CORNER_PERCENT)
+    }
+
+    suspend fun setButtonColor(role: ButtonColorRole) = update { it[BUTTON_COLOR] = role.name }
+
+    suspend fun setContainerSaturation(saturation: Int) = update {
+        it[CONTAINER_SATURATION] = saturation.coerceIn(
+            Settings.MIN_CONTAINER_SATURATION,
+            Settings.MAX_CONTAINER_SATURATION,
         )
+    }
+
+    suspend fun setMenuOpacity(opacity: Int) = update {
+        it[MENU_OPACITY] = opacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+    }
+
+    suspend fun setSheetOpacity(opacity: Int) = update {
+        it[SHEET_OPACITY] = opacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+    }
+
+    suspend fun setScrimEnabled(enabled: Boolean) = update { it[SCRIM_ENABLED] = enabled }
+
+    suspend fun setScrimAmount(amount: Int) = update {
+        it[SCRIM_AMOUNT] = amount.coerceIn(Settings.MIN_SCRIM_AMOUNT, Settings.MAX_SCRIM_AMOUNT)
+    }
+
+    /**
+     * Resets all UI Style screen controls back to factory defaults while keeping wallpaper, theme,
+     * palette, grid and other preferences untouched.
+     *
+     * Arayüz stili sayfasındaki tüm ayarları varsayılanlara döndürür; duvar kâğıdı, tema, palet,
+     * ızgara ve diğer tercihlere dokunmaz.
+     */
+    suspend fun resetUiStyleDefaults() = update { prefs ->
+        val d = Settings()
+        prefs[UI_STYLE] = d.uiStyle.name
+        prefs[UI_DENSITY] = d.density.name
+        prefs[SURFACE_OPACITY] = d.surfaceOpacity
+        prefs[FOREGROUND_LAYERS_ENABLED] = d.foregroundLayersEnabled
+        prefs[FOREGROUND_OPACITY] = d.foregroundOpacity
+        prefs[LAYER_OUTLINE] = d.layerOutline
+        prefs[BORDER_ENABLED] = d.borderEnabled
+        prefs[BORDER_COLOR] = d.borderColor.name
+        prefs[BORDER_WIDTH_DP] = d.borderWidthDp
+        prefs[BACKGROUND_BLUR_ENABLED] = d.backgroundBlurEnabled
+        prefs[BACKGROUND_BLUR] = d.backgroundBlur
+        prefs[SHADOW_ENABLED] = d.shadowEnabled
+        prefs[SHADOW_STRENGTH] = d.shadowStrength
+        prefs[SHADOW_DIRECTION] = d.shadowDirection.name
+        prefs[CORNER_STYLE] = d.cornerStyle.name
+        prefs[CORNER_STRENGTH] = d.cornerStrength
+        prefs.remove(UI_CORNER_PERCENT)
+        prefs[ICON_CORNER_PERCENT] = d.iconCornerPercent
+        prefs[BUTTON_COLOR] = d.buttonColor.name
+        prefs[CONTAINER_SATURATION] = d.containerSaturation
+        prefs[MENU_OPACITY] = d.menuOpacity
+        prefs[SHEET_OPACITY] = d.sheetOpacity
+        prefs[SCRIM_ENABLED] = d.scrimEnabled
+        prefs[SCRIM_AMOUNT] = d.scrimAmount
+        prefs[ANIMATION_SPEED] = d.animationSpeed.name
     }
 
     suspend fun setFont(font: FontChoice) = update { it[FONT] = font.name }
@@ -294,10 +403,44 @@ class SettingsRepository(private val context: Context) {
             Settings.MIN_ICON_CORNER_PERCENT,
             Settings.MAX_ICON_CORNER_PERCENT,
         )
-        prefs[UI_CORNER_PERCENT] = restored.uiCornerPercent.coerceIn(
-            Settings.MIN_UI_CORNER_PERCENT,
-            Settings.MAX_UI_CORNER_PERCENT,
+        prefs[UI_STYLE] = restored.uiStyle.name
+        prefs[UI_DENSITY] = restored.density.name
+        prefs[SURFACE_OPACITY] = restored.surfaceOpacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+        prefs[FOREGROUND_LAYERS_ENABLED] = restored.foregroundLayersEnabled
+        prefs[FOREGROUND_OPACITY] = restored.foregroundOpacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+        prefs[LAYER_OUTLINE] = restored.layerOutline
+        prefs[BORDER_ENABLED] = restored.borderEnabled
+        prefs[BORDER_COLOR] = restored.borderColor.name
+        prefs[BORDER_WIDTH_DP] = restored.borderWidthDp.coerceIn(
+            Settings.MIN_BORDER_WIDTH_DP,
+            Settings.MAX_BORDER_WIDTH_DP,
         )
+        prefs[BACKGROUND_BLUR_ENABLED] = restored.backgroundBlurEnabled
+        prefs[BACKGROUND_BLUR] = restored.backgroundBlur.coerceIn(
+            Settings.MIN_BACKGROUND_BLUR,
+            Settings.MAX_BACKGROUND_BLUR,
+        )
+        prefs[SHADOW_ENABLED] = restored.shadowEnabled
+        prefs[SHADOW_STRENGTH] = restored.shadowStrength.coerceIn(
+            Settings.MIN_SHADOW_STRENGTH,
+            Settings.MAX_SHADOW_STRENGTH,
+        )
+        prefs[SHADOW_DIRECTION] = restored.shadowDirection.name
+        prefs[CORNER_STYLE] = restored.cornerStyle.name
+        prefs[CORNER_STRENGTH] = restored.cornerStrength.coerceIn(
+            Settings.MIN_CORNER_STRENGTH,
+            Settings.MAX_CORNER_STRENGTH,
+        )
+        prefs.remove(UI_CORNER_PERCENT)
+        prefs[BUTTON_COLOR] = restored.buttonColor.name
+        prefs[CONTAINER_SATURATION] = restored.containerSaturation.coerceIn(
+            Settings.MIN_CONTAINER_SATURATION,
+            Settings.MAX_CONTAINER_SATURATION,
+        )
+        prefs[MENU_OPACITY] = restored.menuOpacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+        prefs[SHEET_OPACITY] = restored.sheetOpacity.coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY)
+        prefs[SCRIM_ENABLED] = restored.scrimEnabled
+        prefs[SCRIM_AMOUNT] = restored.scrimAmount.coerceIn(Settings.MIN_SCRIM_AMOUNT, Settings.MAX_SCRIM_AMOUNT)
         prefs.remove(THEMED_ICONS)
         prefs[FONT] = restored.font.name
         // A backed-up PHOTO wallpaper file does not exist on another device; fall back to RUBY crystal.
@@ -451,7 +594,31 @@ class SettingsRepository(private val context: Context) {
         val THEMED_ICONS = booleanPreferencesKey("themed_icons")
         val ICON_STYLE = stringPreferencesKey("icon_style")
         val ICON_CORNER_PERCENT = intPreferencesKey("icon_corner_percent")
+        // Legacy key kept read-only so pre-task-12 installs migrate cleanly into CORNER_STRENGTH.
+        // Görev 12 öncesi kurulumlar CORNER_STRENGTH'e sorunsuz taşınsın diye yalnız okunan eski anahtar.
         val UI_CORNER_PERCENT = intPreferencesKey("ui_corner_percent")
+        val UI_STYLE = stringPreferencesKey("ui_style")
+        val UI_DENSITY = stringPreferencesKey("ui_density")
+        val SURFACE_OPACITY = intPreferencesKey("surface_opacity")
+        val FOREGROUND_LAYERS_ENABLED = booleanPreferencesKey("foreground_layers_enabled")
+        val FOREGROUND_OPACITY = intPreferencesKey("foreground_opacity")
+        val LAYER_OUTLINE = booleanPreferencesKey("layer_outline")
+        val BORDER_ENABLED = booleanPreferencesKey("border_enabled")
+        val BORDER_COLOR = stringPreferencesKey("border_color")
+        val BORDER_WIDTH_DP = floatPreferencesKey("border_width_dp")
+        val BACKGROUND_BLUR_ENABLED = booleanPreferencesKey("background_blur_enabled")
+        val BACKGROUND_BLUR = intPreferencesKey("background_blur")
+        val SHADOW_ENABLED = booleanPreferencesKey("shadow_enabled")
+        val SHADOW_STRENGTH = intPreferencesKey("shadow_strength")
+        val SHADOW_DIRECTION = stringPreferencesKey("shadow_direction")
+        val CORNER_STYLE = stringPreferencesKey("corner_style")
+        val CORNER_STRENGTH = intPreferencesKey("corner_strength")
+        val BUTTON_COLOR = stringPreferencesKey("button_color")
+        val CONTAINER_SATURATION = intPreferencesKey("container_saturation")
+        val MENU_OPACITY = intPreferencesKey("menu_opacity")
+        val SHEET_OPACITY = intPreferencesKey("sheet_opacity")
+        val SCRIM_ENABLED = booleanPreferencesKey("scrim_enabled")
+        val SCRIM_AMOUNT = intPreferencesKey("scrim_amount")
         val FONT = stringPreferencesKey("font")
         val RUBY_WALLPAPER = booleanPreferencesKey("ruby_wallpaper")
         val WALLPAPER_KIND = stringPreferencesKey("wallpaper_kind")
@@ -510,7 +677,10 @@ class SettingsRepository(private val context: Context) {
                 rawShape = prefs[ICON_SHAPE],
                 rawCornerPercent = prefs[ICON_CORNER_PERCENT],
             )
-            val uiCornerPercent = SettingsMigration.resolveUiCornerPercent(prefs[UI_CORNER_PERCENT])
+            val cornerStrength = SettingsMigration.resolveCornerStrength(
+                rawCornerStrength = prefs[CORNER_STRENGTH],
+                legacyUiCornerPercent = prefs[UI_CORNER_PERCENT],
+            )
             val activePalette = enumOrNull<ThemePalette>(prefs[THEME_PALETTE]) ?: defaults.themePalette
             val activeScheme = enumOrNull<ColorSchemeId>(prefs[COLOR_SCHEME]) ?: defaults.colorScheme
             val activeFlavor = enumOrNull<CatppuccinFlavor>(prefs[CATPPUCCIN_FLAVOR]) ?: defaults.catppuccinFlavor
@@ -526,7 +696,37 @@ class SettingsRepository(private val context: Context) {
                 extractedWallpaperColors = parseColors(prefs[EXTRACTED_WALLPAPER_COLORS]),
                 iconStyle = iconStyle,
                 iconCornerPercent = iconCornerPercent,
-                uiCornerPercent = uiCornerPercent,
+                uiStyle = enumOrNull<UiStyle>(prefs[UI_STYLE]) ?: defaults.uiStyle,
+                density = enumOrNull<UiDensity>(prefs[UI_DENSITY]) ?: defaults.density,
+                surfaceOpacity = (prefs[SURFACE_OPACITY] ?: defaults.surfaceOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                foregroundLayersEnabled = prefs[FOREGROUND_LAYERS_ENABLED] ?: defaults.foregroundLayersEnabled,
+                foregroundOpacity = (prefs[FOREGROUND_OPACITY] ?: defaults.foregroundOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                layerOutline = prefs[LAYER_OUTLINE] ?: defaults.layerOutline,
+                borderEnabled = prefs[BORDER_ENABLED] ?: defaults.borderEnabled,
+                borderColor = enumOrNull<UiBorderColor>(prefs[BORDER_COLOR]) ?: defaults.borderColor,
+                borderWidthDp = (prefs[BORDER_WIDTH_DP] ?: defaults.borderWidthDp)
+                    .coerceIn(Settings.MIN_BORDER_WIDTH_DP, Settings.MAX_BORDER_WIDTH_DP),
+                backgroundBlurEnabled = prefs[BACKGROUND_BLUR_ENABLED] ?: defaults.backgroundBlurEnabled,
+                backgroundBlur = (prefs[BACKGROUND_BLUR] ?: defaults.backgroundBlur)
+                    .coerceIn(Settings.MIN_BACKGROUND_BLUR, Settings.MAX_BACKGROUND_BLUR),
+                shadowEnabled = prefs[SHADOW_ENABLED] ?: defaults.shadowEnabled,
+                shadowStrength = (prefs[SHADOW_STRENGTH] ?: defaults.shadowStrength)
+                    .coerceIn(Settings.MIN_SHADOW_STRENGTH, Settings.MAX_SHADOW_STRENGTH),
+                shadowDirection = enumOrNull<ShadowDirection>(prefs[SHADOW_DIRECTION]) ?: defaults.shadowDirection,
+                cornerStyle = enumOrNull<CornerStyle>(prefs[CORNER_STYLE]) ?: defaults.cornerStyle,
+                cornerStrength = cornerStrength,
+                buttonColor = enumOrNull<ButtonColorRole>(prefs[BUTTON_COLOR]) ?: defaults.buttonColor,
+                containerSaturation = (prefs[CONTAINER_SATURATION] ?: defaults.containerSaturation)
+                    .coerceIn(Settings.MIN_CONTAINER_SATURATION, Settings.MAX_CONTAINER_SATURATION),
+                menuOpacity = (prefs[MENU_OPACITY] ?: defaults.menuOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                sheetOpacity = (prefs[SHEET_OPACITY] ?: defaults.sheetOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                scrimEnabled = prefs[SCRIM_ENABLED] ?: defaults.scrimEnabled,
+                scrimAmount = (prefs[SCRIM_AMOUNT] ?: defaults.scrimAmount)
+                    .coerceIn(Settings.MIN_SCRIM_AMOUNT, Settings.MAX_SCRIM_AMOUNT),
                 font = enumOrNull<FontChoice>(prefs[FONT]) ?: defaults.font,
                 // v0.1.0 stored a boolean; read it as a fallback so the choice survives the update.
                 // v0.1.0 bir boolean saklıyordu; seçim güncellemede kaybolmasın diye yedek olarak okunur.

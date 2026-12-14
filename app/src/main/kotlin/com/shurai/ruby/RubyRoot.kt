@@ -31,8 +31,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -43,10 +45,12 @@ import com.shurai.ruby.core.designsystem.theme.RubyMotion
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.WallpaperColorMatcher
 import com.shurai.ruby.core.designsystem.theme.paletteRubyColors
+import com.shurai.ruby.core.designsystem.wallpaper.LocalBackdrop
 import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.WallpaperBitmapRenderer
 import com.shurai.ruby.core.designsystem.wallpaper.WallpaperDimScrim
+import com.shurai.ruby.core.designsystem.wallpaper.rememberWallpaperBackdrop
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.platform.WallpaperSource
@@ -62,6 +66,7 @@ import com.shurai.ruby.feature.settings.ui.HiddenAppsScreen
 import com.shurai.ruby.feature.settings.ui.PrivacyScreen
 import com.shurai.ruby.feature.settings.ui.SearchSettingsScreen
 import com.shurai.ruby.feature.settings.ui.SettingsScreen
+import com.shurai.ruby.feature.settings.ui.UiStyleScreen
 import com.shurai.ruby.feature.settings.ui.UpdatesScreen
 import com.shurai.ruby.feature.settings.ui.WallpaperAdjustScreen
 import com.shurai.ruby.feature.settings.ui.WallpaperStyleScreen
@@ -78,6 +83,7 @@ sealed interface RubyRoute {
     data object Settings : RubyRoute
     data object WallpaperStyle : RubyRoute
     data object WallpaperAdjust : RubyRoute
+    data object UiStyle : RubyRoute
     data object GridSettings : RubyRoute
     data object HiddenApps : RubyRoute
     data object Gestures : RubyRoute
@@ -108,7 +114,28 @@ fun RubyRoot(
         font = settings.font,
         animationSpeed = settings.animationSpeed,
         hapticsLevel = settings.haptics,
-        uiCornerPercent = settings.uiCornerPercent,
+        uiStyle = settings.uiStyle,
+        density = settings.density,
+        surfaceOpacity = settings.surfaceOpacity,
+        foregroundLayersEnabled = settings.foregroundLayersEnabled,
+        foregroundOpacity = settings.foregroundOpacity,
+        layerOutline = settings.layerOutline,
+        borderEnabled = settings.borderEnabled,
+        borderColor = settings.borderColor,
+        borderWidthDp = settings.borderWidthDp,
+        backgroundBlurEnabled = settings.backgroundBlurEnabled,
+        backgroundBlur = settings.backgroundBlur,
+        shadowEnabled = settings.shadowEnabled,
+        shadowStrength = settings.shadowStrength,
+        shadowDirection = settings.shadowDirection,
+        cornerStyle = settings.cornerStyle,
+        cornerStrength = settings.cornerStrength,
+        buttonColor = settings.buttonColor,
+        containerSaturation = settings.containerSaturation,
+        menuOpacity = settings.menuOpacity,
+        sheetOpacity = settings.sheetOpacity,
+        scrimEnabled = settings.scrimEnabled,
+        scrimAmount = settings.scrimAmount,
     ) {
         val isDark = RubyTheme.isDark
         val motion = RubyTheme.motion
@@ -240,14 +267,38 @@ fun RubyRoot(
             }
         }
 
-        CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+        val wallpaperParallax = remember { mutableFloatStateOf(0.5f) }
+        var wallpaperCurrentPage by remember { mutableIntStateOf(0) }
+        var wallpaperPageCount by remember { mutableIntStateOf(1) }
+        var rootSize by remember { mutableStateOf(IntSize.Zero) }
+
+        val backdropPhotoFile = remember(appContext) {
+            File(appContext.filesDir, WallpaperKind.PHOTO_PATH)
+        }
+        val staticBackdrop = rememberWallpaperBackdrop(
+            wallpaperKind = settings.wallpaperKind,
+            photoFile = backdropPhotoFile,
+            photoVersion = settings.wallpaperPhotoVersion,
+            dark = isDark,
+            colors = RubyTheme.colors,
+            adjustments = syncAdjustments,
+            backgroundBlurEnabled = settings.backgroundBlurEnabled,
+            backgroundBlur = settings.backgroundBlur,
+            rootWidthPx = rootSize.width,
+            rootHeightPx = rootSize.height,
+            scrollProgress = wallpaperParallax.floatValue,
+            currentPage = wallpaperCurrentPage,
+            pageCount = wallpaperPageCount,
+        )
+
+        CompositionLocalProvider(
+            LocalAppIconLoader provides iconLoader,
+            LocalBackdrop provides staticBackdrop,
+        ) {
             val backStack = remember { mutableStateListOf<RubyRoute>(RubyRoute.Home) }
             var drawerOpen by remember { mutableStateOf(false) }
             val drawerController = rememberDrawerController()
             val homeDragController = rememberHomeDragController()
-            val wallpaperParallax = remember { mutableFloatStateOf(0.5f) }
-            var wallpaperCurrentPage by remember { mutableIntStateOf(0) }
-            var wallpaperPageCount by remember { mutableIntStateOf(1) }
             val gestureScope = rememberCoroutineScope()
             var searchOpen by remember { mutableStateOf(false) }
             var searchInitialQuery by remember { mutableStateOf<String?>(null) }
@@ -330,13 +381,18 @@ fun RubyRoot(
                 EnterTransition.None togetherWith ExitTransition.None
             }
 
-            NavDisplay(
-                backStack = backStack,
-                onBack = ::popRoute,
-                transitionSpec = { pushTransition },
-                popTransitionSpec = { popTransition },
-                predictivePopTransitionSpec = { _ -> popTransition },
-                entryProvider = { route ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { rootSize = it },
+            ) {
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = ::popRoute,
+                    transitionSpec = { pushTransition },
+                    popTransitionSpec = { popTransition },
+                    predictivePopTransitionSpec = { _ -> popTransition },
+                    entryProvider = { route ->
                     when (route) {
                         RubyRoute.Home -> NavEntry(route) {
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -385,7 +441,7 @@ fun RubyRoot(
                                     },
                                     onOpenSettings = { pushRoute(RubyRoute.Settings) },
                                     onOpenWallpaperStyle = { pushRoute(RubyRoute.WallpaperStyle) },
-                                    onOpenEffects = { pushRoute(RubyRoute.Settings) },
+                                    onOpenEffects = { pushRoute(RubyRoute.UiStyle) },
                                     onRequestDefaultHome = onRequestDefaultHome,
                                     homeResetSignal = homeResetSignal,
                                     refreshSystemSignal = refreshSystemSignal,
@@ -453,6 +509,7 @@ fun RubyRoot(
                             SettingsScreen(
                                 onBack = ::popRoute,
                                 onOpenWallpaperStyle = { pushRoute(RubyRoute.WallpaperStyle) },
+                                onOpenUiStyle = { pushRoute(RubyRoute.UiStyle) },
                                 onOpenGrid = { pushRoute(RubyRoute.GridSettings) },
                                 onOpenWidgets = {
                                     popToHome()
@@ -473,12 +530,17 @@ fun RubyRoot(
                             WallpaperStyleScreen(
                                 onBack = ::popRoute,
                                 onOpenWallpaperAdjust = { pushRoute(RubyRoute.WallpaperAdjust) },
+                                onOpenUiStyle = { pushRoute(RubyRoute.UiStyle) },
                                 refreshSignal = refreshSystemSignal,
                             )
                         }
 
                         RubyRoute.WallpaperAdjust -> NavEntry(route) {
                             WallpaperAdjustScreen(onBack = ::popRoute)
+                        }
+
+                        RubyRoute.UiStyle -> NavEntry(route) {
+                            UiStyleScreen(onBack = ::popRoute)
                         }
 
                         RubyRoute.GridSettings -> NavEntry(route) {
@@ -517,6 +579,7 @@ fun RubyRoot(
                     }
                 },
             )
+            }
         }
     }
 }

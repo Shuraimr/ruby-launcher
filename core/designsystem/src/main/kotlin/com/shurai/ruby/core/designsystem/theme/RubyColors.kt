@@ -12,9 +12,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemePalette
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
 
 @Immutable
 data class RubyColors(
@@ -525,4 +531,82 @@ internal fun RubyColors.toMaterialScheme(dark: Boolean): ColorScheme {
         secondaryContainer = ton,
         onSecondaryContainer = tonUstu,
     )
+}
+
+/**
+ * Adjusts the chroma of tonal container tokens ([RubyColors.ton], [RubyColors.tonUstu]) in OKLab
+ * while preserving lightness L so WCAG AA contrast holds across 0..200% saturation.
+ *
+ * Tonlu kap token'larının ([RubyColors.ton], [RubyColors.tonUstu]) doygunluğunu OKLab uzayında
+ * açıklık L'yi koruyarak ölçekler; böylece %0..%200 aralığında WCAG AA kontrastı korunur.
+ */
+fun adjustContainerSaturation(
+    colors: RubyColors,
+    saturationPercent: Int,
+): RubyColors {
+    val clamped = saturationPercent.coerceIn(
+        Settings.MIN_CONTAINER_SATURATION,
+        Settings.MAX_CONTAINER_SATURATION,
+    )
+    if (clamped == Settings.DEFAULT_CONTAINER_SATURATION) return colors
+    val factor = clamped / 100.0
+    return colors.copy(
+        ton = scaleOkLabChroma(colors.ton, factor),
+        tonUstu = scaleOkLabChroma(colors.tonUstu, factor),
+    )
+}
+
+/**
+ * Resolves filled button (container, content) colors for the selected [ButtonColorRole].
+ * Seçili [ButtonColorRole] için dolu düğme (zemin, metin) renk çiftini döner.
+ */
+fun resolveButtonColors(
+    colors: RubyColors,
+    role: ButtonColorRole,
+): Pair<Color, Color> = when (role) {
+    ButtonColorRole.PRIMARY -> colors.vurgu to colors.vurguUstu
+    ButtonColorRole.SECONDARY -> colors.ton to colors.tonUstu
+    ButtonColorRole.TERTIARY -> {
+        val bg = rotateOkLabHue(colors.vurgu, degrees = 60.0)
+        val darkInk = Color(0xFF0E1716)
+        val lightInk = Color.White
+        val fg = if (contrastRatio(bg, darkInk) >= contrastRatio(bg, lightInk)) darkInk else lightInk
+        bg to fg
+    }
+    ButtonColorRole.NEUTRAL -> colors.yuzey3 to colors.yazi
+}
+
+private fun scaleOkLabChroma(color: Color, factor: Double): Color {
+    val lab = WallpaperColorMatcher.colorToOkLab(color)
+    val scaled = OkLab(l = lab.l, a = lab.a * factor, b = lab.b * factor)
+    return Color(WallpaperColorMatcher.okLabToArgb(scaled)).copy(alpha = color.alpha)
+}
+
+private fun rotateOkLabHue(color: Color, degrees: Double): Color {
+    val lab = WallpaperColorMatcher.colorToOkLab(color)
+    val rad = degrees * PI / 180.0
+    val cosA = cos(rad)
+    val sinA = sin(rad)
+    val rotated = OkLab(
+        l = lab.l,
+        a = lab.a * cosA - lab.b * sinA,
+        b = lab.a * sinA + lab.b * cosA,
+    )
+    return Color(WallpaperColorMatcher.okLabToArgb(rotated)).copy(alpha = color.alpha)
+}
+
+private fun contrastRatio(a: Color, b: Color): Double {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    val hi = maxOf(la, lb)
+    val lo = minOf(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+}
+
+private fun relativeLuminance(color: Color): Double {
+    fun linear(c: Float): Double {
+        val v = c.toDouble().coerceIn(0.0, 1.0)
+        return if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
 }

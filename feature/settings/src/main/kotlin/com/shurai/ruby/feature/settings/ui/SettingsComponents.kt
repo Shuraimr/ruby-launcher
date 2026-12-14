@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,14 +42,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +66,8 @@ import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyBottomSheet
 import com.shurai.ruby.core.designsystem.component.RubyScrim
 import com.shurai.ruby.core.designsystem.component.RubySlider
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.component.rubyMenuPressHighlight
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
@@ -68,8 +76,10 @@ import com.shurai.ruby.core.designsystem.wallpaper.PhotoWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.RubyWallpaper
 import com.shurai.ruby.core.designsystem.wallpaper.WallpaperDimScrim
 import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.CornerStyle
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.FontChoice
@@ -79,10 +89,14 @@ import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
+import com.shurai.ruby.core.model.ShadowDirection
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.UiBorderColor
+import com.shurai.ruby.core.model.UiDensity
+import com.shurai.ruby.core.model.UiStyle
 import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WallpaperScrollMode
@@ -90,6 +104,8 @@ import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.platform.SystemWallpaperColors
 import com.shurai.ruby.feature.settings.R
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Semantic subtitle tint for [SettingsRow]. / [SettingsRow] alt satırı için anlamsal renk durumu. */
 enum class RowStatus {
@@ -199,20 +215,25 @@ internal fun SettingsSection(
     }
 }
 
-/** 24 dp rounded yuzey2 card with 4 dp inner vertical padding. / 4 dp iç dikey dolgulu 24 dp köşeli yuzey2 kart. */
+/** 24 dp rounded yuzey2 card with 4 dp inner vertical padding, backed by [RubySurface]. / [RubySurface] tabanlı 24 dp köşeli yuzey2 kart. */
 @Composable
 internal fun SettingsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RubyTheme.corners.shape(24.dp))
-            .background(RubyTheme.colors.yuzey2)
-            .padding(vertical = 4.dp),
-        content = content,
-    )
+    RubySurface(
+        modifier = modifier.fillMaxWidth(),
+        role = SurfaceRole.CARD,
+        shape = RubyTheme.corners.shape(24.dp),
+        color = RubyTheme.colors.yuzey2,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            content = content,
+        )
+    }
 }
 
 /** 1 dp thin border divider inset past the 40 dp icon circle. / 40 dp simge dairesi hizasından başlayan ince ayırıcı. */
@@ -251,6 +272,7 @@ internal fun SettingsRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     val haptics = rememberRubyHaptics()
     val subtitleColor = when (status) {
         RowStatus.NEUTRAL -> colors.yazi2
@@ -262,7 +284,7 @@ internal fun SettingsRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = surfaces.rowMinHeight(64.dp))
             .then(
                 if (onClick != null) {
                     Modifier.clickable(role = role) {
@@ -273,7 +295,7 @@ internal fun SettingsRow(
                     Modifier
                 },
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = surfaces.spacing(16.dp), vertical = surfaces.spacing(10.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -343,6 +365,7 @@ internal fun <T> RadioGroupCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     val haptics = rememberRubyHaptics()
     SettingsGroupCard(modifier = modifier.selectableGroup()) {
         options.forEachIndexed { index, option ->
@@ -350,7 +373,7 @@ internal fun <T> RadioGroupCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = surfaces.rowMinHeight(56.dp))
                     .selectable(
                         selected = isSelected,
                         role = Role.RadioButton,
@@ -359,7 +382,7 @@ internal fun <T> RadioGroupCard(
                             onSelect(option.value)
                         },
                     )
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = surfaces.spacing(16.dp), vertical = surfaces.spacing(10.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -965,9 +988,486 @@ internal fun doubleTapLabelRes(action: DoubleTapAction): Int = when (action) {
 }
 
 internal fun animationSpeedLabelRes(speed: AnimationSpeed): Int = when (speed) {
+    AnimationSpeed.SLOW -> R.string.settings_animation_slow
     AnimationSpeed.NORMAL -> R.string.settings_animation_normal
     AnimationSpeed.FAST -> R.string.settings_animation_fast
     AnimationSpeed.OFF -> R.string.settings_animation_off
+}
+
+internal fun uiStyleLabelRes(style: UiStyle): Int = when (style) {
+    UiStyle.EXPRESSIVE -> R.string.settings_ui_style_expressive
+    UiStyle.CLASSIC -> R.string.settings_ui_style_classic
+}
+
+internal fun uiDensityLabelRes(density: UiDensity): Int = when (density) {
+    UiDensity.SPACIOUS -> R.string.settings_ui_style_density_spacious
+    UiDensity.COMFORTABLE -> R.string.settings_ui_style_density_comfortable
+    UiDensity.COMPACT -> R.string.settings_ui_style_density_compact
+}
+
+internal fun uiBorderColorLabelRes(color: UiBorderColor): Int = when (color) {
+    UiBorderColor.KENAR -> R.string.settings_ui_style_border_color_kenar
+    UiBorderColor.VURGU -> R.string.settings_ui_style_border_color_vurgu
+    UiBorderColor.YAZI -> R.string.settings_ui_style_border_color_yazi
+}
+
+internal fun cornerStyleLabelRes(style: CornerStyle): Int = when (style) {
+    CornerStyle.MATERIAL -> R.string.settings_ui_style_corner_material
+    CornerStyle.FIXED -> R.string.settings_ui_style_corner_fixed
+}
+
+internal fun buttonColorRoleLabelRes(role: ButtonColorRole): Int = when (role) {
+    ButtonColorRole.PRIMARY -> R.string.settings_ui_style_button_primary
+    ButtonColorRole.SECONDARY -> R.string.settings_ui_style_button_secondary
+    ButtonColorRole.TERTIARY -> R.string.settings_ui_style_button_tertiary
+    ButtonColorRole.NEUTRAL -> R.string.settings_ui_style_button_neutral
+}
+
+internal fun shadowDirectionLabelRes(direction: ShadowDirection): Int = when (direction) {
+    ShadowDirection.TOP -> R.string.settings_ui_style_shadow_top
+    ShadowDirection.TOP_LEFT -> R.string.settings_ui_style_shadow_top_left
+}
+
+// ============================================================================================
+// Reusable DMS-style settings controls (v10 UI Style: 24 dp outer cards with 2 dp gaps,
+// accent+check segmented selector, +/- stepper thick-track slider with reset button, dropdown pill).
+// Yeniden kullanılabilir DMS tarzı ayar bileşenleri (v10 Arayüz stili: 24 dp dış köşeli ve 2 dp
+// aralıklı kartlar, vurgu+✓ segmentli seçici, +/- kalın izli kaydırıcı + ↺ sıfırlama, açılır hap).
+// ============================================================================================
+
+/**
+ * Stacked DMS card group: outer 24 dp corner clipping inner rows separated by 2 dp surface gaps.
+ * Yığılmış DMS kart grubu: 24 dp dış köşe içinde 2 dp zemin ayracıyla ayrılan satırlar.
+ */
+@Composable
+internal fun DmsCardGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RubyTheme.corners.shape(24.dp)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        content = content,
+    )
+}
+
+/**
+ * Single row surface inside [DmsCardGroup], backed by [RubySurface] so layerOutline and density apply.
+ * [DmsCardGroup] içindeki tek satır yüzeyi; katman kenarı ve yoğunluk için [RubySurface] kullanır.
+ */
+@Composable
+internal fun DmsCardRow(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val surfaces = RubyTheme.surfaces
+    val haptics = rememberRubyHaptics()
+    RubySurface(
+        modifier = modifier.fillMaxWidth(),
+        role = SurfaceRole.CARD,
+        shape = RubyTheme.corners.shape(6.dp),
+        color = RubyTheme.colors.yuzey2,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(role = Role.Button) {
+                            haptics.tick()
+                            onClick()
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = surfaces.spacing(16.dp), vertical = surfaces.spacing(12.dp)),
+            content = content,
+        )
+    }
+}
+
+/**
+ * DMS segmented selector: active segment fills with `vurgu` and shows a leading `✓` check icon.
+ * DMS segmentli seçici: seçili bölme `vurgu` zemin ve başında `✓` onay simgesi taşır.
+ */
+@Composable
+internal fun <T> DmsSegmentedSelector(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val surfaces = RubyTheme.surfaces
+    val haptics = rememberRubyHaptics()
+    val pill = corners.pill
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(surfaces.rowMinHeight(44.dp))
+            .alpha(if (enabled) 1f else 0.42f)
+            .clip(pill)
+            .background(colors.yuzey3)
+            .padding(3.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(pill)
+                    .background(if (isSelected) colors.vurgu else Color.Transparent)
+                    .selectable(
+                        selected = isSelected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = {
+                            haptics.tick()
+                            onSelect(value)
+                        },
+                    )
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = RubyIcons.Check,
+                        contentDescription = null,
+                        tint = colors.vurguUstu,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) colors.vurguUstu else colors.yazi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact value badge pill (e.g. `50`, `94%`, `1.0 dp`) placed on slider headers.
+ * Kaydırıcı başlıklarında kullanılan küçük değer rozeti (ör. `50`, `%94`, `1,0 dp`).
+ */
+@Composable
+internal fun DmsValuePill(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    Box(
+        modifier = modifier
+            .clip(RubyTheme.corners.pill)
+            .background(colors.yuzey3)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.yazi,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * DMS stepper slider: 44 dp `−` and `+` buttons stepping by [step], thick filled track with a crisp
+ * vertical handle bar in the middle, and a trailing 44 dp `↺` reset button shown only when [value]
+ * differs from [defaultValue].
+ *
+ * DMS adımlı kaydırıcı: [step] kadar değiştiren 44 dp `−` ve `+` düğmeleri, ortada kalın dolu iz ve
+ * dikey tutamaç, değer [defaultValue]'dan farklıysa sağda beliren 44 dp `↺` sıfırlama düğmesi.
+ */
+@Composable
+internal fun DmsStepperSlider(
+    value: Float,
+    defaultValue: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    step: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: () -> Unit = {},
+    onReset: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    val minV = valueRange.start
+    val maxV = valueRange.endInclusive
+    val span = (maxV - minV).coerceAtLeast(0.0001f)
+    val clamped = value.coerceIn(minV, maxV)
+    val fraction = ((clamped - minV) / span).coerceIn(0f, 1f)
+    val isModified = abs(clamped - defaultValue) > (step * 0.25f)
+
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
+
+    fun quantize(raw: Float): Float {
+        val steps = ((raw - minV) / step).roundToInt()
+        return (minV + steps * step).coerceIn(minV, maxV)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.38f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Left minus button (44 dp touch target). / Sol eksi düğmesi (44 dp dokunma alanı).
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(
+                    enabled = enabled && clamped > minV + 0.0001f,
+                    role = Role.Button,
+                    onClick = {
+                        haptics.tick()
+                        val next = quantize(clamped - step)
+                        onValueChange(next)
+                        onValueChangeFinished()
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(colors.yuzey3),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = RubyIcons.Remove,
+                    contentDescription = stringResource(R.string.settings_ui_style_decrease_cd),
+                    tint = colors.yazi,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        // Thick filled track with vertical handle bar. / Kalın dolu iz ve dikey tutamaç.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(44.dp)
+                .pointerInput(enabled, minV, maxV, step) {
+                    if (!enabled) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        fun updateFromX(x: Float) {
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val f = (x / w).coerceIn(0f, 1f)
+                            currentOnValueChange(quantize(minV + f * span))
+                        }
+                        updateFromX(down.position.x)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                currentOnFinished()
+                                break
+                            }
+                            change.consume()
+                            updateFromX(change.position.x)
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val activeTrackColor = colors.vurgu
+            val inactiveTrackColor = colors.yuzey3
+            val handleGapColor = colors.yuzey2
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp),
+            ) {
+                val w = size.width
+                val h = size.height
+                val trackH = 12.dp.toPx()
+                val trackTop = (h - trackH) * 0.5f
+                val trackRadius = trackH * 0.5f
+                val handleW = 4.dp.toPx()
+                val handleH = 24.dp.toPx()
+                val gapPx = 4.dp.toPx()
+                val handleCenterX = (fraction * (w - handleW) + handleW * 0.5f).coerceIn(handleW * 0.5f, w - handleW * 0.5f)
+
+                // Inactive background track / Pasif arka iz
+                drawRoundRect(
+                    color = inactiveTrackColor,
+                    topLeft = Offset(0f, trackTop),
+                    size = Size(w, trackH),
+                    cornerRadius = CornerRadius(trackRadius, trackRadius),
+                )
+
+                // Active filled track stopping just before the vertical handle gap / Dolu etkin iz
+                val activeEnd = (handleCenterX - handleW * 0.5f - gapPx).coerceAtLeast(0f)
+                if (activeEnd > 0.5f) {
+                    drawRoundRect(
+                        color = activeTrackColor,
+                        topLeft = Offset(0f, trackTop),
+                        size = Size(activeEnd, trackH),
+                        cornerRadius = CornerRadius(trackRadius, trackRadius),
+                    )
+                }
+
+                // Clear small gap around handle so the vertical bar reads crisply / Tutamaç boşluğu
+                drawRect(
+                    color = handleGapColor,
+                    topLeft = Offset((handleCenterX - handleW * 0.5f - gapPx).coerceAtLeast(0f), trackTop),
+                    size = Size(handleW + gapPx * 2f, trackH),
+                )
+
+                // Vertical pill handle bar / Dikey tutamaç çubuğu
+                drawRoundRect(
+                    color = activeTrackColor,
+                    topLeft = Offset(handleCenterX - handleW * 0.5f, (h - handleH) * 0.5f),
+                    size = Size(handleW, handleH),
+                    cornerRadius = CornerRadius(handleW * 0.5f, handleW * 0.5f),
+                )
+            }
+        }
+
+        // Right plus button (44 dp touch target). / Sağ artı düğmesi (44 dp dokunma alanı).
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(
+                    enabled = enabled && clamped < maxV - 0.0001f,
+                    role = Role.Button,
+                    onClick = {
+                        haptics.tick()
+                        val next = quantize(clamped + step)
+                        onValueChange(next)
+                        onValueChangeFinished()
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(colors.yuzey3),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = RubyIcons.Add,
+                    contentDescription = stringResource(R.string.settings_ui_style_increase_cd),
+                    tint = colors.yazi,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        // Reset button shown only when value differs from default. / Yalnız değer varsayılandan farklıysa ↺ göster.
+        if (isModified && onReset != null) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            haptics.tick()
+                            onReset()
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = RubyIcons.Replay,
+                    contentDescription = stringResource(R.string.settings_ui_style_reset_value_cd),
+                    tint = colors.yazi2,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact pill dropdown trigger with an optional leading color swatch dot and trailing chevron.
+ * Başında isteğe bağlı renk noktası ve sonunda aşağı ok bulunan kompakt açılır hap düğmesi.
+ */
+@Composable
+internal fun DmsDropdownPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    dotColor: Color? = null,
+    enabled: Boolean = true,
+) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val haptics = rememberRubyHaptics()
+    val pill = corners.pill
+
+    Row(
+        modifier = modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 36.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .clip(pill)
+            .background(colors.yuzey3)
+            .border(BorderStroke(1.dp, colors.kenarInce), pill)
+            .clickable(enabled = enabled, role = Role.Button) {
+                haptics.tick()
+                onClick()
+            }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (dotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+                    .border(BorderStroke(1.dp, colors.kenar), CircleShape),
+            )
+        }
+        if (label != null) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = RubyIcons.ArrowDropDown,
+            contentDescription = null,
+            tint = colors.yazi2,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 internal fun hapticsLevelLabelRes(level: HapticsLevel): Int = when (level) {

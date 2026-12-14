@@ -9,7 +9,6 @@ package com.shurai.ruby.core.designsystem.component
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -291,6 +289,7 @@ fun RubyBottomSheet(
     }
 
     val colors = RubyTheme.colors
+    val effectiveScrimAlpha = RubyTheme.surfaces.effectiveScrimAlpha(scrimAlpha)
     val scrimInteraction = remember { MutableInteractionSource() }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -300,7 +299,7 @@ fun RubyBottomSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = scrimProgress.value * scrimAlpha
+                    alpha = scrimProgress.value * effectiveScrimAlpha
                 }
                 .background(colors.zemin)
                 .then(
@@ -406,12 +405,12 @@ private fun RubySheetSurface(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
-    Surface(
+    RubySurface(
         modifier = modifier,
+        role = SurfaceRole.SHEET,
         shape = corners.shape(topStart = 28.dp, topEnd = 28.dp),
         color = colors.yuzey1,
-        border = BorderStroke(1.dp, colors.kenarInce),
-        shadowElevation = 8.dp,
+        baseShadowElevation = 8.dp,
     ) {
         Column(
             modifier = Modifier

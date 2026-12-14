@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,12 +54,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyScrim
+import com.shurai.ruby.core.designsystem.component.RubySurface
 import com.shurai.ruby.core.designsystem.component.RubySwitch
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
-import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.HapticsLevel
@@ -80,7 +82,6 @@ private const val GITHUB_RELEASES_URL = "https://github.com/Shuraimr/ruby-launch
 
 private enum class ActivePickerSheet {
     DRAWER_SORT,
-    ANIMATION_SPEED,
     HAPTICS,
 }
 
@@ -98,6 +99,7 @@ fun SettingsScreen(
     onRequestDefaultHome: () -> Unit,
     refreshDefaultHomeSignal: Int,
     modifier: Modifier = Modifier,
+    onOpenUiStyle: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
@@ -118,6 +120,7 @@ fun SettingsScreen(
         onEvent = viewModel::onEvent,
         onBack = onBack,
         onOpenWallpaperStyle = onOpenWallpaperStyle,
+        onOpenUiStyle = onOpenUiStyle,
         onOpenGrid = onOpenGrid,
         onOpenWidgets = onOpenWidgets,
         onOpenHiddenApps = onOpenHiddenApps,
@@ -141,6 +144,7 @@ fun SettingsContent(
     onEvent: (SettingsEvent) -> Unit,
     onBack: () -> Unit = {},
     onOpenWallpaperStyle: () -> Unit = {},
+    onOpenUiStyle: () -> Unit = {},
     onOpenGrid: () -> Unit = {},
     onOpenWidgets: () -> Unit = {},
     onOpenHiddenApps: () -> Unit = {},
@@ -154,7 +158,6 @@ fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
-    val systemAnimEnabled = RubyTheme.systemAnimationsEnabled
     val haptics = rememberRubyHaptics()
     var activePicker by remember { mutableStateOf<ActivePickerSheet?>(null) }
     var showResetLayoutDialog by remember { mutableStateOf(false) }
@@ -169,10 +172,11 @@ fun SettingsContent(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.yuzey1),
+    RubySurface(
+        modifier = modifier.fillMaxSize(),
+        role = SurfaceRole.FULL_SCREEN,
+        shape = RectangleShape,
+        color = colors.yuzey1,
     ) {
         Column(
             modifier = Modifier
@@ -194,13 +198,36 @@ fun SettingsContent(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                // 1. Hero card: Appearance (live preview 64×112 + two summary lines).
-                // 1. Görünüm kartı (canlı önizleme 64×112 + iki özet satırı).
-                AppearanceHeroCard(
-                    settings = state.settings,
-                    systemWallpaperColors = state.systemWallpaperColors,
-                    onClick = onOpenWallpaperStyle,
-                )
+                // 1. Hero card: Appearance (live preview 64×112 + two summary lines) + UI style entry row.
+                // 1. Görünüm kartı (canlı önizleme 64×112 + iki özet satırı) ve hemen altında Arayüz stili.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppearanceHeroCard(
+                        settings = state.settings,
+                        systemWallpaperColors = state.systemWallpaperColors,
+                        onClick = onOpenWallpaperStyle,
+                    )
+                    val uiStyleSummary = stringResource(
+                        R.string.settings_ui_style_summary,
+                        stringResource(uiStyleLabelRes(state.settings.uiStyle)),
+                        stringResource(uiDensityLabelRes(state.settings.density)),
+                        stringResource(
+                            if (state.settings.backgroundBlurEnabled && state.settings.backgroundBlur > 0) {
+                                R.string.settings_ui_style_blur_on
+                            } else {
+                                R.string.settings_ui_style_blur_off
+                            },
+                        ),
+                    )
+                    SettingsGroupCard {
+                        SettingsRow(
+                            icon = RubyIcons.Tune,
+                            title = stringResource(R.string.settings_ui_style),
+                            subtitle = uiStyleSummary,
+                            onClick = onOpenUiStyle,
+                            trailing = { SettingsChevron() },
+                        )
+                    }
+                }
 
                 // 2. Home screen / Ana ekran
                 SettingsSection(title = stringResource(R.string.settings_section_home)) {
@@ -374,20 +401,8 @@ fun SettingsContent(
                     )
                     SettingsRowDivider()
 
-                    val animSubtitle = if (!systemAnimEnabled) {
-                        stringResource(R.string.settings_animation_system_off)
-                    } else {
-                        stringResource(animationSpeedLabelRes(state.settings.animationSpeed))
-                    }
-                    SettingsRow(
-                        icon = RubyIcons.Speed,
-                        title = stringResource(R.string.settings_animation_speed),
-                        subtitle = animSubtitle,
-                        onClick = { activePicker = ActivePickerSheet.ANIMATION_SPEED },
-                        trailing = { SettingsChevron() },
-                    )
-                    SettingsRowDivider()
-
+                    // Animation speed moved to UI Style › Motion (Task 12) so it is not duplicated.
+                    // Animasyon hızı tekrar etmemesi için Arayüz stili › Hareket grubuna taşındı (Görev 12).
                     SettingsRow(
                         icon = RubyIcons.Vibration,
                         title = stringResource(R.string.settings_haptics),
@@ -469,24 +484,6 @@ fun SettingsContent(
                 },
                 selected = state.settings.drawerSort,
                 onSelect = { onEvent(SettingsEvent.SetDrawerSort(it)) },
-                onDismiss = { activePicker = null },
-            )
-
-            ActivePickerSheet.ANIMATION_SPEED -> SettingsPickerSheet(
-                title = stringResource(R.string.settings_animation_speed),
-                options = AnimationSpeed.entries.map { speed ->
-                    RadioOption(
-                        value = speed,
-                        title = stringResource(animationSpeedLabelRes(speed)),
-                        subtitle = if (speed == AnimationSpeed.FAST) {
-                            stringResource(R.string.settings_animation_fast_sub)
-                        } else {
-                            null
-                        },
-                    )
-                },
-                selected = state.settings.animationSpeed,
-                onSelect = { onEvent(SettingsEvent.SetAnimationSpeed(it)) },
                 onDismiss = { activePicker = null },
             )
 

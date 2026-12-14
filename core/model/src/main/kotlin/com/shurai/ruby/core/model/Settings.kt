@@ -134,10 +134,69 @@ enum class DoubleTapAction { LOCK_SCREEN, NONE }
 
 /** Launcher animation speed multiplier (system 0x always overrides to OFF). / Başlatıcı animasyon hızı çarpanı (sistem 0x ise hep kapalı). */
 enum class AnimationSpeed(val multiplier: Float) {
+    SLOW(1.5f),
     NORMAL(1f),
     FAST(0.6f),
     OFF(0f),
 }
+
+/**
+ * Overall visual & motion personality of the UI:
+ * - EXPRESSIVE: Material 3 Expressive shapes and spring motion (RUBY default).
+ * - CLASSIC: standard easing curves instead of springs and slightly more restrained corners.
+ *
+ * Arayüzün genel görsel ve hareket kişiliği:
+ * - EXPRESSIVE: Material 3 Expressive biçimler ve yaylı hareket (RUBY varsayılanı).
+ * - CLASSIC: yay yerine standart easing eğrileri ve biraz daha küçük köşeler.
+ */
+enum class UiStyle { EXPRESSIVE, CLASSIC }
+
+/**
+ * Global layout density multiplier applied to settings rows, menu rows, sheets and card paddings.
+ * Interactive touch targets are always clamped to at least [MIN_TOUCH_TARGET_DP] (44 dp).
+ *
+ * Ayar satırları, menü satırları, alt sayfalar ve kart iç boşluklarına uygulanan yoğunluk çarpanı.
+ * Etkileşimli dokunma hedefleri her zaman en az [MIN_TOUCH_TARGET_DP] (44 dp) olarak korunur.
+ */
+enum class UiDensity(val multiplier: Float) {
+    SPACIOUS(1.2f),
+    COMFORTABLE(1.0f),
+    COMPACT(0.85f);
+
+    /** Scales spacing or inner padding by [multiplier]. / Boşluk veya iç dolguyu [multiplier] ile ölçekler. */
+    fun scaleSpacing(baseDp: Float): Float = baseDp * multiplier
+
+    /**
+     * Scales an interactive row/button height by [multiplier] while never dropping below [minDp] (44 dp).
+     * Etkileşimli satır/düğme yüksekliğini [multiplier] ile ölçekler; asla [minDp] (44 dp) altına indirmez.
+     */
+    fun scaleTouchTarget(baseDp: Float, minDp: Float = MIN_TOUCH_TARGET_DP): Float =
+        (baseDp * multiplier).coerceAtLeast(minDp)
+
+    companion object {
+        const val MIN_TOUCH_TARGET_DP = 44f
+    }
+}
+
+/** Border color token for popup menus and bottom sheets. / Açılır menü ve alt sayfaların kenar rengi. */
+enum class UiBorderColor { KENAR, VURGU, YAZI }
+
+/** Light source direction for foreground surface shadows. / Ön katman gölgelerinin ışık yönü. */
+enum class ShadowDirection { TOP, TOP_LEFT }
+
+/**
+ * Corner radius sizing mode:
+ * - MATERIAL: component-specific Material 3 shape scale (default).
+ * - FIXED: uniform corner radius across every surface.
+ *
+ * Köşe yuvarlaklığı kipi:
+ * - MATERIAL: bileşene göre Material 3 biçim ölçeği (varsayılan).
+ * - FIXED: her yüzeyde aynı köşe yarıçapı.
+ */
+enum class CornerStyle { MATERIAL, FIXED }
+
+/** Fill color role for primary/filled action buttons. / Dolu eylem düğmelerinin renk rolü. */
+enum class ButtonColorRole { PRIMARY, SECONDARY, TERTIARY, NEUTRAL }
 
 /** Tactile vibration intensity for launcher interactions. / Başlatıcı etkileşimleri için dokunma titreşimi düzeyi. */
 enum class HapticsLevel { OFF, LIGHT, STRONG }
@@ -210,8 +269,50 @@ data class Settings(
     val iconStyle: IconStyle = IconStyle.DEPTH,
     /** Corner radius percentage for ROUNDED app icons (0 = square, 50 = circle). / ROUNDED simgelerin köşe yüzdesi (0 = kare, 50 = daire). */
     val iconCornerPercent: Int = DEFAULT_ICON_CORNER_PERCENT,
-    /** Global UI corner radius scale percentage (0 = sharp, 100 = default rounded). / Arayüz köşelerinin ölçeği (0 = keskin, 100 = varsayılan). */
-    val uiCornerPercent: Int = DEFAULT_UI_CORNER_PERCENT,
+    /** Overall UI visual & motion style (Expressive vs Classic). / Arayüz stili (İfadeli / Klasik). */
+    val uiStyle: UiStyle = UiStyle.EXPRESSIVE,
+    /** Layout density multiplier (Spacious / Comfortable / Compact). / Yerleşim yoğunluğu (Ferah / Rahat / Sıkı). */
+    val density: UiDensity = UiDensity.COMFORTABLE,
+    /** Full-screen surface opacity (0..100) for Settings, Drawer and Search. / Tam ekran yüzey opaklığı (0..100). */
+    val surfaceOpacity: Int = DEFAULT_SURFACE_OPACITY,
+    /** Enables custom foreground opacity for widgets, menus and dock surfaces. / Ön katman opaklığını açar. */
+    val foregroundLayersEnabled: Boolean = true,
+    /** Foreground surface opacity (0..100; 94 matches default widget cards). / Ön katman opaklığı (0..100). */
+    val foregroundOpacity: Int = DEFAULT_FOREGROUND_OPACITY,
+    /** Adds a subtle 1 dp `yazi` 10% outline to cards, pills and widgets. / Kart, hap ve widget'lara ince kenar ekler. */
+    val layerOutline: Boolean = false,
+    /** Enables borders around popup menus and bottom sheets. / Açılır menü ve alt sayfa kenarlığını açar. */
+    val borderEnabled: Boolean = true,
+    /** Border color token for popup menus and bottom sheets. / Açılır menü ve alt sayfa kenar rengi. */
+    val borderColor: UiBorderColor = UiBorderColor.KENAR,
+    /** Border stroke width in dp (0.5..3.0, default 1.0). / Kenarlık kalınlığı dp (0,5..3,0; varsayılan 1,0). */
+    val borderWidthDp: Float = DEFAULT_BORDER_WIDTH_DP,
+    /** Enables static pre-blurred wallpaper backdrop behind translucent foreground surfaces. / Statik arka plan bulanıklığını açar. */
+    val backgroundBlurEnabled: Boolean = true,
+    /** Static backdrop blur amount (0..100, default 40). / Arka plan bulanıklık düzeyi (0..100, varsayılan 40). */
+    val backgroundBlur: Int = DEFAULT_BACKGROUND_BLUR,
+    /** Enables elevation shadows on widgets, menus and dock surfaces. / Widget, menü ve dock gölgelerini açar. */
+    val shadowEnabled: Boolean = true,
+    /** Shadow strength (0..100; 50 matches default elevation). / Gölge yoğunluğu (0..100; 50 = varsayılan). */
+    val shadowStrength: Int = DEFAULT_SHADOW_STRENGTH,
+    /** Light direction for surface shadows (Top / Top-left). / Gölge ışık yönü (Üst / Üst-sol). */
+    val shadowDirection: ShadowDirection = ShadowDirection.TOP,
+    /** Corner sizing mode (Material scale vs Fixed uniform radius). / Köşe stili (Material / Sabit). */
+    val cornerStyle: CornerStyle = CornerStyle.MATERIAL,
+    /** Global UI corner roundness strength (0 = sharp, 50 = default Material, 100 = extra round). / Köşe yuvarlaklık gücü (0..100, 50 = varsayılan). */
+    val cornerStrength: Int = DEFAULT_CORNER_STRENGTH,
+    /** Color role for filled buttons (Primary / Secondary / Tertiary / Neutral). / Dolu düğme rengi rolü. */
+    val buttonColor: ButtonColorRole = ButtonColorRole.PRIMARY,
+    /** Color saturation percentage (0..200, 100 = default) for tonal cards and badges. / Tonlu kart ve rozetlerin doygunluğu (0..200). */
+    val containerSaturation: Int = DEFAULT_CONTAINER_SATURATION,
+    /** Popup menu background opacity (0..100, default 100). / Açılır menü zemin opaklığı (0..100). */
+    val menuOpacity: Int = DEFAULT_MENU_OPACITY,
+    /** Bottom sheet background opacity (0..100, default 100). / Alt sayfa zemin opaklığı (0..100). */
+    val sheetOpacity: Int = DEFAULT_SHEET_OPACITY,
+    /** Enables background scrim dimming when menus or sheets are open. / Menü ve alt sayfa arkasında karartmayı açar. */
+    val scrimEnabled: Boolean = true,
+    /** Scrim dim amount (0..80, default 50). / Arka plan karartma düzeyi (0..80, varsayılan 50). */
+    val scrimAmount: Int = DEFAULT_SCRIM_AMOUNT,
     val font: FontChoice = FontChoice.INTER,
     val wallpaperKind: WallpaperKind = WallpaperKind.RUBY,
     /** Bumped on every new photo so cached bitmaps reload. / Her yeni fotoğrafta artar; önbellekteki görsel yenilenir. */
@@ -300,9 +401,46 @@ data class Settings(
         const val MIN_ICON_CORNER_PERCENT = 0
         const val MAX_ICON_CORNER_PERCENT = 50
         const val DEFAULT_ICON_CORNER_PERCENT = 32
-        const val MIN_UI_CORNER_PERCENT = 0
-        const val MAX_UI_CORNER_PERCENT = 100
-        const val DEFAULT_UI_CORNER_PERCENT = 100
+        const val MIN_CORNER_STRENGTH = 0
+        const val MAX_CORNER_STRENGTH = 100
+        const val DEFAULT_CORNER_STRENGTH = 50
+        const val MIN_OPACITY = 0
+        const val MAX_OPACITY = 100
+        const val DEFAULT_SURFACE_OPACITY = 100
+        const val DEFAULT_FOREGROUND_OPACITY = 94
+        const val DEFAULT_MENU_OPACITY = 100
+        const val DEFAULT_SHEET_OPACITY = 100
+        // Per-surface bounds alias the shared 0..100 range so each slider can diverge later.
+        // Yüzey başına sınırlar ortak 0..100 aralığına bağlı; ileride ayrı ayrı değişebilsin diye.
+        const val MIN_SURFACE_OPACITY = MIN_OPACITY
+        const val MAX_SURFACE_OPACITY = MAX_OPACITY
+        const val MIN_FOREGROUND_OPACITY = MIN_OPACITY
+        const val MAX_FOREGROUND_OPACITY = MAX_OPACITY
+        const val MIN_MENU_OPACITY = MIN_OPACITY
+        const val MAX_MENU_OPACITY = MAX_OPACITY
+        const val MIN_SHEET_OPACITY = MIN_OPACITY
+        const val MAX_SHEET_OPACITY = MAX_OPACITY
+        const val DEFAULT_FOREGROUND_LAYERS_ENABLED = true
+        const val DEFAULT_LAYER_OUTLINE = false
+        const val DEFAULT_BORDER_ENABLED = true
+        const val DEFAULT_BACKGROUND_BLUR_ENABLED = true
+        const val DEFAULT_SHADOW_ENABLED = true
+        const val DEFAULT_SCRIM_ENABLED = true
+        const val MIN_BORDER_WIDTH_DP = 0.5f
+        const val MAX_BORDER_WIDTH_DP = 3.0f
+        const val DEFAULT_BORDER_WIDTH_DP = 1.0f
+        const val MIN_BACKGROUND_BLUR = 0
+        const val MAX_BACKGROUND_BLUR = 100
+        const val DEFAULT_BACKGROUND_BLUR = 40
+        const val MIN_SHADOW_STRENGTH = 0
+        const val MAX_SHADOW_STRENGTH = 100
+        const val DEFAULT_SHADOW_STRENGTH = 50
+        const val MIN_CONTAINER_SATURATION = 0
+        const val MAX_CONTAINER_SATURATION = 200
+        const val DEFAULT_CONTAINER_SATURATION = 100
+        const val MIN_SCRIM_AMOUNT = 0
+        const val MAX_SCRIM_AMOUNT = 80
+        const val DEFAULT_SCRIM_AMOUNT = 50
         const val MIN_WALLPAPER_OFFSET = -1f
         const val MAX_WALLPAPER_OFFSET = 1f
         const val MIN_WALLPAPER_ZOOM = 1f

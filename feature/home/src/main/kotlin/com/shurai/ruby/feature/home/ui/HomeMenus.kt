@@ -42,7 +42,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +84,8 @@ import com.shurai.ruby.core.designsystem.component.AppIconDefaults
 import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyBottomSheet
 import com.shurai.ruby.core.designsystem.component.RubyScrim
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.component.rubyMenuPressHighlight
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
@@ -216,7 +217,7 @@ internal fun HomeAppMenuOverlay(
                 transformOrigin = origin,
                 onExitFinished = onExitFinished,
             ) {
-                Surface(
+                RubySurface(
                     modifier = Modifier
                         .width(264.dp)
                         .onSizeChanged { menuSize = it }
@@ -225,10 +226,10 @@ internal fun HomeAppMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
+                    role = SurfaceRole.MENU,
                     shape = RubyTheme.corners.shape(20.dp),
                     color = colors.yuzey2,
-                    border = BorderStroke(1.dp, colors.kenar),
-                    shadowElevation = 6.dp,
+                    baseShadowElevation = 6.dp,
                 ) {
                     Column {
                         if (state.shortcuts.isNotEmpty()) {
@@ -277,12 +278,13 @@ private fun ShortcutMenuItem(
     onClick: () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(surfaces.rowMinHeight(48.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = surfaces.spacing(14.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.icon != null) {
@@ -328,9 +330,10 @@ private fun MenuFooterButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     Column(
         modifier = modifier
-            .height(60.dp)
+            .height(surfaces.rowMinHeight(60.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -406,7 +409,7 @@ internal fun HomeFolderMenuOverlay(
                 transformOrigin = TransformOrigin(pivotX, if (opensAbove) 1f else 0f),
                 onExitFinished = onExitFinished,
             ) {
-                Surface(
+                RubySurface(
                     modifier = Modifier
                         .width(244.dp)
                         .onSizeChanged { menuSize = it }
@@ -415,10 +418,10 @@ internal fun HomeFolderMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
+                    role = SurfaceRole.MENU,
                     shape = RubyTheme.corners.shape(20.dp),
                     color = colors.yuzey2,
-                    border = BorderStroke(1.dp, colors.kenar),
-                    shadowElevation = 6.dp,
+                    baseShadowElevation = 6.dp,
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                         EmptyMenuRow(
@@ -559,12 +562,13 @@ private fun EmptyMenuRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(surfaces.rowMinHeight(52.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = surfaces.spacing(16.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

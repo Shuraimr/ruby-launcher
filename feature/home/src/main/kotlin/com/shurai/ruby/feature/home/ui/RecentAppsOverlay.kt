@@ -10,7 +10,6 @@ package com.shurai.ruby.feature.home.ui
 import android.graphics.Rect as AndroidRect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
@@ -119,6 +119,7 @@ internal fun RecentAppsMenuOverlay(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
+    val surfaces = RubyTheme.surfaces
     val motion = RubyTheme.motion
     val density = LocalDensity.current
     val statusTopPx = WindowInsets.statusBars.getTop(density)
@@ -175,7 +176,8 @@ internal fun RecentAppsMenuOverlay(
                 ),
         )
 
-        val rowHeightPx = with(density) { RECENT_ROW_HEIGHT.toPx() }
+        val effectiveRowHeight = surfaces.rowMinHeight(RECENT_ROW_HEIGHT)
+        val rowHeightPx = with(density) { effectiveRowHeight.toPx() }
         val bottomPadPx = with(density) { RECENT_MENU_BOTTOM_PAD.toPx() }
         val pillGapPx = with(density) { RECENT_MENU_PILL_GAP.toPx() }
         val screenMarginPx = with(density) { 12.dp.roundToPx() }
@@ -183,7 +185,7 @@ internal fun RecentAppsMenuOverlay(
 
         Layout(
             content = {
-                Surface(
+                RubySurface(
                     modifier = Modifier
                         .width(RECENT_MENU_WIDTH)
                         .clickable(
@@ -191,10 +193,11 @@ internal fun RecentAppsMenuOverlay(
                             indication = null,
                             onClick = {},
                         ),
+                    role = SurfaceRole.MENU,
                     shape = corners.shape(24.dp),
-                    color = colors.yuzey2.copy(alpha = 0.97f),
-                    border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.60f)),
-                    shadowElevation = 8.dp,
+                    color = colors.yuzey2,
+                    baseAlpha = 0.97f,
+                    baseShadowElevation = 8.dp,
                 ) {
                     Column(
                         modifier = Modifier
@@ -214,7 +217,7 @@ internal fun RecentAppsMenuOverlay(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(RECENT_ROW_HEIGHT)
+                                    .height(effectiveRowHeight)
                                     .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
@@ -233,7 +236,7 @@ internal fun RecentAppsMenuOverlay(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(RECENT_ROW_HEIGHT)
+                                        .height(effectiveRowHeight)
                                         .padding(horizontal = 6.dp),
                                 ) {
                                     Row(

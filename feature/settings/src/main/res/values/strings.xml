@@ -258,6 +258,7 @@
     <!-- Feel group / His grubu -->
     <string name="settings_section_feel">Gestures &amp; feel</string>
     <string name="settings_animation_speed">Animation speed</string>
+    <string name="settings_animation_slow">Slow</string>
     <string name="settings_animation_normal">Normal</string>
     <string name="settings_animation_fast">Fast</string>
     <string name="settings_animation_fast_sub">Snappier transitions (0.6×)</string>
@@ -360,4 +361,78 @@
     <string name="settings_update_whats_new">What\'s new</string>
     <string name="settings_update_show">Show</string>
     <string name="settings_update_hide">Hide</string>
+
+    <!-- UI Style screen (I1–I3) / Arayüz stili sayfası -->
+    <string name="settings_ui_style">UI style</string>
+    <string name="settings_ui_style_entry_sub">Opacity, blur, borders, corners and motion</string>
+    <string name="settings_ui_style_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_ui_style_blur_on">Blur on</string>
+    <string name="settings_ui_style_blur_off">Blur off</string>
+
+    <string name="settings_ui_style_preview_menu">Menu</string>
+    <string name="settings_ui_style_preview_info">Info</string>
+    <string name="settings_ui_style_preview_edit">Edit</string>
+    <string name="settings_ui_style_preview_remove">Remove</string>
+    <string name="settings_ui_style_preview_widget">Widget</string>
+    <string name="settings_ui_style_preview_action">Open</string>
+
+    <string name="settings_ui_style_group_appearance">Appearance</string>
+    <string name="settings_ui_style_style">Style</string>
+    <string name="settings_ui_style_expressive">Expressive</string>
+    <string name="settings_ui_style_classic">Classic</string>
+    <string name="settings_ui_style_density">Density</string>
+    <string name="settings_ui_style_density_spacious">Spacious</string>
+    <string name="settings_ui_style_density_comfortable">Comfortable</string>
+    <string name="settings_ui_style_density_compact">Compact</string>
+
+    <string name="settings_ui_style_group_surfaces">Surfaces</string>
+    <string name="settings_ui_style_surface_opacity">Opacity</string>
+    <string name="settings_ui_style_foreground_layers">Foreground layers</string>
+    <string name="settings_ui_style_foreground_layers_sub">Widgets, search pill and folders</string>
+    <string name="settings_ui_style_layer_outline">Layer outline</string>
+    <string name="settings_ui_style_layer_outline_sub">Subtle 1 dp outline on cards, pills and widgets</string>
+
+    <string name="settings_ui_style_group_effects">Borders, blur &amp; shadow</string>
+    <string name="settings_ui_style_border">Border</string>
+    <string name="settings_ui_style_border_color">Border color</string>
+    <string name="settings_ui_style_border_color_kenar">Border</string>
+    <string name="settings_ui_style_border_color_vurgu">Accent</string>
+    <string name="settings_ui_style_border_color_yazi">Text</string>
+    <string name="settings_ui_style_dp_value">%1$.1f dp</string>
+    <string name="settings_ui_style_background_blur">Background blur</string>
+    <string name="settings_ui_style_shadow">Shadow</string>
+    <string name="settings_ui_style_shadow_sub">Strength and direction</string>
+    <string name="settings_ui_style_shadow_strength">Shadow strength</string>
+    <string name="settings_ui_style_shadow_direction">Light direction</string>
+    <string name="settings_ui_style_shadow_top">Top</string>
+    <string name="settings_ui_style_shadow_top_left">Top-left</string>
+
+    <string name="settings_ui_style_group_corners">Corners</string>
+    <string name="settings_ui_style_corner_style">Corner style</string>
+    <string name="settings_ui_style_corner_material">Material</string>
+    <string name="settings_ui_style_corner_fixed">Fixed</string>
+    <string name="settings_ui_style_corner_strength">Roundness strength</string>
+    <string name="settings_ui_style_corner_strength_sub">50 = Material shapes; lower = sharper, higher = rounder</string>
+    <string name="settings_ui_style_icon_corners_sub">Square – circle</string>
+
+    <string name="settings_ui_style_group_colors">Colors</string>
+    <string name="settings_ui_style_button_color">Button color</string>
+    <string name="settings_ui_style_button_primary">Primary</string>
+    <string name="settings_ui_style_button_secondary">Secondary</string>
+    <string name="settings_ui_style_button_tertiary">Tertiary</string>
+    <string name="settings_ui_style_button_neutral">Neutral</string>
+    <string name="settings_ui_style_container_saturation">Container saturation</string>
+    <string name="settings_ui_style_container_saturation_sub">Tinted cards and badges</string>
+
+    <string name="settings_ui_style_group_overlays">Menus &amp; bottom sheets</string>
+    <string name="settings_ui_style_menu_opacity">Menu opacity</string>
+    <string name="settings_ui_style_sheet_opacity">Sheet opacity</string>
+    <string name="settings_ui_style_scrim">Dim background</string>
+
+    <string name="settings_ui_style_group_motion">Motion</string>
+    <string name="settings_ui_style_perf_note">Performance: blur is computed once from the wallpaper (downscaled copy), never redrawn every frame.</string>
+    <string name="settings_ui_style_reset_defaults">Reset to defaults</string>
+    <string name="settings_ui_style_decrease_cd">Decrease</string>
+    <string name="settings_ui_style_increase_cd">Increase</string>
+    <string name="settings_ui_style_reset_value_cd">Reset to default</string>
 </resources>

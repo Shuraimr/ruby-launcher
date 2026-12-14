@@ -219,6 +219,63 @@ object WallpaperBitmapRenderer {
         return blurred
     }
 
+    /**
+     * Renders a single 1/4-resolution, pre-blurred static backdrop bitmap matching the live wallpaper
+     * (zoom, pan, saturation and dim included). Returns null for [WallpaperKind.SYSTEM] where RUBY
+     * does not own the wallpaper pixels.
+     *
+     * Canlı duvar kâğıdıyla birebir aynı (yakınlaştırma, konum, doygunluk ve karartma dahil)
+     * 1/4 çözünürlüklü tek bir ön-bulanık statik arka plan bitmap'i üretir. RUBY'nin piksellere
+     * erişemediği [WallpaperKind.SYSTEM] için null döner.
+     */
+    fun renderBackdropBitmap(
+        kind: WallpaperKind,
+        photoFile: File?,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        dark: Boolean,
+        colors: RubyColors,
+        adjustments: WallpaperAdjustments,
+        backgroundBlur: Int,
+    ): Bitmap? {
+        if (kind == WallpaperKind.SYSTEM) return null
+        val targetW = (screenWidthPx / 4).coerceAtLeast(64)
+        val targetH = (screenHeightPx / 4).coerceAtLeast(64)
+        val combinedBlur = (adjustments.blur + backgroundBlur).coerceIn(
+            Settings.MIN_BACKGROUND_BLUR,
+            Settings.MAX_BACKGROUND_BLUR,
+        )
+        // Render without double-blurring first, then apply the combined backdrop blur once.
+        // Çift bulanıklığı önlemek için önce bulanıksız çiz, sonra birleşik arka plan bulanıklığını tek kez uygula.
+        val unblurredAdj = adjustments.copy(blur = 0)
+        val base = when (kind) {
+            WallpaperKind.RUBY -> renderRubyCrystalBitmap(
+                width = targetW,
+                height = targetH,
+                dark = dark,
+                colors = colors,
+                adjustments = unblurredAdj,
+            )
+
+            WallpaperKind.PHOTO -> {
+                val file = photoFile ?: return null
+                renderPhotoBitmap(
+                    photoFile = file,
+                    width = targetW,
+                    height = targetH,
+                    dark = dark,
+                    adjustments = unblurredAdj,
+                ) ?: return null
+            }
+
+            WallpaperKind.SYSTEM -> return null
+        }
+        if (combinedBlur <= 0) return base
+        val blurred = downscaleBlurBackdropBitmap(base, combinedBlur)
+        if (blurred !== base) base.recycle()
+        return blurred
+    }
+
     private fun drawGemFaces(
         canvas: Canvas,
         cx: Float,

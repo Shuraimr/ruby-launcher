@@ -58,7 +58,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +76,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -103,6 +103,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.component.RubyChip
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
@@ -489,10 +491,11 @@ fun DrawerContent(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.yuzey1),
+    RubySurface(
+        modifier = modifier.fillMaxSize(),
+        role = SurfaceRole.FULL_SCREEN,
+        shape = RectangleShape,
+        color = colors.yuzey1,
     ) {
         // Content glides 24 dp up and fades 0 -> 1 tied to openProgress in graphicsLayer (no recomposition).
         // İçerik açılma ilerlemesine bağlı 24 dp yukarı ve 0 -> 1 saydamlıkla gelir (graphicsLayer'da okunur).
@@ -816,45 +819,52 @@ private fun FrequentAppsCard(
     onAppLongClick: (AppEntry, DrawerMenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
-    Column(
+    val surfaces = RubyTheme.surfaces
+    RubySurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
-            .clip(RubyTheme.corners.shape(24.dp))
-            .background(colors.yuzey2)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+        role = SurfaceRole.CARD,
+        shape = RubyTheme.corners.shape(24.dp),
+        color = colors.yuzey2,
     ) {
-        Text(
-            text = stringResource(R.string.drawer_frequent_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.yazi2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = surfaces.spacing(8.dp), vertical = surfaces.spacing(12.dp)),
         ) {
-            for (slot in 0 until FREQUENT_SLOTS) {
-                val entry = apps.getOrNull(slot)
-                if (entry != null) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        DrawerAppCell(
-                            entry = entry,
-                            iconStyle = iconStyle,
-                            iconShape = iconShape,
-                            iconCornerPercent = iconCornerPercent,
-                            iconSize = iconSize,
-                            showLabel = showLabels,
-                            isNew = false,
-                            hasBadge = entry.key.packageName in badgedPackages,
-                            onClick = { bounds -> onAppClick(entry, bounds) },
-                            onLongClick = { anchor -> onAppLongClick(entry, anchor) },
-                        )
+            Text(
+                text = stringResource(R.string.drawer_frequent_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.yazi2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (slot in 0 until FREQUENT_SLOTS) {
+                    val entry = apps.getOrNull(slot)
+                    if (entry != null) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            DrawerAppCell(
+                                entry = entry,
+                                iconStyle = iconStyle,
+                                iconShape = iconShape,
+                                iconCornerPercent = iconCornerPercent,
+                                iconSize = iconSize,
+                                showLabel = showLabels,
+                                isNew = false,
+                                hasBadge = entry.key.packageName in badgedPackages,
+                                onClick = { bounds -> onAppClick(entry, bounds) },
+                                onLongClick = { anchor -> onAppLongClick(entry, anchor) },
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -1206,6 +1216,7 @@ private fun DrawerBottomPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     val motion = RubyTheme.motion
     val focusRequester = remember { FocusRequester() }
     val progress by animateFloatAsState(
@@ -1233,20 +1244,21 @@ private fun DrawerBottomPanel(
             .background(
                 Brush.verticalGradient(
                     0f to colors.yuzey1.copy(alpha = 0f),
-                    0.3f to colors.yuzey1,
+                    0.3f to colors.yuzey1.copy(alpha = surfaces.surfaceOpacity),
                 ),
             )
             .padding(top = 20.dp),
     ) {
-        Surface(
+        RubySurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            role = SurfaceRole.CARD,
             shape = RubyTheme.corners.shape(28.dp),
             color = colors.yuzey2,
-            border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
-            shadowElevation = 6.dp,
+            borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
+            baseShadowElevation = 6.dp,
         ) {
             Box(
                 modifier = Modifier

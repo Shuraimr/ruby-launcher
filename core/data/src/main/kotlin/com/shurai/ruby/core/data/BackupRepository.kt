@@ -12,8 +12,10 @@ import android.net.Uri
 import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.CornerStyle
 import com.shurai.ruby.core.model.DoubleTapAction
 import com.shurai.ruby.core.model.DrawerSort
 import com.shurai.ruby.core.model.FontChoice
@@ -26,10 +28,14 @@ import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.ShadowDirection
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.ThemeMode
 import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.UiBorderColor
+import com.shurai.ruby.core.model.UiDensity
+import com.shurai.ruby.core.model.UiStyle
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WallpaperScrollMode
 import com.shurai.ruby.core.model.WebSearchEngine
@@ -204,7 +210,28 @@ class BackupRepository(
                 put("manualCatppuccinFlavor", settings.manualCatppuccinFlavor.name)
                 put("iconStyle", settings.iconStyle.name)
                 put("iconCornerPercent", settings.iconCornerPercent)
-                put("uiCornerPercent", settings.uiCornerPercent)
+                put("uiStyle", settings.uiStyle.name)
+                put("density", settings.density.name)
+                put("surfaceOpacity", settings.surfaceOpacity)
+                put("foregroundLayersEnabled", settings.foregroundLayersEnabled)
+                put("foregroundOpacity", settings.foregroundOpacity)
+                put("layerOutline", settings.layerOutline)
+                put("borderEnabled", settings.borderEnabled)
+                put("borderColor", settings.borderColor.name)
+                put("borderWidthDp", settings.borderWidthDp.toDouble())
+                put("backgroundBlurEnabled", settings.backgroundBlurEnabled)
+                put("backgroundBlur", settings.backgroundBlur)
+                put("shadowEnabled", settings.shadowEnabled)
+                put("shadowStrength", settings.shadowStrength)
+                put("shadowDirection", settings.shadowDirection.name)
+                put("cornerStyle", settings.cornerStyle.name)
+                put("cornerStrength", settings.cornerStrength)
+                put("buttonColor", settings.buttonColor.name)
+                put("containerSaturation", settings.containerSaturation)
+                put("menuOpacity", settings.menuOpacity)
+                put("sheetOpacity", settings.sheetOpacity)
+                put("scrimEnabled", settings.scrimEnabled)
+                put("scrimAmount", settings.scrimAmount)
                 put("font", settings.font.name)
                 put("wallpaperKind", settings.wallpaperKind.name)
                 put("wallpaperOffsetX", settings.wallpaperOffsetX.toDouble())
@@ -367,8 +394,13 @@ class BackupRepository(
             } else {
                 null
             }
-            val rawUiCorner = if (settingsObj.has("uiCornerPercent") && !settingsObj.isNull("uiCornerPercent")) {
-                settingsObj.optInt("uiCornerPercent", Settings.DEFAULT_UI_CORNER_PERCENT)
+            val rawCornerStrength = if (settingsObj.has("cornerStrength") && !settingsObj.isNull("cornerStrength")) {
+                settingsObj.optInt("cornerStrength", Settings.DEFAULT_CORNER_STRENGTH)
+            } else {
+                null
+            }
+            val rawLegacyUiCorner = if (settingsObj.has("uiCornerPercent") && !settingsObj.isNull("uiCornerPercent")) {
+                settingsObj.optInt("uiCornerPercent", 100)
             } else {
                 null
             }
@@ -378,7 +410,10 @@ class BackupRepository(
                 rawShape = rawIconShape,
                 rawCornerPercent = rawIconCorner,
             )
-            val uiCornerPercent = SettingsMigration.resolveUiCornerPercent(rawUiCorner)
+            val cornerStrength = SettingsMigration.resolveCornerStrength(
+                rawCornerStrength = rawCornerStrength,
+                legacyUiCornerPercent = rawLegacyUiCorner,
+            )
 
             val rawOrderList = settingsObj.optJSONArray("searchProviderOrder")?.let { arr ->
                 List(arr.length()) { idx -> arr.optString(idx) }
@@ -407,7 +442,44 @@ class BackupRepository(
                     ?: parsedFlavor,
                 iconStyle = iconStyle,
                 iconCornerPercent = iconCornerPercent,
-                uiCornerPercent = uiCornerPercent,
+                uiStyle = enumOrNull<UiStyle>(settingsObj.optString("uiStyle")) ?: defaults.uiStyle,
+                density = enumOrNull<UiDensity>(settingsObj.optString("density")) ?: defaults.density,
+                surfaceOpacity = settingsObj.optInt("surfaceOpacity", defaults.surfaceOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                foregroundLayersEnabled = settingsObj.optBoolean(
+                    "foregroundLayersEnabled",
+                    defaults.foregroundLayersEnabled,
+                ),
+                foregroundOpacity = settingsObj.optInt("foregroundOpacity", defaults.foregroundOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                layerOutline = settingsObj.optBoolean("layerOutline", defaults.layerOutline),
+                borderEnabled = settingsObj.optBoolean("borderEnabled", defaults.borderEnabled),
+                borderColor = enumOrNull<UiBorderColor>(settingsObj.optString("borderColor")) ?: defaults.borderColor,
+                borderWidthDp = settingsObj.optDouble("borderWidthDp", defaults.borderWidthDp.toDouble())
+                    .toFloat().coerceIn(Settings.MIN_BORDER_WIDTH_DP, Settings.MAX_BORDER_WIDTH_DP),
+                backgroundBlurEnabled = settingsObj.optBoolean(
+                    "backgroundBlurEnabled",
+                    defaults.backgroundBlurEnabled,
+                ),
+                backgroundBlur = settingsObj.optInt("backgroundBlur", defaults.backgroundBlur)
+                    .coerceIn(Settings.MIN_BACKGROUND_BLUR, Settings.MAX_BACKGROUND_BLUR),
+                shadowEnabled = settingsObj.optBoolean("shadowEnabled", defaults.shadowEnabled),
+                shadowStrength = settingsObj.optInt("shadowStrength", defaults.shadowStrength)
+                    .coerceIn(Settings.MIN_SHADOW_STRENGTH, Settings.MAX_SHADOW_STRENGTH),
+                shadowDirection = enumOrNull<ShadowDirection>(settingsObj.optString("shadowDirection"))
+                    ?: defaults.shadowDirection,
+                cornerStyle = enumOrNull<CornerStyle>(settingsObj.optString("cornerStyle")) ?: defaults.cornerStyle,
+                cornerStrength = cornerStrength,
+                buttonColor = enumOrNull<ButtonColorRole>(settingsObj.optString("buttonColor")) ?: defaults.buttonColor,
+                containerSaturation = settingsObj.optInt("containerSaturation", defaults.containerSaturation)
+                    .coerceIn(Settings.MIN_CONTAINER_SATURATION, Settings.MAX_CONTAINER_SATURATION),
+                menuOpacity = settingsObj.optInt("menuOpacity", defaults.menuOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                sheetOpacity = settingsObj.optInt("sheetOpacity", defaults.sheetOpacity)
+                    .coerceIn(Settings.MIN_OPACITY, Settings.MAX_OPACITY),
+                scrimEnabled = settingsObj.optBoolean("scrimEnabled", defaults.scrimEnabled),
+                scrimAmount = settingsObj.optInt("scrimAmount", defaults.scrimAmount)
+                    .coerceIn(Settings.MIN_SCRIM_AMOUNT, Settings.MAX_SCRIM_AMOUNT),
                 font = enumOrNull<FontChoice>(settingsObj.optString("font")) ?: defaults.font,
                 wallpaperKind = enumOrNull<WallpaperKind>(settingsObj.optString("wallpaperKind")) ?: defaults.wallpaperKind,
                 wallpaperOffsetX = settingsObj.optDouble("wallpaperOffsetX", defaults.wallpaperOffsetX.toDouble())

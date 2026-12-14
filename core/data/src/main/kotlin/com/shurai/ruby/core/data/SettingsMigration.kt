@@ -11,6 +11,7 @@ import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
+import kotlin.math.roundToInt
 
 internal object SettingsMigration {
 
@@ -63,9 +64,37 @@ internal object SettingsMigration {
         return shape to corner
     }
 
-    fun resolveUiCornerPercent(rawUiCornerPercent: Int?): Int =
-        (rawUiCornerPercent ?: Settings.DEFAULT_UI_CORNER_PERCENT)
-            .coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)
+    /**
+     * Converts legacy `uiCornerPercent` (0..100, where 100 was the default Material scale) into
+     * `cornerStrength` (0..100, where 50 is the default Material scale and >50 rounds further).
+     *
+     * Eski `uiCornerPercent` değerini (0..100; 100 = varsayılan Material) yeni `cornerStrength`
+     * ölçeğine (0..100; 50 = varsayılan Material, >50 daha yuvarlak) çevirir.
+     */
+    fun migrateUiCornerPercentToStrength(legacyUiCornerPercent: Int): Int {
+        val clamped = legacyUiCornerPercent.coerceIn(0, 100)
+        return (clamped / 2f).roundToInt().coerceIn(
+            Settings.MIN_CORNER_STRENGTH,
+            Settings.DEFAULT_CORNER_STRENGTH,
+        )
+    }
+
+    /**
+     * Resolves `cornerStrength` from the new key if present, otherwise migrates legacy
+     * `uiCornerPercent` so existing users keep the exact same corner radii after updating.
+     *
+     * Yeni anahtar varsa `cornerStrength` değerini döner; yoksa mevcut kullanıcıların köşe
+     * yarıçapı değişmesin diye eski `uiCornerPercent` değerini taşır.
+     */
+    fun resolveCornerStrength(rawCornerStrength: Int?, legacyUiCornerPercent: Int?): Int {
+        if (rawCornerStrength != null) {
+            return rawCornerStrength.coerceIn(Settings.MIN_CORNER_STRENGTH, Settings.MAX_CORNER_STRENGTH)
+        }
+        if (legacyUiCornerPercent != null) {
+            return migrateUiCornerPercentToStrength(legacyUiCornerPercent)
+        }
+        return Settings.DEFAULT_CORNER_STRENGTH
+    }
 
     /**
      * Resolves the ordered list of search providers: keeps valid persisted order, drops unknown or

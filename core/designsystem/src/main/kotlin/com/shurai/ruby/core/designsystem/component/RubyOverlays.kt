@@ -111,12 +111,13 @@ fun RubyScrim(
     if (!mounted) return
 
     val colors = RubyTheme.colors
+    val effectiveAlpha = RubyTheme.surfaces.effectiveScrimAlpha(alpha)
     val scrimInteraction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.alpha = progress.value * alpha
+                this.alpha = progress.value * effectiveAlpha
             }
             .background(colors.zemin)
             .then(
@@ -231,11 +232,12 @@ fun RubyScrimFrame(
 ) {
     val p = progress.coerceIn(0f, 1f)
     val colors = RubyTheme.colors
+    val effectiveAlpha = RubyTheme.surfaces.effectiveScrimAlpha(alpha)
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.alpha = p * alpha
+                this.alpha = p * effectiveAlpha
             }
             .background(colors.zemin),
     )

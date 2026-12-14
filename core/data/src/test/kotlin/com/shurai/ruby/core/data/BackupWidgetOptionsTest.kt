@@ -2,17 +2,24 @@
 // Widget ayarlarının ve syncSystemWallpaper'ın yedek gidiş-dönüş ve eski yedek yedeği testleri.
 package com.shurai.ruby.core.data
 
+import com.shurai.ruby.core.model.AnimationSpeed
 import com.shurai.ruby.core.model.BatteryStyle
 import com.shurai.ruby.core.model.BatteryWidgetOptions
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.ClockColorMode
 import com.shurai.ruby.core.model.ClockStyle
 import com.shurai.ruby.core.model.ClockWidgetOptions
+import com.shurai.ruby.core.model.CornerStyle
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.HomeItem
 import com.shurai.ruby.core.model.HomeLayout
 import com.shurai.ruby.core.model.MusicWidgetOptions
 import com.shurai.ruby.core.model.PlacedItem
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.ShadowDirection
+import com.shurai.ruby.core.model.UiBorderColor
+import com.shurai.ruby.core.model.UiDensity
+import com.shurai.ruby.core.model.UiStyle
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.model.toBatteryWidgetOptions
 import com.shurai.ruby.core.model.toClockWidgetOptions
@@ -136,5 +143,85 @@ class BackupWidgetOptionsTest {
         assertEquals(true, restored.networkWeatherNoticed)
         assertEquals(true, restored.networkSearchSuggestionsNoticed)
         assertEquals(false, restored.networkUpdatesEnabled)
+    }
+
+    @Test
+    fun uiStyleSettingsRoundTripAndLegacyUiCornerPercentMigrates() {
+        val custom = Settings(
+            uiStyle = UiStyle.CLASSIC,
+            density = UiDensity.COMPACT,
+            surfaceOpacity = 85,
+            foregroundLayersEnabled = true,
+            foregroundOpacity = 55,
+            layerOutline = true,
+            borderEnabled = false,
+            borderColor = UiBorderColor.VURGU,
+            borderWidthDp = 2.5f,
+            backgroundBlurEnabled = true,
+            backgroundBlur = 75,
+            shadowEnabled = true,
+            shadowStrength = 80,
+            shadowDirection = ShadowDirection.TOP_LEFT,
+            cornerStyle = CornerStyle.FIXED,
+            cornerStrength = 70,
+            buttonColor = ButtonColorRole.TERTIARY,
+            containerSaturation = 140,
+            menuOpacity = 70,
+            sheetOpacity = 80,
+            scrimEnabled = false,
+            scrimAmount = 30,
+            animationSpeed = AnimationSpeed.SLOW,
+        )
+        val rawJson = BackupRepository.serializeBackup(custom, HomeLayout(items = emptyList()), appVersion = "0.6.0")
+        val inspected = BackupRepository.parseAndInspectBackup(rawJson, installed = emptyList())
+        assertTrue(inspected is BackupInspectResult.Valid)
+
+        val restored = (inspected as BackupInspectResult.Valid).backup.settings
+        assertEquals(UiStyle.CLASSIC, restored.uiStyle)
+        assertEquals(UiDensity.COMPACT, restored.density)
+        assertEquals(85, restored.surfaceOpacity)
+        assertEquals(true, restored.foregroundLayersEnabled)
+        assertEquals(55, restored.foregroundOpacity)
+        assertEquals(true, restored.layerOutline)
+        assertEquals(false, restored.borderEnabled)
+        assertEquals(UiBorderColor.VURGU, restored.borderColor)
+        assertEquals(2.5f, restored.borderWidthDp, 0.001f)
+        assertEquals(true, restored.backgroundBlurEnabled)
+        assertEquals(75, restored.backgroundBlur)
+        assertEquals(true, restored.shadowEnabled)
+        assertEquals(80, restored.shadowStrength)
+        assertEquals(ShadowDirection.TOP_LEFT, restored.shadowDirection)
+        assertEquals(CornerStyle.FIXED, restored.cornerStyle)
+        assertEquals(70, restored.cornerStrength)
+        assertEquals(ButtonColorRole.TERTIARY, restored.buttonColor)
+        assertEquals(140, restored.containerSaturation)
+        assertEquals(70, restored.menuOpacity)
+        assertEquals(80, restored.sheetOpacity)
+        assertEquals(false, restored.scrimEnabled)
+        assertEquals(30, restored.scrimAmount)
+        assertEquals(AnimationSpeed.SLOW, restored.animationSpeed)
+
+        // Legacy backup with uiCornerPercent=70 and no UI Style keys should migrate to cornerStrength=35 + defaults.
+        // Eski uiCornerPercent=70 içeren yedek cornerStrength=35 ve varsayılan UI Stili değerlerine dönmeli.
+        val legacyJson = """
+            {
+              "version": 1,
+              "settings": {
+                "themeMode": "DARK",
+                "uiCornerPercent": 70
+              },
+              "homeItems": [],
+              "hiddenApps": []
+            }
+        """.trimIndent()
+        val legacyInspected = BackupRepository.parseAndInspectBackup(legacyJson, installed = emptyList())
+        assertTrue(legacyInspected is BackupInspectResult.Valid)
+        val legacySettings = (legacyInspected as BackupInspectResult.Valid).backup.settings
+        assertEquals(35, legacySettings.cornerStrength)
+        assertEquals(CornerStyle.MATERIAL, legacySettings.cornerStyle)
+        assertEquals(UiStyle.EXPRESSIVE, legacySettings.uiStyle)
+        assertEquals(UiDensity.COMFORTABLE, legacySettings.density)
+        assertEquals(Settings.DEFAULT_FOREGROUND_OPACITY, legacySettings.foregroundOpacity)
+        assertEquals(Settings.DEFAULT_BACKGROUND_BLUR, legacySettings.backgroundBlur)
     }
 }

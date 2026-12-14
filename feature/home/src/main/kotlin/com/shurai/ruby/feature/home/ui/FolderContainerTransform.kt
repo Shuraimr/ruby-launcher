@@ -37,9 +37,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.wallpaper.BackdropCropMath
+import com.shurai.ruby.core.designsystem.wallpaper.LocalBackdrop
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
@@ -73,6 +77,8 @@ internal fun FolderContainerTransform(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
+    val surfaces = RubyTheme.surfaces
+    val backdrop = LocalBackdrop.current
     val motion = RubyTheme.motion
     val density = LocalDensity.current
     val currentOnExitFinished by rememberUpdatedState(onExitFinished)
@@ -109,11 +115,12 @@ internal fun FolderContainerTransform(
     val miniSize = (boxSideDp * SAMSUNG_FOLDER_MINI_RATIO).coerceAtLeast(6.dp)
     val miniGap = (boxSideDp * SAMSUNG_FOLDER_GAP_RATIO).coerceAtLeast(1.5.dp)
 
-    val sourceBg = colors.zemin.copy(alpha = 0.50f)
-    val targetBg = colors.yuzey2.copy(alpha = 0.95f)
+    val sourceBg = colors.zemin.copy(alpha = surfaces.effectiveForegroundAlpha(0.50f))
+    val targetBg = colors.yuzey2.copy(alpha = surfaces.effectiveForegroundAlpha(0.95f))
     val sourceBorder = colors.yazi.copy(alpha = 0.10f)
-    val targetBorder = colors.kenar.copy(alpha = 0.40f)
+    val targetBorder = if (surfaces.layerOutline) surfaces.layerOutlineColor(colors) else colors.kenar.copy(alpha = 0.40f)
     val scrimBase = colors.zemin
+    val scrimTargetAlpha = surfaces.effectiveScrimAlpha(0.60f)
     val borderPx = with(density) { 1.dp.toPx() }
     val targetCornerPx = with(density) { corners.dp(32.dp).toPx() }
     val sourceCornerPx = if (sourceRect != null) {
@@ -195,10 +202,10 @@ internal fun FolderContainerTransform(
                     val f = progress.value
                     val fc = f.coerceIn(0f, 1f)
 
-                    // Linear scrim coupled to the exact same `progress` (0 -> 0.60, zero pop).
-                    // Aynı `progress`'e doğrusal bağlı perde (0 -> 0,60, ani sıçrama yok).
-                    if (fc > 0.001f) {
-                        drawRect(color = scrimBase.copy(alpha = 0.60f * fc))
+                    // Linear scrim coupled to the exact same `progress` (0 -> scrimTargetAlpha, zero pop).
+                    // Aynı `progress`'e doğrusal bağlı perde (0 -> scrimTargetAlpha, ani sıçrama yok).
+                    if (fc > 0.001f && scrimTargetAlpha > 0f) {
+                        drawRect(color = scrimBase.copy(alpha = scrimTargetAlpha * fc))
                     }
 
                     val rect = currentRect(f)
@@ -216,6 +223,31 @@ internal fun FolderContainerTransform(
                             lerpColor(sourceBorder, targetBorder, fc)
                         } else {
                             targetBorder.copy(alpha = targetBorder.alpha * fc)
+                        }
+
+                        if (surfaces.backgroundBlurEnabled && backdrop != null && bg.alpha < 0.995f && backdrop.rootWidthPx > 0f && backdrop.rootHeightPx > 0f) {
+                            val src = BackdropCropMath.computeSourceRect(
+                                surfaceLeftPx = rect.left - backdrop.rootOriginX,
+                                surfaceTopPx = rect.top - backdrop.rootOriginY,
+                                surfaceRightPx = rect.right - backdrop.rootOriginX,
+                                surfaceBottomPx = rect.bottom - backdrop.rootOriginY,
+                                rootWidthPx = backdrop.rootWidthPx,
+                                rootHeightPx = backdrop.rootHeightPx,
+                                bitmapWidth = backdrop.bitmapWidth,
+                                bitmapHeight = backdrop.bitmapHeight,
+                                scrollOffsetRatio = backdrop.scrollOffsetRatio,
+                                scrollScale = backdrop.scrollScale,
+                            )
+                            clipPath(path) {
+                                drawImage(
+                                    image = backdrop.image,
+                                    srcOffset = IntOffset(src.left, src.top),
+                                    srcSize = IntSize(src.width, src.height),
+                                    dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+                                    dstSize = IntSize(rect.width.roundToInt().coerceAtLeast(1), rect.height.roundToInt().coerceAtLeast(1)),
+                                    alpha = fc,
+                                )
+                            }
                         }
 
                         drawPath(path = path, color = bg)

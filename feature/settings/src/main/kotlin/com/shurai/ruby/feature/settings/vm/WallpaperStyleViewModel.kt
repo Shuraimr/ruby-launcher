@@ -67,7 +67,6 @@ sealed interface WallpaperStyleEvent {
     data class SetThemeMode(val mode: ThemeMode) : WallpaperStyleEvent
     data class SetIconStyle(val style: IconStyle) : WallpaperStyleEvent
     data class SetIconCorner(val percent: Int) : WallpaperStyleEvent
-    data class SetUiCorner(val percent: Int) : WallpaperStyleEvent
     data class SetFont(val font: FontChoice) : WallpaperStyleEvent
     data class SetIconShape(val shape: IconShape) : WallpaperStyleEvent
     data class SetIconSize(val size: IconSize) : WallpaperStyleEvent
@@ -192,10 +191,6 @@ class WallpaperStyleViewModel(
                 // H2: touching the icon corner slider always switches shape to ROUNDED and applies value.
                 // H2: simge köşesi kaydırıcısına dokununca şekil her zaman ROUNDED'a geçer ve değer uygulanır.
                 settingsRepository.setIconCornerAndRoundShape(event.percent)
-            }
-
-            is WallpaperStyleEvent.SetUiCorner -> viewModelScope.launch {
-                settingsRepository.setUiCornerPercent(event.percent)
             }
 
             is WallpaperStyleEvent.SetIconShape -> viewModelScope.launch {

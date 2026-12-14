@@ -17,6 +17,12 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
 - [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
 
+## v0.4.11: Arayüz stili sayfası (görev 12, 2026-12-14, telefonda doğrulanmadı)
+- [ ] Ayarlar › Arayüz stili açılıyor; canlı önizleme ayarla birlikte değişiyor
+- [ ] Bulanıklık: widget, dock, menü arkasında duvar kâğıdı bulanık; paralaksta hizalı; pil tasarrufunda düz yüzey
+- [ ] Varsayılanlarla eski görünüm korunuyor; eski köşe ayarı doğru taşındı
+- [ ] Klasik + Sıkı, kenarlık rengi, gölge yönü, düğme rengi
+
 ## v0.4.10: Bir bakışta widget, simge köşesi, yeni widget'lar, internet bildirimi (görev 11, 2026-12-14, telefonda doğrulanmadı)
 - [ ] Bir bakışta: eski başlık kalktı, ilk sayfaya widget olarak eklendi, kaldırılabiliyor
 - [ ] Hava: bildirim → konum izni → veri geliyor (HyperOS'ta NETWORK_PROVIDER kapalıysa yedek sağlayıcı gerekebilir)

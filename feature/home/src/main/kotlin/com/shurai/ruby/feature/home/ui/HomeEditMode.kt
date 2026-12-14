@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyMotion
@@ -70,6 +72,7 @@ internal fun EditModeTopBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val (btnContainer, btnContent) = RubyTheme.surfaces.buttonColors(colors)
     val haptics = rememberRubyHaptics()
 
     Row(
@@ -82,7 +85,7 @@ internal fun EditModeTopBar(
     ) {
         Surface(
             shape = RubyTheme.corners.pill,
-            color = colors.vurgu,
+            color = btnContainer,
             shadowElevation = 2.dp,
         ) {
             Box(
@@ -98,7 +101,7 @@ internal fun EditModeTopBar(
                     text = stringResource(R.string.home_edit_done),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = colors.vurguUstu,
+                    color = btnContent,
                     maxLines = 1,
                 )
             }
@@ -273,6 +276,7 @@ private fun EditModeCircleButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     val density = LocalDensity.current
     val haptics = rememberRubyHaptics()
     val shadow = if (onWallpaper) {
@@ -289,11 +293,13 @@ private fun EditModeCircleButton(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
+        RubySurface(
             modifier = Modifier.size(60.dp),
+            role = SurfaceRole.FOREGROUND,
             shape = CircleShape,
-            color = colors.yuzey2.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, colors.kenarInce),
+            color = colors.yuzey2,
+            baseAlpha = 0.88f,
+            borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.kenarInce),
         ) {
             Box(
                 modifier = Modifier

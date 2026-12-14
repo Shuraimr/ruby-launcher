@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,6 +97,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
@@ -309,13 +312,18 @@ fun SearchContent(
             }
         }?.providerId == AppSearchProvider.ID
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.yuzey1)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+    RubySurface(
+        modifier = modifier.fillMaxSize(),
+        role = SurfaceRole.FULL_SCREEN,
+        shape = RectangleShape,
+        color = colors.yuzey1,
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+        ) {
         // Results area above the scope chips and input field: thumb-first bottom-up order.
         // Kapsam çipleri ve arama alanının üstündeki sonuç alanı: başparmağa yakın aşağıdan yukarı sıra.
         Box(
@@ -501,6 +509,7 @@ fun SearchContent(
             onClear = { onEvent(SearchEvent.ClearQuery) },
             onSubmit = { onEvent(SearchEvent.SubmitPrimary) },
         )
+        }
     }
 }
 
@@ -1270,13 +1279,16 @@ private fun FileResultRow(
 @Composable
 private fun SearchCard(content: @Composable () -> Unit) {
     val colors = RubyTheme.colors
-    Surface(
+    val surfaces = RubyTheme.surfaces
+    RubySurface(
         modifier = Modifier.fillMaxWidth(),
+        role = SurfaceRole.CARD,
         shape = RubyTheme.corners.shape(20.dp),
         color = colors.yuzey2,
-        border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
-        content = content,
-    )
+        borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -1725,16 +1737,18 @@ private fun SearchInputPanel(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
+    val surfaces = RubyTheme.surfaces
     val textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.yazi)
 
-    Surface(
+    RubySurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+        role = SurfaceRole.CARD,
         shape = corners.shape(28.dp),
         color = colors.yuzey2,
-        border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
-        shadowElevation = 6.dp,
+        borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.kenar.copy(alpha = 0.6f)),
+        baseShadowElevation = 6.dp,
     ) {
         Box(modifier = Modifier.padding(10.dp)) {
             Row(

@@ -138,12 +138,13 @@ fun NetworkNoticeSheetBody(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            val (btnContainer, btnContent) = RubyTheme.surfaces.buttonColors(colors)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(corners.pill)
-                    .background(colors.vurgu)
+                    .background(btnContainer)
                     .clickable(role = Role.Button) {
                         haptics.confirm()
                         onContinue()
@@ -155,7 +156,7 @@ fun NetworkNoticeSheetBody(
                     text = stringResource(R.string.network_notice_continue),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.vurguUstu,
+                    color = btnContent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,6 +59,8 @@ import com.shurai.ruby.core.designsystem.component.RubyAnimatedPopup
 import com.shurai.ruby.core.designsystem.component.RubyPopupFrame
 import com.shurai.ruby.core.designsystem.component.RubyScrim
 import com.shurai.ruby.core.designsystem.component.RubyScrimFrame
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.component.rememberRetained
 import com.shurai.ruby.core.designsystem.component.rubyMenuPressHighlight
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
@@ -316,7 +317,7 @@ private fun DrawerAppMenuCard(
     onUninstallOrDisable: (AppKey, Boolean) -> Unit,
 ) {
     val colors = RubyTheme.colors
-    Surface(
+    RubySurface(
         modifier = Modifier
             .width(264.dp)
             .onSizeChanged(onSizeChanged)
@@ -325,10 +326,10 @@ private fun DrawerAppMenuCard(
                 indication = null,
                 onClick = {},
             ),
+        role = SurfaceRole.MENU,
         shape = RubyTheme.corners.shape(20.dp),
         color = colors.yuzey2,
-        border = BorderStroke(1.dp, colors.kenar),
-        shadowElevation = 6.dp,
+        baseShadowElevation = 6.dp,
     ) {
         Column {
             if (state.shortcuts.isNotEmpty()) {
@@ -374,12 +375,13 @@ private fun DrawerShortcutItem(
     onClick: () -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = surfaces.rowMinHeight(48.dp))
             .rubyMenuPressHighlight(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = surfaces.spacing(14.dp), vertical = surfaces.spacing(8.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.icon != null) {
@@ -425,11 +427,12 @@ private fun DrawerMenuButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     Column(
         modifier = modifier
-            .heightIn(min = 60.dp)
+            .heightIn(min = surfaces.rowMinHeight(60.dp))
             .rubyMenuPressHighlight(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = surfaces.spacing(8.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

@@ -7,12 +7,19 @@ package com.shurai.ruby.core.data
 
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import com.shurai.ruby.core.model.AnimationSpeed
+import com.shurai.ruby.core.model.ButtonColorRole
 import com.shurai.ruby.core.model.CatppuccinFlavor
 import com.shurai.ruby.core.model.ColorSchemeId
+import com.shurai.ruby.core.model.CornerStyle
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.ShadowDirection
 import com.shurai.ruby.core.model.ThemePalette
+import com.shurai.ruby.core.model.UiBorderColor
+import com.shurai.ruby.core.model.UiDensity
+import com.shurai.ruby.core.model.UiStyle
 import com.shurai.ruby.core.model.WallpaperScrollMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -25,7 +32,7 @@ class SettingsMigrationTest {
         assertEquals(IconStyle.DEPTH, settings.iconStyle)
         assertEquals(IconShape.ROUNDED, settings.iconShape)
         assertEquals(Settings.DEFAULT_ICON_CORNER_PERCENT, settings.iconCornerPercent)
-        assertEquals(Settings.DEFAULT_UI_CORNER_PERCENT, settings.uiCornerPercent)
+        assertEquals(Settings.DEFAULT_CORNER_STRENGTH, settings.cornerStrength)
     }
 
     @Test
@@ -84,20 +91,119 @@ class SettingsMigrationTest {
         val tooLow = SettingsRepository.preferencesToSettings(
             mutablePreferencesOf(
                 SettingsRepository.ICON_CORNER_PERCENT to -20,
-                SettingsRepository.UI_CORNER_PERCENT to -10,
+                SettingsRepository.CORNER_STRENGTH to -10,
             ),
         )
         assertEquals(0, tooLow.iconCornerPercent)
-        assertEquals(0, tooLow.uiCornerPercent)
+        assertEquals(0, tooLow.cornerStrength)
 
         val tooHigh = SettingsRepository.preferencesToSettings(
             mutablePreferencesOf(
                 SettingsRepository.ICON_CORNER_PERCENT to 85,
-                SettingsRepository.UI_CORNER_PERCENT to 250,
+                SettingsRepository.CORNER_STRENGTH to 250,
             ),
         )
         assertEquals(50, tooHigh.iconCornerPercent)
-        assertEquals(100, tooHigh.uiCornerPercent)
+        assertEquals(100, tooHigh.cornerStrength)
+    }
+
+    @Test
+    fun legacyUiCornerPercentMigratesToCornerStrengthAndExplicitOverrides() {
+        // Legacy 0..100 maps linearly to 0..50 (100 -> 50 = today's Material shapes).
+        // Eski 0..100 aralığı doğrusal olarak 0..50'ye taşınır (100 -> 50 = bugünkü Material biçimleri).
+        assertEquals(
+            0,
+            SettingsRepository.preferencesToSettings(
+                mutablePreferencesOf(SettingsRepository.UI_CORNER_PERCENT to 0),
+            ).cornerStrength,
+        )
+        assertEquals(
+            35,
+            SettingsRepository.preferencesToSettings(
+                mutablePreferencesOf(SettingsRepository.UI_CORNER_PERCENT to 70),
+            ).cornerStrength,
+        )
+        assertEquals(
+            50,
+            SettingsRepository.preferencesToSettings(
+                mutablePreferencesOf(SettingsRepository.UI_CORNER_PERCENT to 100),
+            ).cornerStrength,
+        )
+        assertEquals(
+            50,
+            SettingsRepository.preferencesToSettings(
+                mutablePreferencesOf(SettingsRepository.UI_CORNER_PERCENT to 250),
+            ).cornerStrength,
+        )
+
+        // Explicit new cornerStrength takes precedence over legacy uiCornerPercent.
+        // Yeni cornerStrength anahtarı varsa eski uiCornerPercent'ı ezer.
+        val overridden = SettingsRepository.preferencesToSettings(
+            mutablePreferencesOf(
+                SettingsRepository.UI_CORNER_PERCENT to 20,
+                SettingsRepository.CORNER_STRENGTH to 80,
+            ),
+        )
+        assertEquals(80, overridden.cornerStrength)
+    }
+
+    @Test
+    fun uiStyleDefaultsAndBounds() {
+        val defaults = SettingsRepository.preferencesToSettings(emptyPreferences())
+        assertEquals(UiStyle.EXPRESSIVE, defaults.uiStyle)
+        assertEquals(UiDensity.COMFORTABLE, defaults.density)
+        assertEquals(Settings.DEFAULT_SURFACE_OPACITY, defaults.surfaceOpacity)
+        assertEquals(true, defaults.foregroundLayersEnabled)
+        assertEquals(Settings.DEFAULT_FOREGROUND_OPACITY, defaults.foregroundOpacity)
+        assertEquals(false, defaults.layerOutline)
+        assertEquals(true, defaults.borderEnabled)
+        assertEquals(UiBorderColor.KENAR, defaults.borderColor)
+        assertEquals(1.0f, defaults.borderWidthDp, 0.001f)
+        assertEquals(true, defaults.backgroundBlurEnabled)
+        assertEquals(40, defaults.backgroundBlur)
+        assertEquals(true, defaults.shadowEnabled)
+        assertEquals(50, defaults.shadowStrength)
+        assertEquals(ShadowDirection.TOP, defaults.shadowDirection)
+        assertEquals(CornerStyle.MATERIAL, defaults.cornerStyle)
+        assertEquals(50, defaults.cornerStrength)
+        assertEquals(ButtonColorRole.PRIMARY, defaults.buttonColor)
+        assertEquals(100, defaults.containerSaturation)
+        assertEquals(100, defaults.menuOpacity)
+        assertEquals(100, defaults.sheetOpacity)
+        assertEquals(true, defaults.scrimEnabled)
+        assertEquals(50, defaults.scrimAmount)
+        assertEquals(AnimationSpeed.NORMAL, defaults.animationSpeed)
+
+        val clamped = SettingsRepository.preferencesToSettings(
+            mutablePreferencesOf(
+                SettingsRepository.UI_STYLE to "UNKNOWN",
+                SettingsRepository.UI_DENSITY to UiDensity.COMPACT.name,
+                SettingsRepository.SURFACE_OPACITY to 140,
+                SettingsRepository.FOREGROUND_OPACITY to -10,
+                SettingsRepository.BORDER_WIDTH_DP to 9.5f,
+                SettingsRepository.BACKGROUND_BLUR to 180,
+                SettingsRepository.SHADOW_STRENGTH to -5,
+                SettingsRepository.SHADOW_DIRECTION to ShadowDirection.TOP_LEFT.name,
+                SettingsRepository.CORNER_STYLE to CornerStyle.FIXED.name,
+                SettingsRepository.BUTTON_COLOR to ButtonColorRole.TERTIARY.name,
+                SettingsRepository.CONTAINER_SATURATION to 320,
+                SettingsRepository.SCRIM_AMOUNT to 95,
+                SettingsRepository.ANIMATION_SPEED to AnimationSpeed.SLOW.name,
+            ),
+        )
+        assertEquals(UiStyle.EXPRESSIVE, clamped.uiStyle)
+        assertEquals(UiDensity.COMPACT, clamped.density)
+        assertEquals(100, clamped.surfaceOpacity)
+        assertEquals(0, clamped.foregroundOpacity)
+        assertEquals(3.0f, clamped.borderWidthDp, 0.001f)
+        assertEquals(100, clamped.backgroundBlur)
+        assertEquals(0, clamped.shadowStrength)
+        assertEquals(ShadowDirection.TOP_LEFT, clamped.shadowDirection)
+        assertEquals(CornerStyle.FIXED, clamped.cornerStyle)
+        assertEquals(ButtonColorRole.TERTIARY, clamped.buttonColor)
+        assertEquals(200, clamped.containerSaturation)
+        assertEquals(80, clamped.scrimAmount)
+        assertEquals(AnimationSpeed.SLOW, clamped.animationSpeed)
     }
 
     @Test

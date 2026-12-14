@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
@@ -109,6 +110,7 @@ internal fun HomeSearchPagePill(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
+    val surfaces = RubyTheme.surfaces
     val motion = RubyTheme.motion
     val haptics = rememberRubyHaptics()
     val density = LocalDensity.current
@@ -152,8 +154,8 @@ internal fun HomeSearchPagePill(
         label = "pillPressHeight",
     )
 
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isHighlighted) colors.ton else colors.yuzey2.copy(alpha = 0.88f),
+    val backgroundBaseColor by animateColorAsState(
+        targetValue = if (isHighlighted) colors.ton else colors.yuzey2,
         animationSpec = motion.tweenSpec(120),
         label = "pillBgColor",
     )
@@ -185,7 +187,7 @@ internal fun HomeSearchPagePill(
         modifier = modifier.height(PILL_HEIGHT_PRESSED),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        RubySurface(
             modifier = Modifier
                 .height(pillHeight)
                 .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
@@ -227,10 +229,12 @@ internal fun HomeSearchPagePill(
                         },
                     )
                 },
+            role = SurfaceRole.FOREGROUND,
             shape = corners.pill,
-            color = backgroundColor,
-            border = BorderStroke(1.dp, colors.kenar.copy(alpha = 0.70f)),
-            shadowElevation = 4.dp,
+            color = backgroundBaseColor,
+            baseAlpha = if (isHighlighted) 1f else 0.88f,
+            borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.kenar.copy(alpha = 0.70f)),
+            baseShadowElevation = 4.dp,
         ) {
             Row(
                 modifier = Modifier

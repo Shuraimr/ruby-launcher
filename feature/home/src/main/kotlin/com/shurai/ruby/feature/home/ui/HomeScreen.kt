@@ -102,6 +102,8 @@ import com.shurai.ruby.core.designsystem.component.NetworkNoticeSheet
 import com.shurai.ruby.core.designsystem.component.WallpaperLabel
 import com.shurai.ruby.core.designsystem.component.rememberRetained
 import com.shurai.ruby.core.designsystem.component.toComposeShape
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
@@ -2249,6 +2251,7 @@ private fun GridFolderIconCell(
     onLongClick: (MenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
     // Tap opens from the container's own bounds (tile or box, not the label) so the open folder grows
     // out of exactly that shape. Long-press menus keep using the whole cell.
@@ -2276,16 +2279,18 @@ private fun GridFolderIconCell(
                 .padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
+            RubySurface(
                 modifier = Modifier
                     .size(iconSize)
                     .onGloballyPositioned { coords ->
                         val rect = coords.boundsInRoot()
                         containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
                     },
+                role = SurfaceRole.FOREGROUND,
                 shape = iconShape.toComposeShape(iconCornerPercent),
-                color = colors.zemin.copy(alpha = 0.50f),
-                border = BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
+                color = colors.zemin,
+                baseAlpha = 0.50f,
+                borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
             ) {
                 FolderPreviewIcons(
                     apps = slot.apps.take(9),
@@ -2347,6 +2352,7 @@ private fun GridFolderBoxCell(
     onLongClick: (MenuAnchor) -> Unit,
 ) {
     val colors = RubyTheme.colors
+    val surfaces = RubyTheme.surfaces
     val boxShape = RubyTheme.corners.shape(32.dp)
     var anchor by remember { mutableStateOf<MenuAnchor?>(null) }
     var containerAnchor by remember { mutableStateOf<MenuAnchor?>(null) }
@@ -2368,7 +2374,7 @@ private fun GridFolderBoxCell(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
+            RubySurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -2376,9 +2382,11 @@ private fun GridFolderBoxCell(
                         val rect = coords.boundsInRoot()
                         containerAnchor = MenuAnchor(rect.left, rect.top, rect.right, rect.bottom)
                     },
+                role = SurfaceRole.FOREGROUND,
                 shape = boxShape,
-                color = colors.zemin.copy(alpha = 0.50f),
-                border = BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
+                color = colors.zemin,
+                baseAlpha = 0.50f,
+                borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val boxSide = minOf(maxWidth, maxHeight)

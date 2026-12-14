@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shurai.ruby.core.designsystem.component.RubySurface
+import com.shurai.ruby.core.designsystem.component.SurfaceRole
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.feature.home.R
 
@@ -137,19 +138,25 @@ internal fun WidgetCard(
     modifier: Modifier = Modifier,
     containerColor: Color = RubyTheme.colors.yuzey2.copy(alpha = 0.94f),
     borderColor: Color = RubyTheme.colors.kenarInce,
-    contentPadding: PaddingValues = PaddingValues(WidgetDimensions.CardPadding),
+    contentPadding: PaddingValues? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val surfaces = RubyTheme.surfaces
     val shape = RubyTheme.corners.shape(WidgetDimensions.CornerRadius)
-    Surface(
-        modifier = modifier
-            .widgetPressScale()
-            .clip(shape),
+    val resolvedPadding = contentPadding ?: PaddingValues(surfaces.spacing(WidgetDimensions.CardPadding))
+    val baseAlpha = if (containerColor.alpha < 0.999f) containerColor.alpha else 0.94f
+    val borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, borderColor)
+
+    RubySurface(
+        modifier = modifier.widgetPressScale(),
+        role = SurfaceRole.FOREGROUND,
         shape = shape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        color = containerColor.copy(alpha = 1f),
+        baseAlpha = baseAlpha,
+        borderOverride = borderOverride,
+        baseShadowElevation = 2.dp,
     ) {
         val interactionModifier = if (onClick != null || onLongClick != null) {
             Modifier.combinedClickable(
@@ -163,7 +170,7 @@ internal fun WidgetCard(
             modifier = Modifier
                 .fillMaxSize()
                 .then(interactionModifier)
-                .padding(contentPadding),
+                .padding(resolvedPadding),
         ) {
             content()
         }
@@ -290,11 +297,12 @@ internal fun WidgetAllowPillButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val (btnContainer, btnContent) = RubyTheme.surfaces.buttonColors(colors)
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
             .clip(RubyTheme.corners.pill)
-            .background(colors.vurgu)
+            .background(btnContainer)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
@@ -303,7 +311,7 @@ internal fun WidgetAllowPillButton(
             text = stringResource(R.string.widget_action_allow),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = colors.vurguUstu,
+            color = btnContent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

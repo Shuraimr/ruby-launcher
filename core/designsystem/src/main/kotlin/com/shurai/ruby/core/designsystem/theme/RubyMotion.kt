@@ -15,19 +15,23 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
+import com.shurai.ruby.core.model.UiStyle
 import kotlin.math.roundToInt
 
 /**
  * [animationsEnabled] is false when ANIMATOR_DURATION_SCALE is 0 OR the user chose AnimationSpeed.OFF.
- * Then every spec snaps immediately. When enabled, durations are scaled by [speedMultiplier] (1.0 or 0.6).
+ * Then every spec snaps immediately. When enabled, durations are scaled by [speedMultiplier] (1.5, 1.0 or 0.6),
+ * and [uiStyle] switches between springy Expressive motion and standard-easing Classic motion.
  *
  * ANIMATOR_DURATION_SCALE 0 ise veya kullanıcı AnimationSpeed.OFF seçtiyse [animationsEnabled] false olur;
- * her animasyon anında biter. Açıkken süreler [speedMultiplier] (1.0 veya 0.6) ile çarpılır.
+ * her animasyon anında biter. Açıkken süreler [speedMultiplier] (1,5, 1,0 veya 0,6) ile çarpılır ve
+ * [uiStyle] yaylı İfadeli hareket ile standart eğrili Klasik hareket arasında seçim yapar.
  */
 @Immutable
 class RubyMotion(
     val animationsEnabled: Boolean,
     val speedMultiplier: Float = if (animationsEnabled) 1f else 0f,
+    val uiStyle: UiStyle = UiStyle.EXPRESSIVE,
 ) {
     val easing: Easing = FastOutSlowInEasing
 
@@ -47,17 +51,21 @@ class RubyMotion(
             snap()
         }
 
-    /** Context menu / popup enter (180 ms, EaseCikis). / Bağlam menüsü açılışı (180 ms, EaseCikis). */
-    fun <T> menuEnter(): FiniteAnimationSpec<T> = tweenSpec(MENU, EaseCikis)
+    /** Context menu / popup enter (180 ms; EaseCikis in Expressive, standard easing in Classic). / Bağlam menüsü açılışı. */
+    fun <T> menuEnter(): FiniteAnimationSpec<T> =
+        tweenSpec(MENU, if (uiStyle == UiStyle.CLASSIC) FastOutSlowInEasing else EaseCikis)
 
-    /** Context menu / popup exit (130 ms, EaseGiris). / Bağlam menüsü kapanışı (130 ms, EaseGiris). */
-    fun <T> menuExit(): FiniteAnimationSpec<T> = tweenSpec(CIKIS, EaseGiris)
+    /** Context menu / popup exit (130 ms, EaseGiris / standard). / Bağlam menüsü kapanışı. */
+    fun <T> menuExit(): FiniteAnimationSpec<T> =
+        tweenSpec(CIKIS, if (uiStyle == UiStyle.CLASSIC) FastOutSlowInEasing else EaseGiris)
 
-    /** Bottom sheet enter (280 ms, EaseAc: soft landing, no overshoot). / Alt sayfa açılışı (280 ms, EaseAc: yumuşak iniş). */
-    fun <T> sheetEnter(): FiniteAnimationSpec<T> = tweenSpec(SAYFA, EaseAc)
+    /** Bottom sheet enter (280 ms; EaseAc in Expressive, standard easing in Classic). / Alt sayfa açılışı. */
+    fun <T> sheetEnter(): FiniteAnimationSpec<T> =
+        tweenSpec(SAYFA, if (uiStyle == UiStyle.CLASSIC) FastOutSlowInEasing else EaseAc)
 
-    /** Bottom sheet exit (280×0.65 = 182 ms, EaseGiris). / Alt sayfa kapanışı (280×0.65 = 182 ms, EaseGiris). */
-    fun <T> sheetExit(): FiniteAnimationSpec<T> = tweenSpec(SAYFA_CIKIS, EaseGiris)
+    /** Bottom sheet exit (280×0.65 = 182 ms). / Alt sayfa kapanışı. */
+    fun <T> sheetExit(): FiniteAnimationSpec<T> =
+        tweenSpec(SAYFA_CIKIS, if (uiStyle == UiStyle.CLASSIC) FastOutSlowInEasing else EaseGiris)
 
     /** Scrim fade-in (180 ms linear). / Perde açılışı (180 ms doğrusal). */
     fun <T> scrimEnter(): FiniteAnimationSpec<T> = tweenSpec(MENU, LinearEasing)
@@ -65,19 +73,24 @@ class RubyMotion(
     /** Scrim fade-out (130 ms linear). / Perde kapanışı (130 ms doğrusal). */
     fun <T> scrimExit(): FiniteAnimationSpec<T> = tweenSpec(CIKIS, LinearEasing)
 
-    /** Expressive reaction bounce (300 ms, EaseYay). / Tepki yaylanması (300 ms, EaseYay). */
-    fun <T> popSpec(): FiniteAnimationSpec<T> = tweenSpec(POP, EaseYay)
+    /** Reaction bounce (300 ms; EaseYay in Expressive, standard easing in Classic). / Tepki animasyonu. */
+    fun <T> popSpec(): FiniteAnimationSpec<T> =
+        tweenSpec(POP, if (uiStyle == UiStyle.CLASSIC) FastOutSlowInEasing else EaseYay)
 
     fun <T> springSpec(): AnimationSpec<T> =
-        if (animationsEnabled && speedMultiplier > 0f) {
-            val stiffness = if (speedMultiplier < 1f) {
-                Spring.StiffnessMedium
-            } else {
-                Spring.StiffnessMediumLow
+        if (!animationsEnabled || speedMultiplier <= 0f) {
+            snap()
+        } else if (uiStyle == UiStyle.CLASSIC) {
+            // Classic style replaces springs with standard easing curves.
+            // Klasik stil yaylar yerine standart easing eğrileri kullanır.
+            tweenSpec(ORTA, FastOutSlowInEasing)
+        } else {
+            val stiffness = when {
+                speedMultiplier < 1f -> Spring.StiffnessMedium
+                speedMultiplier > 1f -> Spring.StiffnessLow
+                else -> Spring.StiffnessMediumLow
             }
             spring(dampingRatio = SPRING_DAMPING, stiffness = stiffness)
-        } else {
-            snap()
         }
 
     companion object {

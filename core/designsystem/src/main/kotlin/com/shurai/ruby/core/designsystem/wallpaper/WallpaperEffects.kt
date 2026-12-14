@@ -36,6 +36,55 @@ private const val PAGE_STEP_RATIO = 0.25f
 private const val MAX_PAGE_SHIFT_RATIO = 0.50f
 
 /**
+ * Pure scroll scale and horizontal offset ratio shared between live wallpaper rendering and
+ * the static pre-blurred backdrop so surfaces track parallax/page motion identically.
+ *
+ * Canlı duvar kâğıdı çizimi ile statik ön-bulanık arka planın paylaştığı saf kaydırma ölçeği
+ * ve yatay kayma oranı; yüzeyler paralaks/sayfa hareketini birebir izler.
+ */
+data class WallpaperScrollTransform(
+    val scrollScale: Float,
+    val scrollOffsetRatio: Float,
+)
+
+/**
+ * Computes [WallpaperScrollTransform] for the given scroll mode, page count and normalized progress.
+ * Verilen kaydırma kipi, sayfa sayısı ve normalleştirilmiş ilerleme için [WallpaperScrollTransform] hesaplar.
+ */
+fun computeWallpaperScrollTransform(
+    scrollMode: WallpaperScrollMode,
+    scrollProgress: Float,
+    pageProgress: Float,
+    pageCount: Int,
+): WallpaperScrollTransform {
+    val safePageCount = pageCount.coerceAtLeast(1)
+    return when (scrollMode) {
+        WallpaperScrollMode.FIXED -> WallpaperScrollTransform(
+            scrollScale = 1f,
+            scrollOffsetRatio = 0f,
+        )
+
+        WallpaperScrollMode.PARALLAX -> {
+            val transitions = (safePageCount - 1).coerceAtLeast(0)
+            val totalShiftRatio = (PARALLAX_SPEED_RATIO * transitions).coerceAtMost(MAX_PARALLAX_SHIFT_RATIO)
+            WallpaperScrollTransform(
+                scrollScale = 1f + totalShiftRatio,
+                scrollOffsetRatio = (0.5f - scrollProgress.coerceIn(0f, 1f)) * totalShiftRatio,
+            )
+        }
+
+        WallpaperScrollMode.PAGE -> {
+            val transitions = (safePageCount - 1).coerceAtLeast(0)
+            val totalShiftRatio = (PAGE_STEP_RATIO * transitions).coerceAtMost(MAX_PAGE_SHIFT_RATIO)
+            WallpaperScrollTransform(
+                scrollScale = 1f + totalShiftRatio,
+                scrollOffsetRatio = (0.5f - pageProgress.coerceIn(0f, 1f)) * totalShiftRatio,
+            )
+        }
+    }
+}
+
+/**
  * Applies zoom, normalized pan offset, horizontal scroll mode (Fixed / Parallax / Page) and
  * API 31+ GPU RenderEffect blur (up to 40 dp) in the draw phase only.
  *
@@ -66,29 +115,15 @@ internal fun Modifier.wallpaperTransformAndBlur(
         label = "wallpaperPageStep",
     )
 
-    val scrollScale: Float
-    val scrollOffsetRatio: Float
-    when (adjustments.scrollMode) {
-        WallpaperScrollMode.FIXED -> {
-            scrollScale = 1f
-            scrollOffsetRatio = 0f
-        }
-
-        WallpaperScrollMode.PARALLAX -> {
-            val transitions = (safePageCount - 1).coerceAtLeast(0)
-            val totalShiftRatio = (PARALLAX_SPEED_RATIO * transitions).coerceAtMost(MAX_PARALLAX_SHIFT_RATIO)
-            scrollScale = 1f + totalShiftRatio
-            scrollOffsetRatio = (0.5f - scrollProgress.coerceIn(0f, 1f)) * totalShiftRatio
-        }
-
-        WallpaperScrollMode.PAGE -> {
-            val transitions = (safePageCount - 1).coerceAtLeast(0)
-            val totalShiftRatio = (PAGE_STEP_RATIO * transitions).coerceAtMost(MAX_PAGE_SHIFT_RATIO)
-            scrollScale = 1f + totalShiftRatio
-            val effectiveProgress = if (motion.animationsEnabled) animatedPageProgress else targetPageProgress
-            scrollOffsetRatio = (0.5f - effectiveProgress) * totalShiftRatio
-        }
-    }
+    val effectivePageProgress = if (motion.animationsEnabled) animatedPageProgress else targetPageProgress
+    val scrollTransform = computeWallpaperScrollTransform(
+        scrollMode = adjustments.scrollMode,
+        scrollProgress = scrollProgress,
+        pageProgress = effectivePageProgress,
+        pageCount = safePageCount,
+    )
+    val scrollScale = scrollTransform.scrollScale
+    val scrollOffsetRatio = scrollTransform.scrollOffsetRatio
 
     val zoom = adjustments.zoom.coerceIn(Settings.MIN_WALLPAPER_ZOOM, Settings.MAX_WALLPAPER_ZOOM)
     val offsetX = adjustments.offsetX.coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET)
@@ -176,4 +211,25 @@ internal fun downscaleBlurBitmap(source: Bitmap, blurPercent: Int): Bitmap {
     } finally {
         if (small !== source) small.recycle()
     }
+}
+
+/**
+ * Two-pass bilinear downscale blur for 1/4-resolution static backdrop copies: smooths bilinear
+ * grid artifacts on small bitmaps while keeping generation under a couple of milliseconds.
+ *
+ * 1/4 çözünürlüklü statik arka plan kopyaları için iki geçişli küçültme bulanıklığı: küçük
+ * bitmap'lerde çift doğrusal izleri yumuşatır ve üretimi birkaç milisaniye içinde tutar.
+ */
+internal fun downscaleBlurBackdropBitmap(source: Bitmap, blurPercent: Int): Bitmap {
+    val clamped = blurPercent.coerceIn(Settings.MIN_BACKGROUND_BLUR, Settings.MAX_BACKGROUND_BLUR)
+    if (clamped <= 0 || source.width <= 2 || source.height <= 2) return source
+    // First pass drives the main radius; second lighter pass softens pixel blocks into frosted glass.
+    // İlk geçiş ana yarıçapı belirler; ikinci hafif geçiş piksel bloklarını buzlu cam gibi yumuşatır.
+    val primaryStrength = (clamped * 0.88f + 12f).roundToInt().coerceIn(1, 100)
+    val pass1 = downscaleBlurBitmap(source, primaryStrength)
+    val secondaryStrength = (clamped * 0.55f).roundToInt().coerceIn(0, 100)
+    if (secondaryStrength <= 0) return pass1
+    val pass2 = downscaleBlurBitmap(pass1, secondaryStrength)
+    if (pass1 !== source && pass1 !== pass2) pass1.recycle()
+    return pass2
 }

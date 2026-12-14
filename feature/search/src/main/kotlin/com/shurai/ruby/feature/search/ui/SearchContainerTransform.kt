@@ -78,6 +78,7 @@ fun SearchContainerTransform(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
+    val surfaces = RubyTheme.surfaces
     val motion = RubyTheme.motion
     val density = LocalDensity.current
     val currentOnExitFinished by rememberUpdatedState(onExitFinished)
@@ -125,8 +126,8 @@ fun SearchContainerTransform(
 
     val targetMidCornerPx = with(density) { corners.dp(28.dp).toPx() }
     val borderPx = with(density) { 1.dp.toPx() }
-    val sourceBgColor = colors.yuzey2.copy(alpha = 0.88f)
-    val targetBgColor = colors.yuzey1
+    val sourceBgColor = colors.yuzey2.copy(alpha = surfaces.effectiveForegroundAlpha(0.88f))
+    val targetBgColor = colors.yuzey1.copy(alpha = surfaces.surfaceOpacity)
     val borderColor = colors.kenar.copy(alpha = 0.70f)
     val geometry = remember { SearchMorphGeometry() }
 

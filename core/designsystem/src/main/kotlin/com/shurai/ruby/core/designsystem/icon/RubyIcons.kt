@@ -578,6 +578,28 @@ object RubyIcons {
                 "M12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z",
         )
     }
+
+    val Remove: ImageVector by lazy {
+        icon("Remove", "M19,13H5v-2h14v2z")
+    }
+
+    val Replay: ImageVector by lazy {
+        icon(
+            "Replay",
+            "M12,5V1L7,6l5,5V7c3.31,0 6,2.69 6,6s-2.69,6 -6,6 -6,-2.69 -6,-6H4c0,4.42 3.58,8 8,8s8,-3.58 8,-8 -3.58,-8 -8,-8z",
+        )
+    }
+
+    val ArrowDropDown: ImageVector by lazy {
+        icon("ArrowDropDown", "M7,10l5,5 5,-5z")
+    }
+
+    val Tune: ImageVector by lazy {
+        icon(
+            "Tune",
+            "M3,17v2h6v-2H3zM3,5v2h10V5H3zm10,16v-2h8v-2h-8v-2h-2v6h2zM7,9v2H3v2h4v2h2V9H7zm14,4v-2H11v2h10zm-6,-4h2V7h4V5h-4V3h-2v6z",
+        )
+    }
 }
 
 private fun icon(name: String, pathData: String): ImageVector =

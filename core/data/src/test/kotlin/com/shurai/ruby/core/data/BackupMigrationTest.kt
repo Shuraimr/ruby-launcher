@@ -26,7 +26,7 @@ class BackupMigrationTest {
             iconStyle = IconStyle.TONAL,
             iconShape = IconShape.ROUNDED,
             iconCornerPercent = 18,
-            uiCornerPercent = 40,
+            cornerStrength = 20,
         )
         val json = BackupRepository.serializeBackup(original, HomeLayout(items = emptyList()), appVersion = "0.3.2")
         val inspected = BackupRepository.parseAndInspectBackup(json, installed = emptyList())
@@ -36,7 +36,7 @@ class BackupMigrationTest {
         assertEquals(IconStyle.TONAL, restored.iconStyle)
         assertEquals(IconShape.ROUNDED, restored.iconShape)
         assertEquals(18, restored.iconCornerPercent)
-        assertEquals(40, restored.uiCornerPercent)
+        assertEquals(20, restored.cornerStrength)
     }
 
     @Test
@@ -59,7 +59,7 @@ class BackupMigrationTest {
         assertEquals(IconStyle.ORIGINAL, settings.iconStyle)
         assertEquals(IconShape.ROUNDED, settings.iconShape)
         assertEquals(50, settings.iconCornerPercent)
-        assertEquals(100, settings.uiCornerPercent)
+        assertEquals(50, settings.cornerStrength)
     }
 
     @Test
@@ -118,7 +118,7 @@ class BackupMigrationTest {
         assertEquals(IconStyle.DEPTH, settings.iconStyle)
         assertEquals(IconShape.ROUNDED, settings.iconShape)
         assertEquals(50, settings.iconCornerPercent)
-        assertEquals(0, settings.uiCornerPercent)
+        assertEquals(0, settings.cornerStrength)
     }
 
     @Test
