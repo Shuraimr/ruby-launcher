@@ -48,6 +48,9 @@ fun PhotoWallpaper(
     dark: Boolean = RubyTheme.isDark,
     adjustments: WallpaperAdjustments = WallpaperAdjustments.NONE,
     scrollProgress: Float = 0.5f,
+    // When given, read at draw time instead of [scrollProgress] (no recomposition while swiping).
+    // Verilirse [scrollProgress] yerine çizim anında okunur (kaydırırken yeniden oluşturma yok).
+    scrollProgressProvider: (() -> Float)? = null,
     currentPage: Int = 0,
     pageCount: Int = 1,
 ) {
@@ -99,7 +102,7 @@ fun PhotoWallpaper(
                     .matchParentSize()
                     .wallpaperTransformAndBlur(
                         adjustments = adjustments,
-                        scrollProgress = scrollProgress,
+                        scrollProgress = scrollProgressProvider ?: { scrollProgress },
                         currentPage = currentPage,
                         pageCount = pageCount,
                         applyBlur = !useLegacyBlur,

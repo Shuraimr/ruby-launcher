@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -144,11 +145,22 @@ data class RubyBackdropState(
     val bitmapHeight: Int,
     val rootWidthPx: Float,
     val rootHeightPx: Float,
-    val scrollOffsetRatio: Float = 0f,
-    val scrollScale: Float = 1f,
     val rootOriginX: Float = 0f,
     val rootOriginY: Float = 0f,
-)
+    // Parallax changes every frame while swiping. It is read through this lambda at draw time
+    // only, so a swipe never recomposes the tree under LocalBackdrop (a static local: a new value
+    // would recompose everything below it, which was the main FPS drop).
+    // Paralaks kaydırırken her karede değişir. Yalnızca çizim anında bu lambda ile okunur; böylece
+    // kaydırma LocalBackdrop altındaki ağacı yeniden oluşturmaz (statik yerel: yeni değer altındaki
+    // her şeyi yeniden oluştururdu, FPS düşüşünün ana sebebi buydu).
+    val scroll: () -> WallpaperScrollTransform = NoScroll,
+) {
+    val scrollOffsetRatio: Float get() = scroll().scrollOffsetRatio
+    val scrollScale: Float get() = scroll().scrollScale
+}
+
+private val NoScrollTransform = WallpaperScrollTransform(scrollScale = 1f, scrollOffsetRatio = 0f)
+private val NoScroll: () -> WallpaperScrollTransform = { NoScrollTransform }
 
 val LocalBackdrop = staticCompositionLocalOf<RubyBackdropState?> { null }
 
@@ -174,7 +186,7 @@ fun rememberWallpaperBackdrop(
     backgroundBlur: Int,
     rootWidthPx: Int,
     rootHeightPx: Int,
-    scrollProgress: Float = 0.5f,
+    scrollProgress: () -> Float = { 0.5f },
     currentPage: Int = 0,
     pageCount: Int = 1,
 ): RubyBackdropState? {
@@ -192,18 +204,26 @@ fun rememberWallpaperBackdrop(
     } else {
         (currentPage.toFloat() / (safePageCount - 1).toFloat()).coerceIn(0f, 1f)
     }
-    val animatedPageProgress by animateFloatAsState(
+    val animatedPageProgress = animateFloatAsState(
         targetValue = targetPageProgress,
         animationSpec = motion.tweenSpec(RubyMotion.ORTA),
         label = "backdropPageStep",
     )
-    val effectivePageProgress = if (motion.animationsEnabled) animatedPageProgress else targetPageProgress
-    val scrollTransform = computeWallpaperScrollTransform(
-        scrollMode = adjustments.scrollMode,
-        scrollProgress = scrollProgress,
-        pageProgress = effectivePageProgress,
-        pageCount = safePageCount,
-    )
+    val animationsEnabled = motion.animationsEnabled
+    val scrollMode = adjustments.scrollMode
+    val latestScrollProgress by rememberUpdatedState(scrollProgress)
+    // Built once per mode/page count; every state it reads is read lazily inside (draw time).
+    // Mod/sayfa sayısı başına bir kez kurulur; okuduğu durumlar içeride, çizim anında okunur.
+    val scroll = remember(scrollMode, safePageCount, animationsEnabled, targetPageProgress) {
+        {
+            computeWallpaperScrollTransform(
+                scrollMode = scrollMode,
+                scrollProgress = latestScrollProgress(),
+                pageProgress = if (animationsEnabled) animatedPageProgress.value else targetPageProgress,
+                pageCount = safePageCount,
+            )
+        }
+    }
 
     val active = backgroundBlurEnabled &&
         backgroundBlur > 0 &&
@@ -273,15 +293,16 @@ fun rememberWallpaperBackdrop(
     val img = imageBitmap
     if (!active || bmp == null || bmp.isRecycled || img == null) return null
 
-    return RubyBackdropState(
-        image = img,
-        bitmapWidth = bmp.width,
-        bitmapHeight = bmp.height,
-        rootWidthPx = rootWidthPx.toFloat(),
-        rootHeightPx = rootHeightPx.toFloat(),
-        scrollOffsetRatio = scrollTransform.scrollOffsetRatio,
-        scrollScale = scrollTransform.scrollScale,
-    )
+    return remember(img, bmp.width, bmp.height, rootWidthPx, rootHeightPx, scroll) {
+        RubyBackdropState(
+            image = img,
+            bitmapWidth = bmp.width,
+            bitmapHeight = bmp.height,
+            rootWidthPx = rootWidthPx.toFloat(),
+            rootHeightPx = rootHeightPx.toFloat(),
+            scroll = scroll,
+        )
+    }
 }
 
 /**
@@ -324,10 +345,9 @@ fun createStaticBackdropState(
         bitmapHeight = bmp.height,
         rootWidthPx = rootWidthPx.toFloat(),
         rootHeightPx = rootHeightPx.toFloat(),
-        scrollOffsetRatio = scrollOffsetRatio,
-        scrollScale = scrollScale,
         rootOriginX = rootOriginX,
         rootOriginY = rootOriginY,
+        scroll = { WallpaperScrollTransform(scrollScale = scrollScale, scrollOffsetRatio = scrollOffsetRatio) },
     )
     return bmp to state
 }

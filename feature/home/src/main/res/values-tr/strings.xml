@@ -34,6 +34,8 @@
     <string name="folder_size_large">Büyük</string>
     <string name="folder_name_placeholder">Klasör adı</string>
     <string name="folder_add_app">Uygulama ekle</string>
+    <string name="folder_edit">Klasörü düzenle</string>
+    <string name="folder_add_app_short">Ekle</string>
     <string name="folder_add_app_title">Klasöre uygulama ekle</string>
     <string name="folder_add_app_empty">Tüm uygulamalar zaten bu klasörde</string>
 
@@ -203,4 +205,8 @@
     <!-- Depolama widget'ı (H3) -->
     <string name="widget_storage_label">Depolama</string>
     <string name="widget_storage_gb_pair">%1$d / %2$d GB</string>
+    <plurals name="home_folder_app_count">
+        <item quantity="one">%d uygulama</item>
+        <item quantity="other">%d uygulama</item>
+    </plurals>
 </resources>

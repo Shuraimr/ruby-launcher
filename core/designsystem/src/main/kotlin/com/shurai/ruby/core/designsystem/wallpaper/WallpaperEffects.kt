@@ -5,6 +5,8 @@
 // kaydırma/yakınlaştırma, paralaks/sayfa adımı, API 31+ RenderEffect bulanıklık, doygunluk ve karartma.
 package com.shurai.ruby.core.designsystem.wallpaper
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
 import android.graphics.Bitmap
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader as AndroidShader
@@ -94,7 +96,7 @@ fun computeWallpaperScrollTransform(
 @Composable
 internal fun Modifier.wallpaperTransformAndBlur(
     adjustments: WallpaperAdjustments,
-    scrollProgress: Float,
+    scrollProgress: () -> Float,
     currentPage: Int,
     pageCount: Int,
     applyBlur: Boolean = true,
@@ -109,21 +111,18 @@ internal fun Modifier.wallpaperTransformAndBlur(
     } else {
         (currentPage.toFloat() / (safePageCount - 1).toFloat()).coerceIn(0f, 1f)
     }
-    val animatedPageProgress by animateFloatAsState(
+    // Kept as State and read only inside graphicsLayer {} below: swiping and the page-step
+    // animation then only re-run the layer block, never recomposition.
+    // State olarak tutulur ve yalnızca aşağıdaki graphicsLayer {} içinde okunur: kaydırma ve sayfa
+    // adımı animasyonu yalnızca katman bloğunu yeniden çalıştırır, yeniden oluşturma olmaz.
+    val animatedPageProgress = animateFloatAsState(
         targetValue = targetPageProgress,
         animationSpec = motion.tweenSpec(RubyMotion.ORTA),
         label = "wallpaperPageStep",
     )
-
-    val effectivePageProgress = if (motion.animationsEnabled) animatedPageProgress else targetPageProgress
-    val scrollTransform = computeWallpaperScrollTransform(
-        scrollMode = adjustments.scrollMode,
-        scrollProgress = scrollProgress,
-        pageProgress = effectivePageProgress,
-        pageCount = safePageCount,
-    )
-    val scrollScale = scrollTransform.scrollScale
-    val scrollOffsetRatio = scrollTransform.scrollOffsetRatio
+    val animationsEnabled = motion.animationsEnabled
+    val scrollMode = adjustments.scrollMode
+    val latestScrollProgress by rememberUpdatedState(scrollProgress)
 
     val zoom = adjustments.zoom.coerceIn(Settings.MIN_WALLPAPER_ZOOM, Settings.MAX_WALLPAPER_ZOOM)
     val offsetX = adjustments.offsetX.coerceIn(Settings.MIN_WALLPAPER_OFFSET, Settings.MAX_WALLPAPER_OFFSET)
@@ -133,33 +132,46 @@ internal fun Modifier.wallpaperTransformAndBlur(
     // Reserve slight extra scale when panned at 1x zoom so dragging never reveals empty edges.
     // 1x yakınlaştırmada kaydırırken boş kenar görünmemesi için küçük bir ek ölçek ayır.
     val panReserve = max(abs(offsetX), abs(offsetY)) * 0.25f
-    val effectiveScale = maxOf(zoom, scrollScale, 1f + panReserve)
+    val blurActive = applyBlur && blurPercent > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val needsLayer = effectiveScale != 1f ||
+    // The blur RenderEffect is built once per radius, not on every frame of a swipe.
+    // Bulanıklık RenderEffect'i her kaydırma karesinde değil, yarıçap başına bir kez kurulur.
+    val renderEffect = remember(blurActive, blurPercent, maxBlurPx) {
+        val radiusPx = (blurPercent / 100f) * maxBlurPx
+        if (blurActive && radiusPx >= 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AndroidRenderEffect
+                .createBlurEffect(radiusPx, radiusPx, AndroidShader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
+
+    val needsLayer = zoom != 1f ||
         offsetX != 0f ||
         offsetY != 0f ||
-        scrollOffsetRatio != 0f ||
-        (applyBlur && blurPercent > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        scrollMode != WallpaperScrollMode.FIXED ||
+        renderEffect != null
 
     if (!needsLayer) return this
 
     return this.graphicsLayer {
+        val scrollTransform = computeWallpaperScrollTransform(
+            scrollMode = scrollMode,
+            scrollProgress = latestScrollProgress(),
+            pageProgress = if (animationsEnabled) animatedPageProgress.value else targetPageProgress,
+            pageCount = safePageCount,
+        )
+        val effectiveScale = maxOf(zoom, scrollTransform.scrollScale, 1f + panReserve)
         scaleX = effectiveScale
         scaleY = effectiveScale
         val maxTx = (effectiveScale - 1f) * size.width * 0.5f
         val maxTy = (effectiveScale - 1f) * size.height * 0.5f
-        val tx = offsetX * maxTx + scrollOffsetRatio * size.width
+        val tx = offsetX * maxTx + scrollTransform.scrollOffsetRatio * size.width
         val ty = offsetY * maxTy
         translationX = tx.coerceIn(-maxTx, maxTx)
         translationY = ty.coerceIn(-maxTy, maxTy)
-        if (applyBlur && blurPercent > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val radiusPx = (blurPercent / 100f) * maxBlurPx
-            if (radiusPx >= 0.5f) {
-                renderEffect = AndroidRenderEffect
-                    .createBlurEffect(radiusPx, radiusPx, AndroidShader.TileMode.CLAMP)
-                    .asComposeRenderEffect()
-            }
-        }
+        this.renderEffect = renderEffect
     }
 }
 

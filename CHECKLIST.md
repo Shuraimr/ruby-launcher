@@ -17,6 +17,12 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
 - [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
 
+## v0.4.13: performans, çekmece, yeni klasör (2026-12-14, telefonda doğrulanmadı)
+- [ ] Sayfa kaydırmada FPS düzeldi (önce medyan 18 ms/kare; hedef ≤8,3 ms, `dumpsys gfxinfo` ile ölç)
+- [ ] Çekmece alt paneli tüm ekranı kaplamıyor, arama alanı altta
+- [ ] Klasör camı: kapalı ve açık aynı malzeme, temiz renk; başlık + "N uygulama"
+- [ ] Kalem düğmesi → düzenleme modu: ad değiştirme ve "+ Ekle" hücresi; onayla çıkış
+
 ## v0.4.12: düzeltmeler (2026-12-14, telefonda doğrulanmadı)
 - [ ] Düzenleme modu yuvarlak düğmelerinde simge ortada
 - [ ] Katman kenarı açıkken ayar grubu köşelerinde kenar kesintisiz

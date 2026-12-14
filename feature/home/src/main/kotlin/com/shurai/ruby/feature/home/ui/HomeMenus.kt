@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +67,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -627,15 +629,11 @@ internal fun HomeFolderOverlay(
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    // Readability drop shadow applied to all home & folder icon labels in both light and dark themes (F1).
-    // Hem açık hem koyu temada tüm ana ekran ve klasör simge adlarına uygulanan okunurluk gölgesi (F1).
-    val labelShadow = remember(density) {
-        Shadow(
-            color = Color.Black.copy(alpha = 0.55f),
-            offset = Offset(0f, with(density) { 1.dp.toPx() }),
-            blurRadius = with(density) { 4.dp.toPx() },
-        )
-    }
+    // Inside the open card the labels sit on the card's own material, not on the wallpaper, so they
+    // need no drop shadow (the shadow made them look smudged on the glass).
+    // Açık kartta adlar duvar kâğıdının değil kartın kendi malzemesinin üstünde durur; gölge gerekmez
+    // (gölge camın üstünde onları lekeli gösteriyordu).
+    val labelShadow: Shadow? = null
 
     fun commitRename() {
         editing = false
@@ -675,7 +673,7 @@ internal fun HomeFolderOverlay(
                     indication = null,
                     onClick = {},
                 )
-                .padding(top = 20.dp, bottom = 18.dp),
+                .padding(top = 22.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Centered 20 sp SemiBold title; tap to edit inline.
@@ -683,7 +681,7 @@ internal fun HomeFolderOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -738,33 +736,67 @@ internal fun HomeFolderOverlay(
                         )
                     }
                 } else {
-                    Text(
-                        text = folder.name.ifBlank { untitled },
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.yazi,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .clip(RubyTheme.corners.shape(10.dp))
-                            .then(
-                                if (!layoutLocked) {
-                                    Modifier.clickable(role = Role.Button) { editing = true }
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                    // Title stays centred; the edit button sits at the end and opens folder edit mode
+                    // (rename + add apps). The title itself is no longer a hidden tap target.
+                    // Başlık ortada kalır; düzenle düğmesi sağda durur ve klasör düzenleme modunu açar
+                    // (ad + uygulama ekleme). Başlığın kendisi artık gizli bir dokunma hedefi değil.
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = folder.name.ifBlank { untitled },
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.yazi,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 48.dp, vertical = 4.dp),
+                        )
+                        if (!layoutLocked) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) {
+                                        haptics.tick()
+                                        editing = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = RubyIcons.Edit,
+                                    contentDescription = stringResource(R.string.folder_edit),
+                                    tint = colors.yazi2,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            // Quiet count under the title: tells what is inside without competing with the name.
+            // Başlığın altında sakin sayı: adla yarışmadan içeride ne olduğunu söyler.
+            if (!editing) {
+                Text(
+                    text = pluralStringResource(R.plurals.home_folder_app_count, folder.apps.size, folder.apps.size),
+                    fontSize = 13.sp,
+                    color = colors.yazi2,
+                    maxLines = 1,
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
 
             // Scrollable 4-column app grid; labels are always visible inside an open folder.
             // Kaydırılabilir 4 sütunlu simge ızgarası; açık klasörde etiketler her zaman görünür.
-            val rows = folder.apps.chunked(4)
+            // In edit mode a "+" cell follows the last app: adding lives where the apps are.
+            // Düzenleme modunda son uygulamanın ardından "+" hücresi gelir: ekleme uygulamaların yanında.
+            val cells: List<AppEntry?> = if (editing) folder.apps + listOf<AppEntry?>(null) else folder.apps
+            val rows = cells.chunked(4)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -780,11 +812,20 @@ internal fun HomeFolderOverlay(
                     ) {
                         for (col in 0 until 4) {
                             val entry = rowApps.getOrNull(col)
+                            val isAddCell = entry == null && col < rowApps.size
                             Box(
                                 modifier = Modifier.weight(1f),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (entry != null) {
+                                if (isAddCell) {
+                                    FolderAddAppCell(
+                                        iconSize = iconSize,
+                                        onClick = {
+                                            haptics.tick()
+                                            onAddAppClick()
+                                        },
+                                    )
+                                } else if (entry != null) {
                                     FolderAppIconCell(
                                         entry = entry,
                                         iconStyle = iconStyle,
@@ -803,36 +844,72 @@ internal fun HomeFolderOverlay(
                 }
             }
 
-            if (!layoutLocked) {
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RubyTheme.corners.pill)
-                        .background(colors.yuzey3)
-                        .clickable(role = Role.Button) {
-                            haptics.tick()
-                            onAddAppClick()
-                        }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = RubyIcons.Add,
-                        contentDescription = null,
-                        tint = colors.yazi,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.folder_add_app),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.yazi,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
+    }
+}
+
+/**
+ * Dashed-outline "+" tile shown after the apps in folder edit mode; same size as an app icon so the
+ * grid keeps its rhythm.
+ * Klasör düzenleme modunda uygulamaların ardından gelen kesik çizgili "+" kutusu; ızgara ritmi
+ * bozulmasın diye bir uygulama simgesiyle aynı boyda.
+ */
+@Composable
+private fun FolderAddAppCell(
+    iconSize: Dp,
+    onClick: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val shape = RubyTheme.corners.shape(16.dp)
+    val density = LocalDensity.current
+    Column(
+        modifier = Modifier
+            .clip(RubyTheme.corners.shape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(iconSize)
+                .drawBehind {
+                    val stroke = with(density) { 1.5.dp.toPx() }
+                    val dash = with(density) { 5.dp.toPx() }
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        when (outline) {
+                            is androidx.compose.ui.graphics.Outline.Rounded -> addRoundRect(outline.roundRect)
+                            is androidx.compose.ui.graphics.Outline.Rectangle -> addRect(outline.rect)
+                            is androidx.compose.ui.graphics.Outline.Generic -> addPath(outline.path)
+                        }
+                    }
+                    drawPath(
+                        path = path,
+                        color = colors.yazi.copy(alpha = 0.35f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = stroke,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.8f)),
+                        ),
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = RubyIcons.Add,
+                contentDescription = null,
+                tint = colors.yazi,
+                modifier = Modifier.size(iconSize * 0.42f),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.folder_add_app_short),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.yazi2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -979,7 +1056,9 @@ private fun FolderAppIconCell(
         onClick = onClick,
         onLongClick = { anchor?.let(onLongClick) },
         showLabel = true,
-        onWallpaper = true,
+        // On the folder card, not on the wallpaper: plain label colour, no wallpaper shadow.
+        // Duvar kâğıdında değil klasör kartında: düz ad rengi, duvar kâğıdı gölgesi yok.
+        onWallpaper = false,
         iconShape = iconShape,
         cornerPercent = iconCornerPercent,
         iconSize = iconSize,

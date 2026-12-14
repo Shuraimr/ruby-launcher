@@ -2288,8 +2288,8 @@ private fun GridFolderIconCell(
                     },
                 role = SurfaceRole.FOREGROUND,
                 shape = iconShape.toComposeShape(iconCornerPercent),
-                color = colors.zemin,
-                baseAlpha = 0.50f,
+                color = colors.yuzey2,
+                baseAlpha = FOLDER_GLASS_ALPHA,
                 borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
             ) {
                 FolderPreviewIcons(
@@ -2384,8 +2384,8 @@ private fun GridFolderBoxCell(
                     },
                 role = SurfaceRole.FOREGROUND,
                 shape = boxShape,
-                color = colors.zemin,
-                baseAlpha = 0.50f,
+                color = colors.yuzey2,
+                baseAlpha = FOLDER_GLASS_ALPHA,
                 borderOverride = if (surfaces.layerOutline) null else BorderStroke(1.dp, colors.yazi.copy(alpha = 0.10f)),
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

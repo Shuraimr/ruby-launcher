@@ -112,6 +112,9 @@ fun RubyWallpaper(
     colors: RubyColors = RubyTheme.colors,
     adjustments: WallpaperAdjustments = WallpaperAdjustments.NONE,
     scrollProgress: Float = 0.5f,
+    // When given, read at draw time instead of [scrollProgress] (no recomposition while swiping).
+    // Verilirse [scrollProgress] yerine çizim anında okunur (kaydırırken yeniden oluşturma yok).
+    scrollProgressProvider: (() -> Float)? = null,
     currentPage: Int = 0,
     pageCount: Int = 1,
 ) {
@@ -125,7 +128,7 @@ fun RubyWallpaper(
                 .fillMaxSize()
                 .wallpaperTransformAndBlur(
                     adjustments = adjustments,
-                    scrollProgress = scrollProgress,
+                    scrollProgress = scrollProgressProvider ?: { scrollProgress },
                     currentPage = currentPage,
                     pageCount = pageCount,
                 )

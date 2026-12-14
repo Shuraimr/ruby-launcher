@@ -1,13 +1,13 @@
 // Single-progress container transform for Samsung-style open folder card (F3, v6):
 // One spring Animatable (`progress` 0 -> 1) drives scrim opacity (0 -> 0.60), container bounds
 // (closed folder box -> centered card), corner radius (badge corner -> 32 dp), background (closed folder material kept)
-// (`zemin` 50% throughout), border, 3×3 mini icon fade-out (0..40%) and card content scale-in
+// (`yuzey2` glass, same as the closed folder), border, 3×3 mini icon fade-out (0..40%) and card content scale-in
 // (30..100%, 0.92 -> 1.0) so nothing ever flashes or disappears mid-flight.
 //
 // Samsung tarzı açık klasör kartı için tek ilerlemeli kap dönüşümü (F3, v6):
 // Tek bir yay Animatable (`progress` 0 -> 1) perde opaklığını (0 -> 0,60), kap sınırlarını
 // (kapalı kutu -> ortalı kart), köşe yarıçapını (rozet köşesi -> 32 dp), zemin rengini
-// (`zemin` %50, değişmez), çerçeveyi, 3×3 mini simgelerin sönmesini (%0..40) ve kart
+// (`yuzey2` cam, kapalı klasörle aynı), çerçeveyi, 3×3 mini simgelerin sönmesini (%0..40) ve kart
 // içeriğinin 0,92 -> 1 ölçekle belirmesini (%30..100) birlikte sürer; sıçrama olmaz.
 package com.shurai.ruby.feature.home.ui
 
@@ -63,6 +63,16 @@ import kotlin.math.roundToInt
  * [source] null ise (ör. kutu konumu olmayan önizleme) aynı kartı ve perdeyi tek `progress` ile
  * yerinde 0,92 -> 1,0 ölçekleyerek açar.
  */
+/**
+ * Folder glass: theme surface over the blurred wallpaper. Shared by the closed tile and the open card
+ * so a folder only grows, it never changes material. 0.72 keeps the blur visible but the colour clean
+ * (the old 50% `zemin` mixed with the blur into a muddy grey).
+ * Klasör camı: bulanık duvar kâğıdı üstünde tema yüzeyi. Kapalı kutu ve açık kart paylaşır; klasör
+ * yalnızca büyür, malzemesi değişmez. 0,72 bulanıklığı gösterir ama rengi temiz tutar (eski %50
+ * `zemin` bulanıklıkla karışıp çamurlu griye dönüyordu).
+ */
+internal const val FOLDER_GLASS_ALPHA = 0.72f
+
 @Composable
 internal fun FolderContainerTransform(
     visible: Boolean,
@@ -123,14 +133,14 @@ internal fun FolderContainerTransform(
     // under it show through, so then it grows into the opaque `yuzey2` card as before.
     // İstisna: bulanık arka plan yoksa (bulanıklık kapalı, pil tasarrufu) %50 kart altındaki widget'ları
     // gösterirdi; o durumda eskisi gibi dolu `yuzey2` karta büyür.
-    val sourceBg = colors.zemin.copy(alpha = surfaces.effectiveForegroundAlpha(0.50f))
+    val sourceBg = colors.yuzey2.copy(alpha = surfaces.effectiveForegroundAlpha(FOLDER_GLASS_ALPHA))
     val hasBackdrop = surfaces.backgroundBlurEnabled && backdrop != null &&
         backdrop.rootWidthPx > 0f && backdrop.rootHeightPx > 0f
     val targetBg = if (hasBackdrop) sourceBg else colors.yuzey2.copy(alpha = surfaces.effectiveForegroundAlpha(0.95f))
     val sourceBorder = if (surfaces.layerOutline) surfaces.layerOutlineColor(colors) else colors.yazi.copy(alpha = 0.10f)
-    val targetBorder = if (surfaces.layerOutline) surfaces.layerOutlineColor(colors) else colors.kenar.copy(alpha = 0.40f)
+    val targetBorder = if (surfaces.layerOutline) surfaces.layerOutlineColor(colors) else colors.yazi.copy(alpha = 0.12f)
     val scrimBase = colors.zemin
-    val scrimTargetAlpha = surfaces.effectiveScrimAlpha(0.60f)
+    val scrimTargetAlpha = surfaces.effectiveScrimAlpha(0.45f)
     val borderPx = with(density) { 1.dp.toPx() }
     val targetCornerPx = with(density) { corners.dp(32.dp).toPx() }
     val sourceCornerPx = if (sourceRect != null) {

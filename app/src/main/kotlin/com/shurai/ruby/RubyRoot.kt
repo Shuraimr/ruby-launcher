@@ -286,7 +286,9 @@ fun RubyRoot(
             backgroundBlur = settings.backgroundBlur,
             rootWidthPx = rootSize.width,
             rootHeightPx = rootSize.height,
-            scrollProgress = wallpaperParallax.floatValue,
+            // Lambda: read at draw time only, so swiping does not recompose the whole app.
+            // Lambda: yalnızca çizim anında okunur; kaydırma bütün uygulamayı yeniden oluşturmaz.
+            scrollProgress = { wallpaperParallax.floatValue },
             currentPage = wallpaperCurrentPage,
             pageCount = wallpaperPageCount,
         )
