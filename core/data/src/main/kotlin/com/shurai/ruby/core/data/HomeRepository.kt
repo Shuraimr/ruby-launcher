@@ -17,6 +17,7 @@ import com.shurai.ruby.core.data.db.HomeItemMove
 import com.shurai.ruby.core.data.db.RubyDatabase
 import com.shurai.ruby.core.model.AppCategory
 import com.shurai.ruby.core.model.AppKey
+import com.shurai.ruby.core.model.GlanceMigration
 import com.shurai.ruby.core.model.GridOccupant
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.HomeGrid
@@ -90,6 +91,7 @@ class HomeRepository(
             appsSource.snapshots.collect { snapshot ->
                 mutex.withLock {
                     seedIfNeeded(snapshot)
+                    migrateGlanceIfNeeded()
                     prune(snapshot)
                 }
             }
@@ -373,6 +375,7 @@ class HomeRepository(
         settingsRepository.markHomeSeeded()
         settingsRepository.markHomeFilledV2()
         settingsRepository.markHomeFilledV3()
+        settingsRepository.markGlanceMigratedToWidget()
     }
 
     /** Returns a consistent snapshot of the current home layout for backup export. / Yedek dışa aktarımı için tutarlı anlık görüntü döner. */
@@ -409,6 +412,57 @@ class HomeRepository(
         settingsRepository.markHomeSeeded()
         settingsRepository.markHomeFilledV2()
         settingsRepository.markHomeFilledV3()
+    }
+
+    /**
+     * One-time H1 migration: if the legacy "At a glance" preference was enabled on an existing
+     * layout, adds a 4×1 GLANCE widget to row 0 of page 0 and reflows colliding items.
+     *
+     * Tek seferlik H1 taşıması: mevcut kullanıcıda eski "Bir bakışta" ayarı açıksa ilk sayfanın
+     * en üst satırına 4×1 GLANCE widget'ı ekler ve çakışan öğeleri yeniden yerleştirir.
+     */
+    private suspend fun migrateGlanceIfNeeded() {
+        if (settingsRepository.isGlanceMigratedToWidget()) return
+        val allRows = dao.items()
+        if (allRows.isEmpty()) return
+        val currentSettings = settingsRepository.settings.first()
+        val hasGlanceOnPage0 = allRows.any {
+            it.type == TYPE_WIDGET && it.page == 0 && it.widgetKind == WidgetKind.GLANCE.name
+        }
+        val occupants = allRows
+            .filter { it.page >= 0 && it.folderId == null }
+            .map { r ->
+                val sx = r.spanX.coerceAtLeast(1)
+                val sy = r.spanY.coerceAtLeast(1)
+                GridOccupant(
+                    id = r.id,
+                    cell = HomeCell(r.page, r.x, r.y),
+                    spanX = sx,
+                    spanY = sy,
+                    isFixedObstacle = r.type == TYPE_WIDGET || sx > 1 || sy > 1,
+                )
+            }
+        val plan = GlanceMigration.plan(
+            occupants = occupants,
+            columns = currentSettings.gridColumns,
+            rows = currentSettings.gridRows,
+            glanceEnabled = currentSettings.glanceEnabled,
+            alreadyMigrated = false,
+            hasExistingGlanceOnPage0 = hasGlanceOnPage0,
+        )
+        if (plan.shouldAdd) {
+            val moves = plan.moves.map { (id, cell) -> HomeItemMove(id, cell.page, cell.x, cell.y) }
+            dao.insertWidgetWithMoves(
+                newItem = widgetRow(
+                    kind = WidgetKind.GLANCE,
+                    cell = plan.targetCell,
+                    spanX = plan.spanX,
+                    spanY = plan.spanY,
+                ),
+                moves = moves,
+            )
+        }
+        settingsRepository.markGlanceMigratedToWidget()
     }
 
     private suspend fun applyDefaultLayoutLocked(snapshot: AppsSnapshot, settings: Settings) {

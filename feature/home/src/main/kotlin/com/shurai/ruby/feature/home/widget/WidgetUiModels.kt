@@ -11,12 +11,21 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.shurai.ruby.core.model.FocusTimerPhase
+import com.shurai.ruby.core.model.TimerWidgetOptions
+import com.shurai.ruby.core.model.WeatherData
+import com.shurai.ruby.core.model.WmoWeatherKind
 import com.shurai.ruby.core.platform.widget.BatterySnapshot
 import com.shurai.ruby.core.platform.widget.CalendarSnapshot
 import com.shurai.ruby.core.platform.widget.ClockSnapshot
 import com.shurai.ruby.core.platform.widget.ContactsSnapshot
 import com.shurai.ruby.core.platform.widget.MusicSnapshot
+import com.shurai.ruby.core.platform.widget.PhotoWidgetSnapshot
 import com.shurai.ruby.core.platform.widget.QuickSnapshot
+import com.shurai.ruby.core.platform.widget.StorageSnapshot
+import com.shurai.ruby.core.platform.widget.TimerSnapshot
+import com.shurai.ruby.core.platform.widget.WeatherSnapshot
+import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -178,11 +187,100 @@ sealed interface ContactsAction {
 }
 
 @Immutable
+data class GlanceWidgetState(
+    val longDate: String = "",
+    val shortDate: String = "",
+    val nextAlarmText: String? = null,
+    val weatherTempC: Double? = null,
+    val weatherKind: WmoWeatherKind? = null,
+)
+
+sealed interface GlanceAction {
+    data object OpenCalendar : GlanceAction
+    data object OpenAlarms : GlanceAction
+}
+
+@Immutable
+data class WeatherWidgetState(
+    val networkEnabled: Boolean = false,
+    val hasLocationPermission: Boolean = false,
+    val data: WeatherData? = null,
+    val isStale: Boolean = false,
+    val isLoading: Boolean = false,
+)
+
+sealed interface WeatherAction {
+    data object EnableNetwork : WeatherAction
+    data object RequestLocationPermission : WeatherAction
+    data object Refresh : WeatherAction
+}
+
+@Immutable
+data class PhotoWidgetState(
+    val photoPath: String? = null,
+    val photoVersion: Long = 0L,
+    val totalCount: Int = 0,
+    val yearsAgoToday: Int? = null,
+    /** Direct bitmap override for deterministic screenshot tests without disk files. / Ekran görüntüsü testleri için doğrudan bitmap. */
+    val previewBitmap: ImageBitmap? = null,
+)
+
+sealed interface PhotoAction {
+    data object PickPhotos : PhotoAction
+}
+
+@Immutable
+data class CalendarMonthWidgetState(
+    val hasPermission: Boolean = false,
+    val year: Int = 2026,
+    val month: Int = 12,
+    val todayDayOfMonth: Int = 14,
+    val eventDays: Set<Int> = emptySet(),
+)
+
+sealed interface NoteAction {
+    data class OpenEditor(val placedItemId: Long, val currentText: String) : NoteAction
+}
+
+@Immutable
+data class TimerWidgetState(
+    val durationMinutes: Int = TimerWidgetOptions.DEFAULT_MINUTES,
+    val remainingMs: Long = TimerWidgetOptions.DEFAULT_MINUTES * 60_000L,
+    val phase: FocusTimerPhase = FocusTimerPhase.IDLE,
+    val progress: Float = 0f,
+    val finishSignal: Int = 0,
+)
+
+sealed interface TimerAction {
+    data object ToggleStartPause : TimerAction
+    data object Reset : TimerAction
+}
+
+@Immutable
+data class StorageWidgetState(
+    val usedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+) {
+    val usedFraction: Float
+        get() = if (totalBytes > 0L) (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+}
+
+sealed interface StorageAction {
+    data object OpenStorageSettings : StorageAction
+}
+
+@Immutable
 data class HomeWidgetsUiState(
+    val glance: GlanceWidgetState = GlanceWidgetState(),
     val music: MusicWidgetState = MusicWidgetState(),
     val agenda: AgendaWidgetState = AgendaWidgetState(),
+    val calendarMonth: CalendarMonthWidgetState = CalendarMonthWidgetState(),
     val clock: ClockWidgetState = ClockWidgetState(),
+    val weather: WeatherWidgetState = WeatherWidgetState(),
+    val photo: PhotoWidgetState = PhotoWidgetState(),
     val battery: BatteryWidgetState = BatteryWidgetState(),
+    val timer: TimerWidgetState = TimerWidgetState(),
+    val storage: StorageWidgetState = StorageWidgetState(),
     val quick: QuickWidgetState = QuickWidgetState(),
     val contacts: ContactsWidgetState = ContactsWidgetState(),
 )
@@ -292,3 +390,50 @@ fun ContactsSnapshot.toUiState(): ContactsWidgetState = ContactsWidgetState(
         )
     },
 )
+
+fun CalendarSnapshot.toMonthUiState(): CalendarMonthWidgetState = CalendarMonthWidgetState(
+    hasPermission = hasPermission,
+    year = currentYear,
+    month = currentMonth,
+    todayDayOfMonth = todayDayOfMonth,
+    eventDays = monthEventDays,
+)
+
+fun WeatherSnapshot.toUiState(): WeatherWidgetState = WeatherWidgetState(
+    networkEnabled = networkEnabled,
+    hasLocationPermission = hasLocationPermission,
+    data = data,
+    isStale = isStale,
+    isLoading = isLoading,
+)
+
+fun PhotoWidgetSnapshot.toUiState(): PhotoWidgetState = PhotoWidgetState(
+    photoPath = photoPath,
+    photoVersion = photoVersion,
+    totalCount = totalCount,
+    yearsAgoToday = yearsAgoToday,
+)
+
+fun TimerSnapshot.toUiState(): TimerWidgetState = TimerWidgetState(
+    durationMinutes = durationMinutes,
+    remainingMs = remainingMs,
+    phase = phase,
+    progress = progress,
+    finishSignal = finishSignal,
+)
+
+fun StorageSnapshot.toUiState(): StorageWidgetState = StorageWidgetState(
+    usedBytes = usedBytes,
+    totalBytes = totalBytes,
+)
+
+fun AtAGlanceInfo.toGlanceWidgetState(weather: WeatherWidgetState): GlanceWidgetState {
+    val activeData = if (weather.networkEnabled) weather.data else null
+    return GlanceWidgetState(
+        longDate = formattedDate,
+        shortDate = shortDate.ifEmpty { formattedDate },
+        nextAlarmText = nextAlarmText,
+        weatherTempC = activeData?.temperatureC,
+        weatherKind = activeData?.kind,
+    )
+}

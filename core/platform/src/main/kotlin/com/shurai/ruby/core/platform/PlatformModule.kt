@@ -8,7 +8,11 @@ import com.shurai.ruby.core.platform.widget.ClockWidgetSource
 import com.shurai.ruby.core.platform.widget.ContactsWidgetSource
 import com.shurai.ruby.core.platform.widget.MusicWidgetSource
 import com.shurai.ruby.core.platform.widget.NotificationBridge
+import com.shurai.ruby.core.platform.widget.PhotoWidgetSource
 import com.shurai.ruby.core.platform.widget.QuickWidgetSource
+import com.shurai.ruby.core.platform.widget.StorageWidgetSource
+import com.shurai.ruby.core.platform.widget.TimerWidgetSource
+import com.shurai.ruby.core.platform.widget.WeatherWidgetSource
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -32,4 +36,8 @@ val platformModule = module {
     single { BatteryWidgetSource(androidContext()) }
     single { QuickWidgetSource(androidContext()) }
     single { ContactsWidgetSource(androidContext(), get()) }
+    single { WeatherWidgetSource(androidContext()) }
+    single { PhotoWidgetSource(androidContext()) }
+    single { TimerWidgetSource(androidContext()) }
+    single { StorageWidgetSource(androidContext()) }
 }

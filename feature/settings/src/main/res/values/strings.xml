@@ -88,9 +88,12 @@
     <string name="settings_font_atkinson">Atkinson</string>
     <string name="settings_font_maple">Maple Mono</string>
 
+    <string name="settings_corners_section">Corners</string>
     <string name="settings_ui_corners">Interface corners</string>
     <string name="settings_ui_corners_sharp">Sharp</string>
     <string name="settings_ui_corners_round">Round</string>
+    <string name="settings_icon_corners_title">App icon corners</string>
+    <string name="settings_icon_corners_hint">If icon shape isn\u2019t Rounded, touching the slider switches to Rounded.</string>
     <string name="settings_percent_value">%1$d%%</string>
 
     <string name="settings_icons_section">Icons</string>
@@ -138,11 +141,18 @@
     <string name="settings_widgets">Widgets</string>
     <string name="settings_widgets_none">None · tap to add</string>
     <string name="settings_widgets_summary">%1$d · %2$s</string>
+    <string name="settings_widget_glance">At a glance</string>
     <string name="settings_widget_music">Music</string>
     <string name="settings_widget_music_compact">Music</string>
-    <string name="settings_widget_agenda">Calendar</string>
+    <string name="settings_widget_agenda">Agenda</string>
+    <string name="settings_widget_calendar_month">Calendar (month)</string>
     <string name="settings_widget_clock">Clock</string>
+    <string name="settings_widget_weather">Weather</string>
+    <string name="settings_widget_photo">Photos</string>
     <string name="settings_widget_battery">Battery</string>
+    <string name="settings_widget_note">Note</string>
+    <string name="settings_widget_timer">Timer</string>
+    <string name="settings_widget_storage">Storage</string>
     <string name="settings_widget_quick">Quick</string>
     <string name="settings_widget_contacts">Contacts</string>
     <string name="settings_glance">At a glance</string>
@@ -260,6 +270,16 @@
 
     <!-- System group / Sistem grubu -->
     <string name="settings_section_system">System</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_summary">%1$d of 3 online features active</string>
+    <string name="settings_privacy_network_section">Features using the internet</string>
+    <string name="settings_privacy_weather">Weather</string>
+    <string name="settings_privacy_weather_sub">Sends approximate location (~1 km) to Open-Meteo.com</string>
+    <string name="settings_privacy_search_suggestions">Search suggestions</string>
+    <string name="settings_privacy_search_suggestions_sub">Sends what you type to Google/DuckDuckGo</string>
+    <string name="settings_privacy_updates">Update checks</string>
+    <string name="settings_privacy_updates_sub">Checks GitHub Releases for new RUBY versions</string>
+    <string name="settings_privacy_footer">Turned-off features never connect to the internet.</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_update_row_available">%1$s ready · download</string>
     <string name="settings_update_row_ready">%1$s ready to install</string>
@@ -298,6 +318,7 @@
     <string name="settings_section_about">About</string>
     <string name="settings_about_title">RUBY %1$s</string>
     <string name="settings_about_subtitle">Open-source Android launcher</string>
+    <string name="settings_about_weather_attribution">Weather data: Open-Meteo.com (CC BY 4.0)</string>
     <string name="settings_about_release_notes">Release notes</string>
     <string name="settings_about_github">GitHub</string>
 

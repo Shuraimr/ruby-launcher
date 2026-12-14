@@ -37,10 +37,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.shurai.ruby.core.designsystem.R as DesignR
+import com.shurai.ruby.core.designsystem.component.NetworkNoticeSheetBody
 import com.shurai.ruby.core.designsystem.component.RubyBottomSheetFrame
 import com.shurai.ruby.core.designsystem.icon.AppIconImage
 import com.shurai.ruby.core.designsystem.icon.AppIconLoader
@@ -60,10 +63,13 @@ import com.shurai.ruby.core.model.ClockStyle
 import com.shurai.ruby.core.model.ClockWidgetOptions
 import com.shurai.ruby.core.model.ColorSchemeId
 import com.shurai.ruby.core.model.DoubleTapAction
+import com.shurai.ruby.core.model.FocusTimerPhase
 import com.shurai.ruby.core.model.FontChoice
+import com.shurai.ruby.core.model.GlanceWidgetOptions
 import com.shurai.ruby.core.model.HomeCell
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.NoteWidgetOptions
 import com.shurai.ruby.core.model.SearchProviderIds
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.ThemeMode
@@ -71,8 +77,11 @@ import com.shurai.ruby.core.model.ThemePalette
 import com.shurai.ruby.core.model.WallpaperAdjustments
 import com.shurai.ruby.core.model.WallpaperKind
 import com.shurai.ruby.core.model.WallpaperScrollMode
+import com.shurai.ruby.core.model.WeatherData
+import com.shurai.ruby.core.model.WeatherHourlyPoint
 import com.shurai.ruby.core.model.WebSearchEngine
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.model.WmoWeatherKind
 import com.shurai.ruby.core.model.toOptionsMap
 import com.shurai.ruby.core.platform.FilePermissionState
 import com.shurai.ruby.core.platform.SystemWallpaperColors
@@ -91,6 +100,7 @@ import com.shurai.ruby.feature.search.vm.TopAppMatch
 import com.shurai.ruby.feature.search.vm.TopMatchShortcut
 import com.shurai.ruby.feature.settings.ui.BackupContent
 import com.shurai.ruby.feature.settings.ui.GesturesContent
+import com.shurai.ruby.feature.settings.ui.PrivacyContent
 import com.shurai.ruby.feature.settings.ui.SearchSettingsContent
 import com.shurai.ruby.feature.settings.ui.SettingsContent
 import com.shurai.ruby.feature.settings.ui.WallpaperAdjustContent
@@ -124,17 +134,23 @@ import com.shurai.ruby.feature.home.widget.AgendaWidgetState
 import com.shurai.ruby.feature.home.widget.BatteryWidget
 import com.shurai.ruby.feature.home.widget.BatteryWidgetState
 import com.shurai.ruby.feature.home.widget.BluetoothBatteryUi
+import com.shurai.ruby.feature.home.widget.CalendarMonthWidgetState
 import com.shurai.ruby.feature.home.widget.ClockWidget
 import com.shurai.ruby.feature.home.widget.ClockWidgetState
 import com.shurai.ruby.feature.home.widget.ContactsWidget
 import com.shurai.ruby.feature.home.widget.ContactsWidgetState
+import com.shurai.ruby.feature.home.widget.GlanceWidgetState
 import com.shurai.ruby.feature.home.widget.HomeWidgetsUiState
 import com.shurai.ruby.feature.home.widget.MusicCompactWidget
 import com.shurai.ruby.feature.home.widget.MusicWidget
 import com.shurai.ruby.feature.home.widget.MusicWidgetState
+import com.shurai.ruby.feature.home.widget.PhotoWidgetState
 import com.shurai.ruby.feature.home.widget.QuickWidget
 import com.shurai.ruby.feature.home.widget.QuickWidgetState
 import com.shurai.ruby.feature.home.widget.StarredContactUi
+import com.shurai.ruby.feature.home.widget.StorageWidgetState
+import com.shurai.ruby.feature.home.widget.TimerWidgetState
+import com.shurai.ruby.feature.home.widget.WeatherWidgetState
 import com.shurai.ruby.feature.home.widget.WidgetDimensions
 import com.shurai.ruby.feature.home.widget.WidgetPickerSheetBody
 import com.shurai.ruby.feature.home.widget.WidgetPickerSheetContent
@@ -2024,6 +2040,317 @@ class EkranGoruntusuTest {
             iconLoader = iconLoader,
             dark = true,
         )
+    }
+
+    // 11 (v9 H1–H5): Removable 4×1 Glance widget with edit frame (105), Corners group (106),
+    // 6 new widgets on dark home (107), Widget picker v9 list (108), Weather internet notice (109),
+    // Settings › Privacy screen (110), Weather 4×2 5-hour strip (111), and new widgets in light theme (112).
+    //
+    // 11 (v9 H1–H5): Çerçeveli 4×1 Bir bakışta widget'ı (105), Köşeler grubu (106), koyu ana ekranda
+    // 6 yeni widget (107), v9 Widget ekle listesi (108), Hava internet bildirimi (109),
+    // Ayarlar › Gizlilik ekranı (110), 4×2 saatlik Hava (111) ve açık temada yeni widget'lar (112).
+    @Test
+    fun birBakistaVeYeniWidgetlarV9() {
+        val iconLoader = StyledFakeAppIconLoader()
+        val sampleWeatherData = WeatherData(
+            temperatureC = 14.2,
+            weatherCode = 2,
+            highC = 17.0,
+            lowC = 9.0,
+            hourly = listOf(
+                WeatherHourlyPoint("14:00", 14.2, 2),
+                WeatherHourlyPoint("15:00", 15.1, 1),
+                WeatherHourlyPoint("16:00", 16.0, 0),
+                WeatherHourlyPoint("17:00", 14.5, 3),
+                WeatherHourlyPoint("18:00", 12.8, 61),
+            ),
+            cityName = "İstanbul",
+            fetchedAtEpochMs = 1_765_720_800_000L,
+        )
+        val v9Widgets = fakeAllWidgetsState().copy(
+            glance = GlanceWidgetState(
+                longDate = "Pazartesi, 14 Aralık",
+                shortDate = "14 Ara Pzt",
+                nextAlarmText = "18:00",
+                weatherTempC = 14.2,
+                weatherKind = WmoWeatherKind.PARTLY_CLOUDY,
+            ),
+            weather = WeatherWidgetState(
+                networkEnabled = true,
+                hasLocationPermission = true,
+                data = sampleWeatherData,
+                isStale = false,
+            ),
+            photo = PhotoWidgetState(
+                photoPath = null,
+                photoVersion = 1L,
+                totalCount = 12,
+                yearsAgoToday = 1,
+                previewBitmap = fakeScenicPhotoBitmap(),
+            ),
+            calendarMonth = CalendarMonthWidgetState(
+                hasPermission = true,
+                year = 2026,
+                month = 12,
+                todayDayOfMonth = 14,
+                eventDays = setOf(3, 9, 14, 18, 25),
+            ),
+            timer = TimerWidgetState(
+                durationMinutes = 25,
+                remainingMs = 25 * 60_000L,
+                phase = FocusTimerPhase.IDLE,
+                progress = 0f,
+            ),
+            storage = StorageWidgetState(
+                usedBytes = 82_000_000_000L,
+                totalBytes = 256_000_000_000L,
+            ),
+        )
+
+        val baseStyledHome = fakeHomeUiState().copy(
+            iconStyle = IconStyle.DEPTH,
+            iconShape = IconShape.ROUNDED,
+            iconCornerPercent = Settings.DEFAULT_ICON_CORNER_PERCENT,
+        )
+
+        // 105: H1 — 4×1 wallpaper-native Glance widget at (0,0) wrapped in the G1 edit frame.
+        val glancePage = listOf(
+            HomeGridSlot.Widget(
+                placedItemId = 1050L,
+                kind = WidgetKind.GLANCE,
+                x = 0,
+                y = 0,
+                spanX = 4,
+                spanY = 1,
+                options = GlanceWidgetOptions(
+                    showAlarm = true,
+                    showWeather = true,
+                ).toOptionsMap(),
+            ),
+            HomeGridSlot.Widget(1051L, WidgetKind.CLOCK, x = 0, y = 1, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(1052L, WidgetKind.BATTERY, x = 2, y = 1, spanX = 2, spanY = 2),
+        ) + baseStyledHome.gridItems.filterIsInstance<HomeGridSlot.App>()
+        captureHomeShot(
+            name = "105-bir-bakista-cerceve",
+            state = baseStyledHome.copy(
+                gridItems = glancePage,
+                pages = listOf(glancePage),
+                editingWidgetId = 1050L,
+            ),
+            widgets = v9Widgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 106: H2 — Wallpaper & style scrolled to the Corners group (UI 70%, App icon 32%, 4 live 48 dp previews).
+        val dockKeys = listOf(
+            AppKey("com.fake.phone", "com.fake.phone.Main", 0L),
+            AppKey("com.fake.sms", "com.fake.sms.Main", 0L),
+            AppKey("com.fake.browser", "com.fake.browser.Main", 0L),
+            AppKey("com.fake.camera", "com.fake.camera.Main", 0L),
+        )
+        val cornersStyleState = WallpaperStyleUiState(
+            settings = Settings(
+                themeMode = ThemeMode.DARK,
+                colorScheme = ColorSchemeId.TELA,
+                iconStyle = IconStyle.DEPTH,
+                iconShape = IconShape.ROUNDED,
+                iconCornerPercent = 32,
+                uiCornerPercent = 70,
+            ),
+            previewDockKeys = dockKeys,
+            systemWallpaperColors = SystemWallpaperColors(),
+        )
+        captureRoboImage("build/outputs/roborazzi/106-koseler-grubu.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                uiCornerPercent = 70,
+                animationSpeed = AnimationSpeed.OFF,
+            ) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    WallpaperStyleContent(
+                        state = cornersStyleState,
+                        onEvent = {},
+                        scrollState = ScrollState(initial = 3420),
+                    )
+                }
+            }
+        }
+
+        // 107: H3 — All 6 new widgets showcased on a 4×6 dark home screen.
+        val newWidgetsPage = listOf(
+            HomeGridSlot.Widget(1070L, WidgetKind.WEATHER, x = 0, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(1071L, WidgetKind.PHOTO, x = 2, y = 0, spanX = 2, spanY = 2),
+            HomeGridSlot.Widget(1072L, WidgetKind.CALENDAR_MONTH, x = 0, y = 2, spanX = 4, spanY = 2),
+            HomeGridSlot.Widget(
+                placedItemId = 1073L,
+                kind = WidgetKind.NOTE,
+                x = 0,
+                y = 4,
+                spanX = 4,
+                spanY = 1,
+                options = NoteWidgetOptions(
+                    text = "Süt al · faturayı öde · Recep'i ara",
+                ).toOptionsMap(),
+            ),
+            HomeGridSlot.Widget(1074L, WidgetKind.TIMER, x = 0, y = 5, spanX = 2, spanY = 1),
+            HomeGridSlot.Widget(1075L, WidgetKind.STORAGE, x = 2, y = 5, spanX = 2, spanY = 1),
+        )
+        val newWidgetsHome = baseStyledHome.copy(
+            gridRows = 6,
+            gridItems = newWidgetsPage,
+            pages = listOf(newWidgetsPage),
+        )
+        captureHomeShot(
+            name = "107-yeni-widgetlar",
+            state = newWidgetsHome,
+            widgets = v9Widgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 108: H4 — Reordered 13-widget picker sheet over Home screen.
+        captureRoboImage("build/outputs/roborazzi/108-widget-ekle-v9.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = baseStyledHome,
+                            widgetStates = v9Widgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                        )
+                        RubyBottomSheetFrame(openProgress = 1f) {
+                            WidgetPickerSheetBody(
+                                widgetStates = v9Widgets,
+                                errorMessage = null,
+                                onSelect = {},
+                                onDismiss = {},
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(0.82f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 109: H5 — One-time weather internet consent bottom sheet over Home screen.
+        captureRoboImage("build/outputs/roborazzi/109-hava-internet-bildirimi.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                CompositionLocalProvider(LocalAppIconLoader provides iconLoader) {
+                    Box(Modifier.fillMaxSize()) {
+                        RubyWallpaper(dark = true, modifier = Modifier.fillMaxSize())
+                        HomeContent(
+                            state = baseStyledHome,
+                            widgetStates = v9Widgets,
+                            onWallpaper = true,
+                            onEvent = {},
+                        )
+                        RubyBottomSheetFrame(openProgress = 1f) {
+                            NetworkNoticeSheetBody(
+                                bodyText = stringResource(DesignR.string.network_notice_weather_body),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 110: H5 — Settings › Privacy › Features using the internet.
+        val privacyState = fakeSettingsUiState().copy(
+            settings = Settings(
+                themeMode = ThemeMode.DARK,
+                networkWeatherEnabled = false,
+                searchWebSuggestions = true,
+                networkUpdatesEnabled = true,
+            ),
+        )
+        captureRoboImage("build/outputs/roborazzi/110-ayarlar-gizlilik.png") {
+            RubyTheme(themeMode = ThemeMode.DARK, animationSpeed = AnimationSpeed.OFF) {
+                PrivacyContent(
+                    state = privacyState,
+                    onEvent = {},
+                )
+            }
+        }
+
+        // 111: H3 — Weather 4×2 showing current summary + 5-hour forecast strip.
+        val hourlyWeatherPage = listOf(
+            HomeGridSlot.Widget(1110L, WidgetKind.WEATHER, x = 0, y = 0, spanX = 4, spanY = 2),
+            HomeGridSlot.Widget(1111L, WidgetKind.CALENDAR_MONTH, x = 0, y = 2, spanX = 4, spanY = 2),
+            HomeGridSlot.Widget(1112L, WidgetKind.TIMER, x = 0, y = 4, spanX = 2, spanY = 1),
+            HomeGridSlot.Widget(1113L, WidgetKind.STORAGE, x = 2, y = 4, spanX = 2, spanY = 1),
+        )
+        captureHomeShot(
+            name = "111-hava-saatlik-4x2",
+            state = baseStyledHome.copy(
+                gridItems = hourlyWeatherPage,
+                pages = listOf(hourlyWeatherPage),
+            ),
+            widgets = v9Widgets,
+            iconLoader = iconLoader,
+            dark = true,
+        )
+
+        // 112: H3 — All 6 new widgets on a 4×6 light-theme home screen.
+        captureHomeShot(
+            name = "112-yeni-widgetlar-acik",
+            state = newWidgetsHome,
+            widgets = v9Widgets,
+            iconLoader = iconLoader,
+            dark = false,
+        )
+    }
+
+    private fun fakeScenicPhotoBitmap(): ImageBitmap {
+        val width = 360
+        val height = 360
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        // Warm sunset sky + twilight mountain silhouettes (pure local synthetic photo for Robolectric).
+        // Robolectric için sentetik gün batımı gökyüzü ve dağ silüeti.
+        val skyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                height * 0.72f,
+                intArrayOf(0xFF2B2E4A.toInt(), 0xFF8C4A5E.toInt(), 0xFFE89A68.toInt()),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), skyPaint)
+
+        val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFE1B3.toInt() }
+        canvas.drawCircle(width * 0.68f, height * 0.38f, 34f, sunPaint)
+
+        val farHill = android.graphics.Path().apply {
+            moveTo(0f, height * 0.64f)
+            lineTo(width * 0.28f, height * 0.48f)
+            lineTo(width * 0.58f, height * 0.60f)
+            lineTo(width * 0.85f, height * 0.46f)
+            lineTo(width.toFloat(), height * 0.56f)
+            lineTo(width.toFloat(), height.toFloat())
+            lineTo(0f, height.toFloat())
+            close()
+        }
+        canvas.drawPath(farHill, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF42324A.toInt() })
+
+        val nearHill = android.graphics.Path().apply {
+            moveTo(0f, height * 0.76f)
+            lineTo(width * 0.35f, height * 0.62f)
+            lineTo(width * 0.74f, height * 0.74f)
+            lineTo(width.toFloat(), height * 0.64f)
+            lineTo(width.toFloat(), height.toFloat())
+            lineTo(0f, height.toFloat())
+            close()
+        }
+        canvas.drawPath(nearHill, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E1B29.toInt() })
+        return bmp.asImageBitmap()
     }
 
     private fun fakeSearchFiles(): List<SearchResult.FileItem> = listOf(

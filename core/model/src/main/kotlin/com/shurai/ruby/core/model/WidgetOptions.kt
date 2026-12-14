@@ -43,6 +43,46 @@ data class MusicWidgetOptions(
     val useArtBackground: Boolean = false,
 )
 
+enum class GlanceDateFormat {
+    /** Full weekday and month: "Pazartesi, 14 Aralık" / "Monday, December 14". */
+    LONG,
+    /** Compact date: "14 Ara Pzt" / "14 Dec Mon". */
+    SHORT,
+}
+
+data class GlanceWidgetOptions(
+    val showAlarm: Boolean = true,
+    val showWeather: Boolean = false,
+    val dateFormat: GlanceDateFormat = GlanceDateFormat.LONG,
+)
+
+enum class TemperatureUnit {
+    CELSIUS,
+    FAHRENHEIT,
+}
+
+data class WeatherWidgetOptions(
+    val unit: TemperatureUnit = TemperatureUnit.CELSIUS,
+)
+
+data class PhotoWidgetOptions(
+    /** When true, the photo fills the card edge-to-edge without an inner frame margin. / Doğruysa fotoğraf kenar boşluksuz doldurur. */
+    val borderless: Boolean = true,
+)
+
+data class NoteWidgetOptions(
+    val text: String = "",
+)
+
+data class TimerWidgetOptions(
+    val durationMinutes: Int = DEFAULT_MINUTES,
+) {
+    companion object {
+        const val DEFAULT_MINUTES = 25
+        val PRESET_MINUTES = listOf(15, 25, 45, 60)
+    }
+}
+
 object WidgetOptionKeys {
     const val CLOCK_STYLE = "clock_style"
     const val CLOCK_SHOW_DATE = "clock_show_date"
@@ -53,6 +93,18 @@ object WidgetOptionKeys {
     const val BATTERY_SHOW_PERCENT = "battery_show_percent"
 
     const val MUSIC_ART_BACKGROUND = "music_art_bg"
+
+    const val GLANCE_SHOW_ALARM = "glance_show_alarm"
+    const val GLANCE_SHOW_WEATHER = "glance_show_weather"
+    const val GLANCE_DATE_FORMAT = "glance_date_format"
+
+    const val WEATHER_UNIT = "weather_unit"
+
+    const val PHOTO_BORDERLESS = "photo_borderless"
+
+    const val NOTE_TEXT = "note_text"
+
+    const val TIMER_DURATION_MINUTES = "timer_duration_min"
 }
 
 fun Map<String, String>.toClockWidgetOptions(): ClockWidgetOptions = ClockWidgetOptions(
@@ -85,6 +137,58 @@ fun Map<String, String>.toMusicWidgetOptions(): MusicWidgetOptions = MusicWidget
 
 fun MusicWidgetOptions.toOptionsMap(): Map<String, String> = buildMap {
     if (useArtBackground) put(WidgetOptionKeys.MUSIC_ART_BACKGROUND, "true")
+}
+
+fun Map<String, String>.toGlanceWidgetOptions(): GlanceWidgetOptions = GlanceWidgetOptions(
+    showAlarm = this[WidgetOptionKeys.GLANCE_SHOW_ALARM]?.toBooleanStrictOrNull() ?: true,
+    showWeather = this[WidgetOptionKeys.GLANCE_SHOW_WEATHER]?.toBooleanStrictOrNull() ?: false,
+    dateFormat = enumOrDefault(this[WidgetOptionKeys.GLANCE_DATE_FORMAT], GlanceDateFormat.LONG),
+)
+
+fun GlanceWidgetOptions.toOptionsMap(): Map<String, String> = buildMap {
+    if (!showAlarm) put(WidgetOptionKeys.GLANCE_SHOW_ALARM, "false")
+    if (showWeather) put(WidgetOptionKeys.GLANCE_SHOW_WEATHER, "true")
+    if (dateFormat != GlanceDateFormat.LONG) put(WidgetOptionKeys.GLANCE_DATE_FORMAT, dateFormat.name)
+}
+
+fun Map<String, String>.toWeatherWidgetOptions(): WeatherWidgetOptions = WeatherWidgetOptions(
+    unit = enumOrDefault(this[WidgetOptionKeys.WEATHER_UNIT], TemperatureUnit.CELSIUS),
+)
+
+fun WeatherWidgetOptions.toOptionsMap(): Map<String, String> = buildMap {
+    if (unit != TemperatureUnit.CELSIUS) put(WidgetOptionKeys.WEATHER_UNIT, unit.name)
+}
+
+fun Map<String, String>.toPhotoWidgetOptions(): PhotoWidgetOptions = PhotoWidgetOptions(
+    borderless = this[WidgetOptionKeys.PHOTO_BORDERLESS]?.toBooleanStrictOrNull() ?: true,
+)
+
+fun PhotoWidgetOptions.toOptionsMap(): Map<String, String> = buildMap {
+    if (!borderless) put(WidgetOptionKeys.PHOTO_BORDERLESS, "false")
+}
+
+fun Map<String, String>.toNoteWidgetOptions(): NoteWidgetOptions = NoteWidgetOptions(
+    text = this[WidgetOptionKeys.NOTE_TEXT].orEmpty(),
+)
+
+fun NoteWidgetOptions.toOptionsMap(): Map<String, String> = buildMap {
+    if (text.isNotEmpty()) put(WidgetOptionKeys.NOTE_TEXT, text)
+}
+
+fun Map<String, String>.toTimerWidgetOptions(): TimerWidgetOptions {
+    val raw = this[WidgetOptionKeys.TIMER_DURATION_MINUTES]?.toIntOrNull()
+    val valid = if (raw != null && raw in TimerWidgetOptions.PRESET_MINUTES) {
+        raw
+    } else {
+        TimerWidgetOptions.DEFAULT_MINUTES
+    }
+    return TimerWidgetOptions(durationMinutes = valid)
+}
+
+fun TimerWidgetOptions.toOptionsMap(): Map<String, String> = buildMap {
+    if (durationMinutes != TimerWidgetOptions.DEFAULT_MINUTES) {
+        put(WidgetOptionKeys.TIMER_DURATION_MINUTES, durationMinutes.toString())
+    }
 }
 
 private inline fun <reified E : Enum<E>> enumOrDefault(raw: String?, default: E): E =

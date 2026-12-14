@@ -189,7 +189,9 @@ class WallpaperStyleViewModel(
             }
 
             is WallpaperStyleEvent.SetIconCorner -> viewModelScope.launch {
-                settingsRepository.setIconCornerPercent(event.percent)
+                // H2: touching the icon corner slider always switches shape to ROUNDED and applies value.
+                // H2: simge köşesi kaydırıcısına dokununca şekil her zaman ROUNDED'a geçer ve değer uygulanır.
+                settingsRepository.setIconCornerAndRoundShape(event.percent)
             }
 
             is WallpaperStyleEvent.SetUiCorner -> viewModelScope.launch {

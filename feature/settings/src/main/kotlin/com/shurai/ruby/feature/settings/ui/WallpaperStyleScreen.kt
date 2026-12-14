@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
+import com.shurai.ruby.core.designsystem.component.RubySlider
 import com.shurai.ruby.core.designsystem.component.RubySwitch
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
@@ -97,6 +98,7 @@ import org.koin.androidx.compose.koinViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val COLOR_SWATCH_ORDER = listOf(
@@ -530,27 +532,34 @@ fun WallpaperStyleContent(
                     )
                 }
 
-                // UI corners slider (0..100, step 10). / Arayüz köşeleri kaydırıcısı (0..100, adım 10).
-                // The card already carries the title; a group title above it would repeat it.
-                // Kart başlığı zaten taşıyor; üstte bir grup başlığı onu tekrarlardı.
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    SettingsSliderCard(
-                        title = stringResource(R.string.settings_ui_corners),
-                        valueLabel = stringResource(R.string.settings_percent_value, draftUiCorner),
-                        leftLabel = stringResource(R.string.settings_ui_corners_sharp),
-                        rightLabel = stringResource(R.string.settings_ui_corners_round),
-                        value = draftUiCorner.toFloat(),
-                        valueRange = Settings.MIN_UI_CORNER_PERCENT.toFloat()..Settings.MAX_UI_CORNER_PERCENT.toFloat(),
-                        steps = 9,
-                        onValueChange = { raw ->
-                            draftUiCorner = ((raw / 10f).roundToInt() * 10)
-                                .coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)
-                        },
-                        onValueChangeFinished = {
-                            onEvent(WallpaperStyleEvent.SetUiCorner(draftUiCorner))
-                        },
-                    )
-                }
+                // H2 Corners group: UI corners slider + App icon corners slider (always visible) + 4 live 48 dp previews.
+                // H2 Köşeler grubu: Arayüz köşeleri kaydırıcısı + Uygulama simgesi köşeleri (her zaman görünür) + 4 canlı 48 dp önizleme.
+                CornersGroupSection(
+                    draftUiCorner = draftUiCorner,
+                    draftIconCorner = draftIconCorner,
+                    iconShape = state.settings.iconShape,
+                    onUiCornerChange = { raw ->
+                        draftUiCorner = ((raw / 10f).roundToInt() * 10)
+                            .coerceIn(Settings.MIN_UI_CORNER_PERCENT, Settings.MAX_UI_CORNER_PERCENT)
+                    },
+                    onUiCornerCommit = { onEvent(WallpaperStyleEvent.SetUiCorner(draftUiCorner)) },
+                    onIconCornerChange = { raw ->
+                        val next = ((raw / 2f).roundToInt() * 2)
+                            .coerceIn(Settings.MIN_ICON_CORNER_PERCENT, Settings.MAX_ICON_CORNER_PERCENT)
+                        draftIconCorner = next
+                        if (state.settings.iconShape != IconShape.ROUNDED) {
+                            onEvent(WallpaperStyleEvent.SetIconCorner(next))
+                        }
+                    },
+                    onIconCornerCommit = {
+                        onEvent(WallpaperStyleEvent.SetIconCorner(draftIconCorner))
+                    },
+                    onIconCornerPresetClick = { preset ->
+                        draftIconCorner = preset
+                        onEvent(WallpaperStyleEvent.SetIconCorner(preset))
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
 
                 // Font picker: each tile previews "Aa" in its own font. / Yazı tipi seçici: her kutu "Aa"yı kendi yazı tipiyle gösterir.
                 Column(modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -584,40 +593,16 @@ fun WallpaperStyleContent(
                     )
                 }
 
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column {
-                        SettingsGroupTitle(text = stringResource(R.string.settings_icon_shape))
-                        SegmentedOptionBar(
-                            options = IconShape.entries.map { shape ->
-                                shape to stringResource(iconShapeLabelRes(shape))
-                            },
-                            selected = state.settings.iconShape,
-                            onSelect = { onEvent(WallpaperStyleEvent.SetIconShape(it)) },
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-
-                    if (state.settings.iconShape == IconShape.ROUNDED) {
-                        SettingsSliderCard(
-                            title = stringResource(R.string.settings_icon_corner),
-                            valueLabel = stringResource(R.string.settings_percent_value, draftIconCorner),
-                            leftLabel = stringResource(R.string.settings_icon_corner_square),
-                            rightLabel = stringResource(R.string.settings_icon_corner_circle),
-                            value = draftIconCorner.toFloat(),
-                            valueRange = Settings.MIN_ICON_CORNER_PERCENT.toFloat()..Settings.MAX_ICON_CORNER_PERCENT.toFloat(),
-                            steps = 24,
-                            onValueChange = { raw ->
-                                draftIconCorner = ((raw / 2f).roundToInt() * 2)
-                                    .coerceIn(Settings.MIN_ICON_CORNER_PERCENT, Settings.MAX_ICON_CORNER_PERCENT)
-                            },
-                            onValueChangeFinished = {
-                                onEvent(WallpaperStyleEvent.SetIconCorner(draftIconCorner))
-                            },
-                        )
-                    }
+                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    SettingsGroupTitle(text = stringResource(R.string.settings_icon_shape))
+                    SegmentedOptionBar(
+                        options = IconShape.entries.map { shape ->
+                            shape to stringResource(iconShapeLabelRes(shape))
+                        },
+                        selected = state.settings.iconShape,
+                        onSelect = { onEvent(WallpaperStyleEvent.SetIconShape(it)) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
 
                 Column(modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -649,6 +634,168 @@ fun WallpaperStyleContent(
         }
     }
 }
+
+/**
+ * H2 Corners group: UI corners slider + always-visible App icon corners slider + 4 live 48 dp
+ * corner presets (0, 16, 32, 50) where the closest preset highlights in `vurgu`.
+ *
+ * H2 Köşeler grubu: Arayüz köşeleri kaydırıcısı + her zaman görünür Uygulama simgesi köşeleri
+ * kaydırıcısı + 4 canlı 48 dp önizleme (0, 16, 32, 50; en yakın olan `vurgu` renkli).
+ */
+@Composable
+private fun CornersGroupSection(
+    draftUiCorner: Int,
+    draftIconCorner: Int,
+    @Suppress("UNUSED_PARAMETER") iconShape: IconShape,
+    onUiCornerChange: (Float) -> Unit,
+    onUiCornerCommit: () -> Unit,
+    onIconCornerChange: (Float) -> Unit,
+    onIconCornerCommit: () -> Unit,
+    onIconCornerPresetClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    val haptics = rememberRubyHaptics()
+    val presets = ICON_CORNER_PREVIEW_PRESETS
+    val closestPreset = presets.minByOrNull { abs(it - draftIconCorner) } ?: 32
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        SettingsGroupTitle(text = stringResource(R.string.settings_corners_section))
+        SettingsGroupCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // 1. UI corners slider / 1. Arayüz köşeleri kaydırıcısı
+                CornerSliderBlock(
+                    title = stringResource(R.string.settings_ui_corners),
+                    valueLabel = stringResource(R.string.settings_percent_value, draftUiCorner),
+                    leftLabel = stringResource(R.string.settings_ui_corners_sharp),
+                    rightLabel = stringResource(R.string.settings_ui_corners_round),
+                    value = draftUiCorner.toFloat(),
+                    valueRange = Settings.MIN_UI_CORNER_PERCENT.toFloat()..Settings.MAX_UI_CORNER_PERCENT.toFloat(),
+                    steps = 9,
+                    onValueChange = onUiCornerChange,
+                    onValueChangeFinished = onUiCornerCommit,
+                )
+
+                // 2. App icon corners slider (always shown) / 2. Uygulama simgesi köşeleri (hep görünür)
+                CornerSliderBlock(
+                    title = stringResource(R.string.settings_icon_corners_title),
+                    valueLabel = stringResource(R.string.settings_percent_value, draftIconCorner),
+                    leftLabel = stringResource(R.string.settings_icon_corner_square),
+                    rightLabel = stringResource(R.string.settings_icon_corner_circle),
+                    value = draftIconCorner.toFloat(),
+                    valueRange = Settings.MIN_ICON_CORNER_PERCENT.toFloat()..Settings.MAX_ICON_CORNER_PERCENT.toFloat(),
+                    steps = 24,
+                    onValueChange = onIconCornerChange,
+                    onValueChangeFinished = onIconCornerCommit,
+                )
+
+                // 3. Four live 48 dp corner previews (0, 16, 32, 50) / 3. 4 canlı 48 dp önizleme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    presets.forEach { preset ->
+                        val isClosest = preset == closestPreset
+                        val previewShape = IconShape.ROUNDED.toComposeShape(preset)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(previewShape)
+                                .background(if (isClosest) colors.vurgu else colors.yuzey3)
+                                .selectable(
+                                    selected = isClosest,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        haptics.tick()
+                                        onIconCornerPresetClick(preset)
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.settings_icon_corners_hint),
+            fontSize = 12.sp,
+            color = colors.yazi2,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun CornerSliderBlock(
+    title: String,
+    valueLabel: String,
+    leftLabel: String,
+    rightLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = valueLabel,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.yazi2,
+                maxLines = 1,
+            )
+        }
+        RubySlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = leftLabel,
+                fontSize = 12.sp,
+                color = colors.yazi2,
+                maxLines = 1,
+            )
+            Text(
+                text = rightLabel,
+                fontSize = 12.sp,
+                color = colors.yazi2,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private val ICON_CORNER_PREVIEW_PRESETS = listOf(0, 16, 32, 50)
 
 /**
  * Horizontally scrollable 5-tile icon style selector. Each tile renders a real app icon at 48 dp

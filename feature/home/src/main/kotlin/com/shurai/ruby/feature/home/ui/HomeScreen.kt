@@ -9,8 +9,10 @@ package com.shurai.ruby.feature.home.ui
 
 import android.Manifest
 import android.graphics.Rect
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -96,6 +98,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.AppIcon
 import com.shurai.ruby.core.designsystem.component.AppIconDefaults
+import com.shurai.ruby.core.designsystem.component.NetworkNoticeSheet
 import com.shurai.ruby.core.designsystem.component.WallpaperLabel
 import com.shurai.ruby.core.designsystem.component.rememberRetained
 import com.shurai.ruby.core.designsystem.component.toComposeShape
@@ -111,9 +114,12 @@ import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.model.toBatteryWidgetOptions
 import com.shurai.ruby.core.model.toClockWidgetOptions
+import com.shurai.ruby.core.model.toGlanceWidgetOptions
 import com.shurai.ruby.core.model.toMusicWidgetOptions
+import com.shurai.ruby.core.model.toNoteWidgetOptions
+import com.shurai.ruby.core.model.toPhotoWidgetOptions
+import com.shurai.ruby.core.model.toWeatherWidgetOptions
 import com.shurai.ruby.feature.home.R
-import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.home.vm.HomeEvent
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
 import com.shurai.ruby.feature.home.vm.HomeUiState
@@ -122,13 +128,23 @@ import com.shurai.ruby.feature.home.vm.MenuAnchor
 import com.shurai.ruby.feature.home.widget.AgendaAction
 import com.shurai.ruby.feature.home.widget.AgendaWidget
 import com.shurai.ruby.feature.home.widget.BatteryWidget
+import com.shurai.ruby.feature.home.widget.CalendarMonthWidget
 import com.shurai.ruby.feature.home.widget.ClockWidget
 import com.shurai.ruby.feature.home.widget.ContactsAction
 import com.shurai.ruby.feature.home.widget.ContactsWidget
+import com.shurai.ruby.feature.home.widget.GlanceWidget
 import com.shurai.ruby.feature.home.widget.HomeWidgetsUiState
 import com.shurai.ruby.feature.home.widget.MusicCompactWidget
 import com.shurai.ruby.feature.home.widget.MusicWidget
+import com.shurai.ruby.feature.home.widget.NoteEditorOverlay
+import com.shurai.ruby.feature.home.widget.NoteWidget
+import com.shurai.ruby.feature.home.widget.PhotoAction
+import com.shurai.ruby.feature.home.widget.PhotoWidget
 import com.shurai.ruby.feature.home.widget.QuickWidget
+import com.shurai.ruby.feature.home.widget.StorageWidget
+import com.shurai.ruby.feature.home.widget.TimerWidget
+import com.shurai.ruby.feature.home.widget.WeatherAction
+import com.shurai.ruby.feature.home.widget.WeatherWidget
 import com.shurai.ruby.feature.home.widget.WidgetDimensions
 import com.shurai.ruby.feature.home.widget.WidgetPickerOverlay
 import com.shurai.ruby.feature.home.widget.WidgetSettingsOverlay
@@ -179,6 +195,32 @@ fun HomeScreen(
     ) {
         viewModel.onEvent(HomeEvent.ContactsPermissionResult)
     }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        viewModel.onEvent(HomeEvent.LocationPermissionResult)
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {}
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.onEvent(HomeEvent.ImportPhotos(uris))
+        }
+    }
+
+    LaunchedEffect(state.locationPermissionRequestSignal) {
+        if (state.locationPermissionRequestSignal > 0) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+    }
+    LaunchedEffect(state.notificationPermissionRequestSignal) {
+        if (state.notificationPermissionRequestSignal > 0 && Build.VERSION.SDK_INT >= 33) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -210,6 +252,8 @@ fun HomeScreen(
     BackHandler(enabled = true) {
         when {
             dragController.uiState != null -> dragController.cancelDrag()
+            state.weatherNetworkNoticeOpen -> viewModel.onEvent(HomeEvent.DismissWeatherNotice)
+            state.editingNote != null -> viewModel.onEvent(HomeEvent.DismissNoteEditor)
             state.widgetPickerOpen -> viewModel.onEvent(HomeEvent.DismissWidgetPicker)
             state.widgetSettingsId != null -> viewModel.onEvent(HomeEvent.DismissWidgetSettings)
             state.editingWidgetId != null -> viewModel.onEvent(HomeEvent.DismissWidgetEdit)
@@ -222,7 +266,13 @@ fun HomeScreen(
         }
     }
 
-    val dispatchEvent = remember(viewModel, calendarPermissionLauncher, contactsPermissionLauncher) {
+    val dispatchEvent = remember(
+        viewModel,
+        calendarPermissionLauncher,
+        contactsPermissionLauncher,
+        locationPermissionLauncher,
+        photoPickerLauncher,
+    ) {
         { event: HomeEvent ->
             when {
                 event is HomeEvent.Agenda && event.action is AgendaAction.RequestPermission ->
@@ -230,6 +280,14 @@ fun HomeScreen(
 
                 event is HomeEvent.Contacts && event.action is ContactsAction.RequestPermission ->
                     contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+
+                event is HomeEvent.Weather && event.action is WeatherAction.RequestLocationPermission ->
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+                event is HomeEvent.Photo && event.action is PhotoAction.PickPhotos ->
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
 
                 else -> viewModel.onEvent(event)
             }
@@ -671,18 +729,9 @@ fun HomeContent(
                     EditModeTopBar(
                         onDone = { onEvent(HomeEvent.ExitEditMode) },
                     )
-                } else if (state.glanceEnabled) {
-                    AtAGlanceHeader(
-                        info = state.atAGlance,
-                        onWallpaper = onWallpaper,
-                        onDateClick = {
-                            if (isEditingWidget) onEvent(HomeEvent.DismissWidgetEdit) else onEvent(HomeEvent.OpenCalendar)
-                        },
-                        onAlarmClick = {
-                            if (isEditingWidget) onEvent(HomeEvent.DismissWidgetEdit) else onEvent(HomeEvent.OpenAlarms)
-                        },
-                    )
                 } else {
+                    // H1: Fixed top header is retired; "At a glance" now lives on the grid as WidgetKind.GLANCE.
+                    // H1: Sabit üst başlık kaldırıldı; "Bir bakışta" artık ızgarada WidgetKind.GLANCE olarak yaşar.
                     Spacer(
                         Modifier
                             .windowInsetsPadding(WindowInsets.statusBars)
@@ -1350,6 +1399,28 @@ fun HomeContent(
                 onEvent(HomeEvent.ResizeWidgetSpan(id, targetKind, sx, sy, allowRelocateOrigin = true, keepEditing = false))
             },
             onDismiss = { onEvent(HomeEvent.DismissWidgetSettings) },
+            onEnableGlanceWeather = { id, opts -> onEvent(HomeEvent.EnableGlanceWeather(id, opts)) },
+            onPickPhotos = { onEvent(HomeEvent.Photo(PhotoAction.PickPhotos)) },
+            onTimerDurationChange = { mins -> onEvent(HomeEvent.SetTimerDuration(mins)) },
+        )
+
+        // H3 Quick Note bottom-sheet editor / H3 Hızlı Not alt sayfa düzenleyicisi
+        val retainedNote = rememberRetained(state.editingNote)
+        NoteEditorOverlay(
+            visible = state.editingNote != null,
+            initialText = retainedNote?.text.orEmpty(),
+            onSave = { updated ->
+                retainedNote?.let { onEvent(HomeEvent.SaveNoteText(it.placedItemId, updated)) }
+            },
+            onDismiss = { onEvent(HomeEvent.DismissNoteEditor) },
+        )
+
+        // H5 Weather internet consent bottom sheet / H5 Hava internet bildirimi alt sayfası
+        NetworkNoticeSheet(
+            visible = state.weatherNetworkNoticeOpen,
+            bodyText = stringResource(DesignR.string.network_notice_weather_body),
+            onContinue = { onEvent(HomeEvent.ConfirmWeatherNotice) },
+            onDismiss = { onEvent(HomeEvent.DismissWeatherNotice) },
         )
 
         WidgetPickerOverlay(
@@ -1376,62 +1447,6 @@ fun HomeContent(
                 cellHeight = measuredCellHeight,
                 colGap = WidgetDimensions.ColumnGap,
                 rowGap = WidgetDimensions.RowGap,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AtAGlanceHeader(
-    info: AtAGlanceInfo,
-    onWallpaper: Boolean,
-    onDateClick: () -> Unit,
-    onAlarmClick: () -> Unit,
-) {
-    val colors = RubyTheme.colors
-    val shadow = if (onWallpaper && RubyTheme.isDark) {
-        Shadow(color = colors.zemin.copy(alpha = 0.65f), offset = Offset(0f, 1f), blurRadius = 4f)
-    } else {
-        null
-    }
-
-    Column(
-        modifier = Modifier
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = 28.dp, start = 24.dp, end = 24.dp, bottom = 8.dp),
-    ) {
-        if (info.formattedDate.isNotEmpty()) {
-            Text(
-                text = info.formattedDate,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.yazi,
-                    shadow = shadow,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(RubyTheme.corners.shape(8.dp))
-                    .clickable(role = Role.Button, onClick = onDateClick)
-                    .padding(vertical = 2.dp),
-            )
-        }
-        if (info.nextAlarmText != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.home_next_alarm, info.nextAlarmText),
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.sp,
-                    color = colors.yazi2,
-                    shadow = shadow,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(RubyTheme.corners.shape(8.dp))
-                    .clickable(role = Role.Button, onClick = onAlarmClick)
-                    .padding(vertical = 2.dp),
             )
         }
     }
@@ -1823,6 +1838,7 @@ private fun HomeGridArea(
                                 slot = slot,
                                 widgetStates = widgetStates,
                                 wallpaperVibrantColor = wallpaperVibrantColor,
+                                onWallpaper = onWallpaper,
                                 isNewlyAdded = slot.placedItemId == newlyAddedWidgetId,
                                 isRemoving = slot.placedItemId in removingWidgetIds,
                                 isEditingThis = isEditingThis,
@@ -1893,6 +1909,7 @@ private fun GridWidgetCell(
     slot: HomeGridSlot.Widget,
     widgetStates: HomeWidgetsUiState,
     wallpaperVibrantColor: Color?,
+    onWallpaper: Boolean,
     isNewlyAdded: Boolean,
     isRemoving: Boolean,
     isEditingThis: Boolean,
@@ -1950,6 +1967,14 @@ private fun GridWidgetCell(
     ) {
         val fill = Modifier.fillMaxSize()
         when (slot.kind) {
+            WidgetKind.GLANCE -> GlanceWidget(
+                state = widgetStates.glance,
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Glance(it)) } },
+                options = slot.options.toGlanceWidgetOptions(),
+                onWallpaper = onWallpaper,
+                modifier = fill,
+            )
+
             WidgetKind.MUSIC -> MusicWidget(
                 state = widgetStates.music,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Music(it)) } },
@@ -1970,6 +1995,12 @@ private fun GridWidgetCell(
                 modifier = fill,
             )
 
+            WidgetKind.CALENDAR_MONTH -> CalendarMonthWidget(
+                state = widgetStates.calendarMonth,
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Agenda(it)) } },
+                modifier = fill,
+            )
+
             WidgetKind.CLOCK -> ClockWidget(
                 state = widgetStates.clock,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Clock(it)) } },
@@ -1978,10 +2009,43 @@ private fun GridWidgetCell(
                 modifier = fill,
             )
 
+            WidgetKind.WEATHER -> WeatherWidget(
+                state = widgetStates.weather,
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Weather(it)) } },
+                options = slot.options.toWeatherWidgetOptions(),
+                modifier = fill,
+            )
+
+            WidgetKind.PHOTO -> PhotoWidget(
+                state = widgetStates.photo,
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Photo(it)) } },
+                options = slot.options.toPhotoWidgetOptions(),
+                modifier = fill,
+            )
+
             WidgetKind.BATTERY -> BatteryWidget(
                 state = widgetStates.battery,
                 onAction = remember(onEvent) { { onEvent(HomeEvent.Battery(it)) } },
                 options = slot.options.toBatteryWidgetOptions(),
+                modifier = fill,
+            )
+
+            WidgetKind.NOTE -> NoteWidget(
+                placedItemId = slot.placedItemId,
+                options = slot.options.toNoteWidgetOptions(),
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Note(it)) } },
+                modifier = fill,
+            )
+
+            WidgetKind.TIMER -> TimerWidget(
+                state = widgetStates.timer,
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Timer(it)) } },
+                modifier = fill,
+            )
+
+            WidgetKind.STORAGE -> StorageWidget(
+                state = widgetStates.storage,
+                onAction = remember(onEvent) { { onEvent(HomeEvent.Storage(it)) } },
                 modifier = fill,
             )
 

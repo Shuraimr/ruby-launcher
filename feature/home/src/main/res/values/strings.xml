@@ -52,13 +52,34 @@
     <string name="widget_action_size_large">Size: 4×2</string>
     <string name="widget_action_allow">Allow</string>
 
+    <string name="widget_name_glance">At a glance</string>
     <string name="widget_name_music">Music</string>
     <string name="widget_name_music_compact">Music (compact)</string>
-    <string name="widget_name_agenda">Calendar</string>
+    <string name="widget_name_agenda">Agenda</string>
+    <string name="widget_name_calendar_month">Calendar (month)</string>
     <string name="widget_name_clock">Clock</string>
+    <string name="widget_name_weather">Weather</string>
+    <string name="widget_name_photo">Photos</string>
     <string name="widget_name_battery">Battery</string>
+    <string name="widget_name_note">Note</string>
+    <string name="widget_name_timer">Timer</string>
+    <string name="widget_name_storage">Storage</string>
     <string name="widget_name_quick">Quick</string>
     <string name="widget_name_contacts">Contacts</string>
+
+    <string name="widget_desc_glance">Date, alarm, weather</string>
+    <string name="widget_desc_clock">Analog, digital or words</string>
+    <string name="widget_desc_weather">By location, hourly</string>
+    <string name="widget_desc_photo">From chosen photos</string>
+    <string name="widget_desc_calendar_month">With event dots</string>
+    <string name="widget_desc_agenda">7-day strip and events</string>
+    <string name="widget_desc_music">Now playing &amp; controls</string>
+    <string name="widget_desc_battery">Phone and Bluetooth</string>
+    <string name="widget_desc_note">Quick note, tap to edit</string>
+    <string name="widget_desc_timer">Focus / break</string>
+    <string name="widget_desc_storage">Used &amp; free space</string>
+    <string name="widget_desc_quick">Flashlight, Wi-Fi, quiet</string>
+    <string name="widget_desc_contacts">Starred people</string>
 
     <!-- Music widget / Müzik widget'ı -->
     <string name="widget_music_permission_title">Music access needed</string>
@@ -125,4 +146,61 @@
     <string name="widget_contacts_empty">No starred contacts yet</string>
     <string name="widget_contacts_call">Call</string>
     <string name="widget_contacts_message">Message</string>
+
+    <!-- Glance widget (H1) / Bir bakışta widget'ı -->
+    <string name="widget_glance_show_alarm">Show alarm</string>
+    <string name="widget_glance_show_weather">Show weather</string>
+    <string name="widget_glance_date_format">Date format</string>
+    <string name="widget_glance_date_long">Monday, 14 December</string>
+    <string name="widget_glance_date_short">14 Dec Mon</string>
+
+    <!-- Weather widget (H3) / Hava durumu widget'ı -->
+    <string name="widget_weather_unit">Unit</string>
+    <string name="widget_weather_unit_c">°C</string>
+    <string name="widget_weather_unit_f">°F</string>
+    <string name="widget_weather_internet_off">Internet off</string>
+    <string name="widget_weather_internet_off_action">Turn on</string>
+    <string name="widget_weather_permission_title">Location needed</string>
+    <string name="widget_weather_permission_body">Approximate location (~1 km) for local weather</string>
+    <string name="widget_weather_stale">Couldn\u2019t update</string>
+    <string name="widget_weather_loading">Updating…</string>
+    <string name="widget_weather_high_low">H %1$d°  L %2$d°</string>
+    <string name="wmo_clear">Clear</string>
+    <string name="wmo_partly_cloudy">Partly cloudy</string>
+    <string name="wmo_overcast">Overcast</string>
+    <string name="wmo_fog">Foggy</string>
+    <string name="wmo_drizzle">Drizzle</string>
+    <string name="wmo_rain">Rainy</string>
+    <string name="wmo_snow">Snowy</string>
+    <string name="wmo_showers">Showers</string>
+    <string name="wmo_thunderstorm">Thunderstorm</string>
+
+    <!-- Photo widget (H3) / Fotoğraf widget'ı -->
+    <string name="widget_photo_empty">Choose photos</string>
+    <string name="widget_photo_pick_action">Select photos</string>
+    <string name="widget_photo_borderless">No margin</string>
+    <string name="widget_photo_one_year_ago">One year ago today</string>
+    <string name="widget_photo_years_ago">%1$d years ago today</string>
+
+    <!-- Note widget (H3) / Not widget'ı -->
+    <string name="widget_note_label">Note</string>
+    <string name="widget_note_placeholder">Tap to write a note…</string>
+    <string name="widget_note_editor_title">Quick note</string>
+    <string name="widget_note_save">Save</string>
+    <string name="widget_note_clear">Clear</string>
+    <string name="widget_note_edit_cd">Edit note</string>
+
+    <!-- Timer widget (H3) / Zamanlayıcı widget'ı -->
+    <string name="widget_timer_duration">Duration</string>
+    <string name="widget_timer_min_short">%1$d m</string>
+    <string name="widget_timer_focus_start">Focus · start</string>
+    <string name="widget_timer_focus_pause">Focus · pause</string>
+    <string name="widget_timer_focus_paused">Paused</string>
+    <string name="widget_timer_finished">Time\u2019s up</string>
+    <string name="widget_timer_start_cd">Start timer</string>
+    <string name="widget_timer_pause_cd">Pause timer</string>
+
+    <!-- Storage widget (H3) / Depolama widget'ı -->
+    <string name="widget_storage_label">Storage</string>
+    <string name="widget_storage_gb_pair">%1$d / %2$d GB</string>
 </resources>

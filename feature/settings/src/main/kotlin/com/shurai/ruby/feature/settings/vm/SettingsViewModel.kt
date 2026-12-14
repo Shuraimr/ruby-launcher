@@ -104,6 +104,10 @@ sealed interface SettingsEvent {
     data class SetSearchProviderOrder(val order: List<String>) : SettingsEvent
     data class SetWebSearchEngine(val engine: WebSearchEngine) : SettingsEvent
     data class SetSearchWebSuggestions(val enabled: Boolean) : SettingsEvent
+    data object ConfirmSearchSuggestionsNotice : SettingsEvent
+    data class SetNetworkWeatherEnabled(val enabled: Boolean) : SettingsEvent
+    data object ConfirmWeatherNotice : SettingsEvent
+    data class SetNetworkUpdatesEnabled(val enabled: Boolean) : SettingsEvent
     data class SetSearchShowRecentFiles(val enabled: Boolean) : SettingsEvent
     data class SetSearchAutoKeyboard(val enabled: Boolean) : SettingsEvent
     data class SetSearchEnterOpensTop(val enabled: Boolean) : SettingsEvent
@@ -276,6 +280,22 @@ class SettingsViewModel(
                 settingsRepository.setSearchWebSuggestions(event.enabled)
             }
 
+            SettingsEvent.ConfirmSearchSuggestionsNotice -> viewModelScope.launch {
+                settingsRepository.confirmSearchSuggestionsNetworkNotice()
+            }
+
+            is SettingsEvent.SetNetworkWeatherEnabled -> viewModelScope.launch {
+                settingsRepository.setNetworkWeatherEnabled(event.enabled)
+            }
+
+            SettingsEvent.ConfirmWeatherNotice -> viewModelScope.launch {
+                settingsRepository.confirmWeatherNetworkNotice()
+            }
+
+            is SettingsEvent.SetNetworkUpdatesEnabled -> viewModelScope.launch {
+                settingsRepository.setNetworkUpdatesEnabled(event.enabled)
+            }
+
             is SettingsEvent.SetSearchShowRecentFiles -> viewModelScope.launch {
                 settingsRepository.setSearchShowRecentFiles(event.enabled)
             }
@@ -339,9 +359,17 @@ class SettingsViewModel(
 
             SettingsEvent.RefreshDefaultHome -> refreshSystemInfo(refreshWallpaper = true)
 
-            SettingsEvent.AutoCheckUpdates -> updateRepository.check(force = false)
+            SettingsEvent.AutoCheckUpdates -> {
+                if (uiState.value.settings.networkUpdatesEnabled) {
+                    updateRepository.check(force = false)
+                }
+            }
 
-            SettingsEvent.CheckForUpdates -> updateRepository.check(force = true)
+            SettingsEvent.CheckForUpdates -> {
+                if (uiState.value.settings.networkUpdatesEnabled) {
+                    updateRepository.check(force = true)
+                }
+            }
 
             SettingsEvent.DownloadUpdate -> updateRepository.download()
 

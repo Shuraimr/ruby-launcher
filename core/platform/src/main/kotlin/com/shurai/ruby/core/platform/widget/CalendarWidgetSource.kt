@@ -62,6 +62,10 @@ data class CalendarSnapshot(
     val hasPermission: Boolean = false,
     val days: List<CalendarDayInfo> = emptyList(),
     val upcomingEvents: List<CalendarEventInfo> = emptyList(),
+    val currentYear: Int = 2026,
+    val currentMonth: Int = 12,
+    val todayDayOfMonth: Int = 14,
+    val monthEventDays: Set<Int> = emptySet(),
 )
 
 class CalendarWidgetSource(private val context: Context) {
@@ -170,16 +174,29 @@ class CalendarWidgetSource(private val context: Context) {
     }
 
     private fun readSnapshot(): CalendarSnapshot {
-        if (!hasPermission()) return CalendarSnapshot(hasPermission = false)
-
         val zone = ZoneId.systemDefault()
         val locale = Locale.getDefault()
         val today = LocalDate.now(zone)
+        if (!hasPermission()) {
+            return CalendarSnapshot(
+                hasPermission = false,
+                currentYear = today.year,
+                currentMonth = today.monthValue,
+                todayDayOfMonth = today.dayOfMonth,
+            )
+        }
+
         val nowMs = System.currentTimeMillis()
-        val startMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val endMs = today.plusDays(DAYS_COUNT.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+        val firstOfMonth = today.withDayOfMonth(1)
+        val firstOfNextMonth = firstOfMonth.plusMonths(1)
+        val agendaEndDate = today.plusDays(DAYS_COUNT.toLong())
+        val queryStartDate = if (firstOfMonth.isBefore(today)) firstOfMonth else today
+        val queryEndDate = if (firstOfNextMonth.isAfter(agendaEndDate)) firstOfNextMonth else agendaEndDate
+        val startMs = queryStartDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endMs = queryEndDate.atStartOfDay(zone).toInstant().toEpochMilli()
 
         val countsByDate = HashMap<LocalDate, Int>(DAYS_COUNT)
+        val monthEventDays = HashSet<Int>(31)
         val upcoming = ArrayList<CalendarEventInfo>()
 
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().apply {
@@ -228,8 +245,11 @@ class CalendarWidgetSource(private val context: Context) {
                     } else {
                         Instant.ofEpochMilli(begin).atZone(zone).toLocalDate()
                     }
-                    if (!eventDate.isBefore(today) && eventDate.isBefore(today.plusDays(DAYS_COUNT.toLong()))) {
+                    if (!eventDate.isBefore(today) && eventDate.isBefore(agendaEndDate)) {
                         countsByDate[eventDate] = (countsByDate[eventDate] ?: 0) + 1
+                    }
+                    if (eventDate.year == today.year && eventDate.monthValue == today.monthValue) {
+                        monthEventDays += eventDate.dayOfMonth
                     }
 
                     val isOngoingOrFuture = if (allDay) {
@@ -280,6 +300,10 @@ class CalendarWidgetSource(private val context: Context) {
             hasPermission = true,
             days = days,
             upcomingEvents = upcoming,
+            currentYear = today.year,
+            currentMonth = today.monthValue,
+            todayDayOfMonth = today.dayOfMonth,
+            monthEventDays = monthEventDays,
         )
     }
 

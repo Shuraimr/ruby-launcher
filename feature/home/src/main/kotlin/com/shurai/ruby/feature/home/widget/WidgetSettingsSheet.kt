@@ -43,18 +43,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.component.RubyBottomSheet
 import com.shurai.ruby.core.designsystem.component.RubySwitch
+import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.BatteryStyle
 import com.shurai.ruby.core.model.ClockColorMode
 import com.shurai.ruby.core.model.ClockStyle
+import com.shurai.ruby.core.model.GlanceDateFormat
+import com.shurai.ruby.core.model.TemperatureUnit
+import com.shurai.ruby.core.model.TimerWidgetOptions
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.core.model.toBatteryWidgetOptions
 import com.shurai.ruby.core.model.toClockWidgetOptions
+import com.shurai.ruby.core.model.toGlanceWidgetOptions
 import com.shurai.ruby.core.model.toMusicWidgetOptions
 import com.shurai.ruby.core.model.toOptionsMap
+import com.shurai.ruby.core.model.toPhotoWidgetOptions
+import com.shurai.ruby.core.model.toTimerWidgetOptions
+import com.shurai.ruby.core.model.toWeatherWidgetOptions
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.vm.HomeGridSlot
+import androidx.compose.material3.Icon
 
 /**
  * Interactive [RubyBottomSheet] host for per-widget settings (G4).
@@ -69,6 +78,9 @@ fun WidgetSettingsOverlay(
     onResizeWidget: (Long, WidgetKind, Int, Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onEnableGlanceWeather: (Long, Map<String, String>) -> Unit = { id, opts -> onUpdateOptions(id, opts) },
+    onPickPhotos: () -> Unit = {},
+    onTimerDurationChange: (Int) -> Unit = {},
 ) {
     RubyBottomSheet(
         visible = visible && slot != null,
@@ -81,6 +93,9 @@ fun WidgetSettingsOverlay(
                 systemIs24Hour = systemIs24Hour,
                 onUpdateOptions = { opts -> onUpdateOptions(slot.placedItemId, opts) },
                 onResizeWidget = { kind, sx, sy -> onResizeWidget(slot.placedItemId, kind, sx, sy) },
+                onEnableGlanceWeather = { opts -> onEnableGlanceWeather(slot.placedItemId, opts) },
+                onPickPhotos = onPickPhotos,
+                onTimerDurationChange = onTimerDurationChange,
             )
         }
     }
@@ -97,6 +112,9 @@ fun WidgetSettingsSheetBody(
     onUpdateOptions: (Map<String, String>) -> Unit = {},
     onResizeWidget: (WidgetKind, Int, Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
+    onEnableGlanceWeather: (Map<String, String>) -> Unit = onUpdateOptions,
+    onPickPhotos: () -> Unit = {},
+    onTimerDurationChange: (Int) -> Unit = {},
 ) {
     val colors = RubyTheme.colors
 
@@ -116,10 +134,27 @@ fun WidgetSettingsSheetBody(
         Spacer(Modifier.height(16.dp))
 
         when (slot.kind) {
+            WidgetKind.GLANCE -> GlanceSettingsSection(
+                optionsMap = slot.options,
+                onUpdateOptions = onUpdateOptions,
+                onEnableWeather = onEnableGlanceWeather,
+            )
+
             WidgetKind.CLOCK -> ClockSettingsSection(
                 optionsMap = slot.options,
                 systemIs24Hour = systemIs24Hour,
                 onUpdateOptions = onUpdateOptions,
+            )
+
+            WidgetKind.WEATHER -> WeatherSettingsSection(
+                optionsMap = slot.options,
+                onUpdateOptions = onUpdateOptions,
+            )
+
+            WidgetKind.PHOTO -> PhotoSettingsSection(
+                optionsMap = slot.options,
+                onUpdateOptions = onUpdateOptions,
+                onPickPhotos = onPickPhotos,
             )
 
             WidgetKind.BATTERY -> BatterySettingsSection(
@@ -134,7 +169,19 @@ fun WidgetSettingsSheetBody(
                 onResizeWidget = onResizeWidget,
             )
 
-            WidgetKind.AGENDA, WidgetKind.QUICK, WidgetKind.CONTACTS -> {
+            WidgetKind.TIMER -> TimerSettingsSection(
+                optionsMap = slot.options,
+                onUpdateOptions = onUpdateOptions,
+                onDurationChange = onTimerDurationChange,
+            )
+
+            WidgetKind.AGENDA,
+            WidgetKind.CALENDAR_MONTH,
+            WidgetKind.NOTE,
+            WidgetKind.STORAGE,
+            WidgetKind.QUICK,
+            WidgetKind.CONTACTS,
+            -> {
                 Text(
                     text = stringResource(R.string.widget_settings_none),
                     fontSize = 14.sp,
@@ -422,6 +469,173 @@ private fun MusicSettingsSection(
 }
 
 @Composable
+private fun GlanceSettingsSection(
+    optionsMap: Map<String, String>,
+    onUpdateOptions: (Map<String, String>) -> Unit,
+    onEnableWeather: (Map<String, String>) -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val opts = optionsMap.toGlanceWidgetOptions()
+
+    WidgetSettingsSwitchRow(
+        label = stringResource(R.string.widget_glance_show_alarm),
+        checked = opts.showAlarm,
+        onCheckedChange = { checked ->
+            onUpdateOptions(opts.copy(showAlarm = checked).toOptionsMap())
+        },
+    )
+
+    WidgetSettingsSwitchRow(
+        label = stringResource(R.string.widget_glance_show_weather),
+        checked = opts.showWeather,
+        onCheckedChange = { checked ->
+            val updated = opts.copy(showWeather = checked).toOptionsMap()
+            if (checked) onEnableWeather(updated) else onUpdateOptions(updated)
+        },
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    Text(
+        text = stringResource(R.string.widget_glance_date_format),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = colors.yazi2,
+    )
+    Spacer(Modifier.height(10.dp))
+
+    WidgetSettingsSegmentedBar(
+        options = listOf(
+            GlanceDateFormat.LONG to stringResource(R.string.widget_glance_date_long),
+            GlanceDateFormat.SHORT to stringResource(R.string.widget_glance_date_short),
+        ),
+        selected = opts.dateFormat,
+        onSelect = { fmt ->
+            onUpdateOptions(opts.copy(dateFormat = fmt).toOptionsMap())
+        },
+    )
+}
+
+@Composable
+private fun WeatherSettingsSection(
+    optionsMap: Map<String, String>,
+    onUpdateOptions: (Map<String, String>) -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val opts = optionsMap.toWeatherWidgetOptions()
+
+    Text(
+        text = stringResource(R.string.widget_weather_unit),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = colors.yazi2,
+    )
+    Spacer(Modifier.height(10.dp))
+
+    WidgetSettingsSegmentedBar(
+        options = listOf(
+            TemperatureUnit.CELSIUS to stringResource(R.string.widget_weather_unit_c),
+            TemperatureUnit.FAHRENHEIT to stringResource(R.string.widget_weather_unit_f),
+        ),
+        selected = opts.unit,
+        onSelect = { unit ->
+            onUpdateOptions(opts.copy(unit = unit).toOptionsMap())
+        },
+    )
+}
+
+@Composable
+private fun PhotoSettingsSection(
+    optionsMap: Map<String, String>,
+    onUpdateOptions: (Map<String, String>) -> Unit,
+    onPickPhotos: () -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val haptics = rememberRubyHaptics()
+    val opts = optionsMap.toPhotoWidgetOptions()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(corners.shape(16.dp))
+            .background(colors.yuzey2)
+            .border(BorderStroke(1.dp, colors.kenarInce), corners.shape(16.dp))
+            .clickable(role = Role.Button) {
+                haptics.tick()
+                onPickPhotos()
+            }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = RubyIcons.PhotoLibrary,
+                contentDescription = null,
+                tint = colors.vurgu,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(R.string.widget_photo_pick_action),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.yazi,
+            )
+        }
+        Icon(
+            imageVector = RubyIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.yazi2,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+
+    Spacer(Modifier.height(10.dp))
+
+    WidgetSettingsSwitchRow(
+        label = stringResource(R.string.widget_photo_borderless),
+        checked = opts.borderless,
+        onCheckedChange = { checked ->
+            onUpdateOptions(opts.copy(borderless = checked).toOptionsMap())
+        },
+    )
+}
+
+@Composable
+private fun TimerSettingsSection(
+    optionsMap: Map<String, String>,
+    onUpdateOptions: (Map<String, String>) -> Unit,
+    onDurationChange: (Int) -> Unit,
+) {
+    val colors = RubyTheme.colors
+    val opts = optionsMap.toTimerWidgetOptions()
+
+    Text(
+        text = stringResource(R.string.widget_timer_duration),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = colors.yazi2,
+    )
+    Spacer(Modifier.height(10.dp))
+
+    WidgetSettingsSegmentedBar(
+        options = TimerWidgetOptions.PRESET_MINUTES.map { mins ->
+            mins to stringResource(R.string.widget_timer_min_short, mins)
+        },
+        selected = opts.durationMinutes,
+        onSelect = { mins ->
+            onUpdateOptions(opts.copy(durationMinutes = mins).toOptionsMap())
+            onDurationChange(mins)
+        },
+    )
+}
+
+@Composable
 private fun ClockStylePreviewCard(
     label: String,
     selected: Boolean,
@@ -580,10 +794,17 @@ private fun <T> WidgetSettingsSegmentedBar(
 }
 
 private fun widgetTitleRes(kind: WidgetKind): Int = when (kind) {
+    WidgetKind.GLANCE -> R.string.widget_name_glance
     WidgetKind.CLOCK -> R.string.widget_name_clock
+    WidgetKind.WEATHER -> R.string.widget_name_weather
+    WidgetKind.PHOTO -> R.string.widget_name_photo
+    WidgetKind.CALENDAR_MONTH -> R.string.widget_name_calendar_month
     WidgetKind.BATTERY -> R.string.widget_name_battery
     WidgetKind.MUSIC, WidgetKind.MUSIC_COMPACT -> R.string.widget_name_music
     WidgetKind.AGENDA -> R.string.widget_name_agenda
+    WidgetKind.NOTE -> R.string.widget_name_note
+    WidgetKind.TIMER -> R.string.widget_name_timer
+    WidgetKind.STORAGE -> R.string.widget_name_storage
     WidgetKind.QUICK -> R.string.widget_name_quick
     WidgetKind.CONTACTS -> R.string.widget_name_contacts
 }

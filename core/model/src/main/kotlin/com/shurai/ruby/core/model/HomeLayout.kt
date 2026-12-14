@@ -36,11 +36,18 @@ data class WidgetSpanBounds(
  * Yerleşik RUBY widget'ları ve varsayılan ızgara boyutları (sütun × satır).
  */
 enum class WidgetKind(val spanX: Int, val spanY: Int) {
+    GLANCE(4, 1),
     MUSIC(4, 2),
     MUSIC_COMPACT(4, 1),
     AGENDA(4, 2),
+    CALENDAR_MONTH(4, 2),
     CLOCK(2, 2),
+    WEATHER(2, 2),
+    PHOTO(2, 2),
     BATTERY(2, 2),
+    NOTE(4, 1),
+    TIMER(2, 1),
+    STORAGE(2, 1),
     QUICK(4, 1),
     CONTACTS(4, 1),
     ;
@@ -50,11 +57,16 @@ enum class WidgetKind(val spanX: Int, val spanY: Int) {
      * Köşe tutamacı boyutlandırma ve ayar doğrulamasında kullanılan en küçük/en büyük boyut sınırları.
      */
     fun spanBounds(): WidgetSpanBounds = when (this) {
+        GLANCE -> WidgetSpanBounds(minX = 4, maxX = 4, minY = 1, maxY = 2)
         CLOCK -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 1, maxY = 2)
+        WEATHER -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 1, maxY = 2)
+        PHOTO -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 2, maxY = 3)
         BATTERY -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 1, maxY = 2)
         MUSIC, MUSIC_COMPACT -> WidgetSpanBounds(minX = 4, maxX = 4, minY = 1, maxY = 2)
-        AGENDA -> WidgetSpanBounds(minX = 4, maxX = 4, minY = 2, maxY = 3)
-        QUICK, CONTACTS -> WidgetSpanBounds(minX = spanX, maxX = spanX, minY = spanY, maxY = spanY)
+        AGENDA, CALENDAR_MONTH -> WidgetSpanBounds(minX = 4, maxX = 4, minY = 2, maxY = 3)
+        NOTE -> WidgetSpanBounds(minX = 2, maxX = 4, minY = 1, maxY = 2)
+        TIMER -> WidgetSpanBounds(minX = 2, maxX = 2, minY = 1, maxY = 2)
+        STORAGE, QUICK, CONTACTS -> WidgetSpanBounds(minX = spanX, maxX = spanX, minY = spanY, maxY = spanY)
     }
 
     /**

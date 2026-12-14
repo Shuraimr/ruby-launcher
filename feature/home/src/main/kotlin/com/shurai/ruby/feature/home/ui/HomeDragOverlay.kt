@@ -72,16 +72,24 @@ import com.shurai.ruby.core.designsystem.theme.RubyTheme
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconStyle
 import com.shurai.ruby.core.model.Settings
+import com.shurai.ruby.core.model.NoteWidgetOptions
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.feature.home.R
 import com.shurai.ruby.feature.home.widget.AgendaWidget
 import com.shurai.ruby.feature.home.widget.BatteryWidget
+import com.shurai.ruby.feature.home.widget.CalendarMonthWidget
 import com.shurai.ruby.feature.home.widget.ClockWidget
 import com.shurai.ruby.feature.home.widget.ContactsWidget
+import com.shurai.ruby.feature.home.widget.GlanceWidget
 import com.shurai.ruby.feature.home.widget.HomeWidgetsUiState
 import com.shurai.ruby.feature.home.widget.MusicCompactWidget
 import com.shurai.ruby.feature.home.widget.MusicWidget
+import com.shurai.ruby.feature.home.widget.NoteWidget
+import com.shurai.ruby.feature.home.widget.PhotoWidget
 import com.shurai.ruby.feature.home.widget.QuickWidget
+import com.shurai.ruby.feature.home.widget.StorageWidget
+import com.shurai.ruby.feature.home.widget.TimerWidget
+import com.shurai.ruby.feature.home.widget.WeatherWidget
 
 /**
  * Top drag bar shown during active drags: "Remove" pill, plus "Uninstall"/"Disable" pill for apps.
@@ -815,11 +823,18 @@ private fun StaticWidgetPreview(
     modifier: Modifier = Modifier,
 ) {
     when (kind) {
+        WidgetKind.GLANCE -> GlanceWidget(state = widgetStates.glance, onAction = {}, modifier = modifier)
         WidgetKind.MUSIC -> MusicWidget(state = widgetStates.music, onAction = {}, modifier = modifier)
         WidgetKind.MUSIC_COMPACT -> MusicCompactWidget(state = widgetStates.music, onAction = {}, modifier = modifier)
         WidgetKind.AGENDA -> AgendaWidget(state = widgetStates.agenda, onAction = {}, modifier = modifier)
+        WidgetKind.CALENDAR_MONTH -> CalendarMonthWidget(state = widgetStates.calendarMonth, onAction = {}, modifier = modifier)
         WidgetKind.CLOCK -> ClockWidget(state = widgetStates.clock, onAction = {}, modifier = modifier)
+        WidgetKind.WEATHER -> WeatherWidget(state = widgetStates.weather, onAction = {}, modifier = modifier)
+        WidgetKind.PHOTO -> PhotoWidget(state = widgetStates.photo, onAction = {}, modifier = modifier)
         WidgetKind.BATTERY -> BatteryWidget(state = widgetStates.battery, onAction = {}, modifier = modifier)
+        WidgetKind.NOTE -> NoteWidget(placedItemId = -1L, options = NoteWidgetOptions(), onAction = {}, modifier = modifier)
+        WidgetKind.TIMER -> TimerWidget(state = widgetStates.timer, onAction = {}, modifier = modifier)
+        WidgetKind.STORAGE -> StorageWidget(state = widgetStates.storage, onAction = {}, modifier = modifier)
         WidgetKind.QUICK -> QuickWidget(state = widgetStates.quick, onAction = {}, modifier = modifier)
         WidgetKind.CONTACTS -> ContactsWidget(state = widgetStates.contacts, onAction = {}, modifier = modifier)
     }

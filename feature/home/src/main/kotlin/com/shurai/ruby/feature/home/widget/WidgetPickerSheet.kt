@@ -1,8 +1,8 @@
-// Widget picker bottom sheet (Figma 182:1334): ONLY the "RUBY" section, using real 0.62-scaled
-// widget previews driven by live state. Third-party app widgets are intentionally omitted here.
+// Widget picker bottom sheet (H4, v9): scannable RUBY widget list with tonal icon tile,
+// title, short description and right-aligned default grid size. Tapping adds to the first free slot.
 //
-// Widget ekleme alttan sayfası (Figma 182:1334): YALNIZ "RUBY" bölümü; canlı veriyle çizilen
-// gerçek bileşenlerin 0.62 ölçekli önizlemeleri. Üçüncü taraf uygulama widget'ları bu görevde yok.
+// Widget ekleme alt sayfası (H4, v9): tonlu simge kutusu, ad, kısa açıklama ve sağda varsayılan
+// boyut içeren RUBY widget listesi. Dokununca ilk boş yere eklenir.
 package com.shurai.ruby.feature.home.widget
 
 import androidx.compose.foundation.BorderStroke
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,17 +35,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.LocalRubyBottomSheetDismiss
@@ -51,11 +48,16 @@ import com.shurai.ruby.core.designsystem.component.RubyBottomSheet
 import com.shurai.ruby.core.designsystem.component.rubyMenuPressHighlight
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
+import com.shurai.ruby.core.designsystem.theme.rememberRubyHaptics
 import com.shurai.ruby.core.model.WidgetKind
 import com.shurai.ruby.feature.home.R
-import kotlin.math.roundToInt
 
-private const val PREVIEW_SCALE = 0.62f
+private data class WidgetPickerEntry(
+    val kind: WidgetKind,
+    val titleRes: Int,
+    val descRes: Int,
+    val icon: ImageVector,
+)
 
 /**
  * Full-screen scrim + bottom-aligned RUBY widget picker sheet overlay backed by [RubyBottomSheet].
@@ -89,8 +91,8 @@ fun WidgetPickerOverlay(
 }
 
 /**
- * Stateless sheet surface exposed publicly for screenshot tests.
- * Ekran görüntüsü testleri için herkese açık durumsuz alttan sayfa içeriği.
+ * Stateless sheet surface exposed publicly for screenshot tests (19, 108).
+ * Ekran görüntüsü testleri (19, 108) için herkese açık durumsuz alt sayfa yüzeyi.
  */
 @Composable
 fun WidgetPickerSheetContent(
@@ -142,24 +144,21 @@ fun WidgetPickerSheetContent(
 }
 
 /**
- * Inner title bar + scrollable RUBY widget preview list rendered inside [RubyBottomSheet] or
- * [RubyBottomSheetFrame] without duplicating the sheet surface or drag handle.
- *
- * Yüzey ve tutamacı tekrarlamadan [RubyBottomSheet] veya [RubyBottomSheetFrame] içinde çizilen
- * başlık çubuğu ve kaydırılabilir RUBY widget önizleme listesi.
+ * Inner title bar + ordered 13-widget list rendered inside [RubyBottomSheet] or [RubyBottomSheetFrame].
+ * [RubyBottomSheet] veya [RubyBottomSheetFrame] içinde çizilen başlık çubuğu ve 13 öğeli widget listesi.
  */
 @Composable
 fun WidgetPickerSheetBody(
-    widgetStates: HomeWidgetsUiState,
+    @Suppress("UNUSED_PARAMETER") widgetStates: HomeWidgetsUiState,
     errorMessage: String?,
     onSelect: (WidgetKind) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
+    val entries = widgetPickerEntries()
 
     Column(modifier = modifier) {
-        // Title bar / Başlık çubuğu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -216,233 +215,105 @@ fun WidgetPickerSheetBody(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            // Only the RUBY section is drawn (no third-party Apps section).
-            // Yalnızca RUBY bölümü çizilir (üçüncü taraf Uygulamalar bölümü yok).
-            Text(
-                text = stringResource(R.string.widget_picker_section_ruby),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.06.em,
-                color = colors.yazi2,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-
-            // 2×2 pair: Clock + Battery side by side / 2×2 çifti: Saat + Pil yan yana
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PickerPreviewCard(
-                    kind = WidgetKind.CLOCK,
-                    title = stringResource(R.string.widget_name_clock),
-                    onClick = { onSelect(WidgetKind.CLOCK) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    ScaledWidgetPreview(
-                        targetWidth = WidgetDimensions.Width2x2,
-                        targetHeight = WidgetDimensions.Height2Rows,
-                    ) {
-                        ClockWidget(state = widgetStates.clock, onAction = {})
-                    }
-                }
-
-                PickerPreviewCard(
-                    kind = WidgetKind.BATTERY,
-                    title = stringResource(R.string.widget_name_battery),
-                    onClick = { onSelect(WidgetKind.BATTERY) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    ScaledWidgetPreview(
-                        targetWidth = WidgetDimensions.Width2x2,
-                        targetHeight = WidgetDimensions.Height2Rows,
-                    ) {
-                        BatteryWidget(state = widgetStates.battery, onAction = {})
-                    }
-                }
-            }
-
-            // 4×2 Music / 4×2 Müzik
-            PickerPreviewCard(
-                kind = WidgetKind.MUSIC,
-                title = stringResource(R.string.widget_name_music),
-                onClick = { onSelect(WidgetKind.MUSIC) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ScaledWidgetPreview(
-                    targetWidth = WidgetDimensions.Width4x,
-                    targetHeight = WidgetDimensions.Height2Rows,
-                ) {
-                    MusicWidget(state = widgetStates.music, onAction = {})
-                }
-            }
-
-            // 4×1 Music compact / 4×1 Müzik küçük
-            PickerPreviewCard(
-                kind = WidgetKind.MUSIC_COMPACT,
-                title = stringResource(R.string.widget_name_music_compact),
-                onClick = { onSelect(WidgetKind.MUSIC_COMPACT) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ScaledWidgetPreview(
-                    targetWidth = WidgetDimensions.Width4x,
-                    targetHeight = WidgetDimensions.Height1Row,
-                ) {
-                    MusicCompactWidget(state = widgetStates.music, onAction = {})
-                }
-            }
-
-            // 4×2 Calendar / 4×2 Takvim
-            PickerPreviewCard(
-                kind = WidgetKind.AGENDA,
-                title = stringResource(R.string.widget_name_agenda),
-                onClick = { onSelect(WidgetKind.AGENDA) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ScaledWidgetPreview(
-                    targetWidth = WidgetDimensions.Width4x,
-                    targetHeight = WidgetDimensions.Height2Rows,
-                ) {
-                    AgendaWidget(state = widgetStates.agenda, onAction = {})
-                }
-            }
-
-            // 4×1 Quick / 4×1 Hızlı
-            PickerPreviewCard(
-                kind = WidgetKind.QUICK,
-                title = stringResource(R.string.widget_name_quick),
-                onClick = { onSelect(WidgetKind.QUICK) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ScaledWidgetPreview(
-                    targetWidth = WidgetDimensions.Width4x,
-                    targetHeight = WidgetDimensions.Height1Row,
-                ) {
-                    QuickWidget(state = widgetStates.quick, onAction = {})
-                }
-            }
-
-            // 4×1 Contacts / 4×1 Kişiler
-            PickerPreviewCard(
-                kind = WidgetKind.CONTACTS,
-                title = stringResource(R.string.widget_name_contacts),
-                onClick = { onSelect(WidgetKind.CONTACTS) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ScaledWidgetPreview(
-                    targetWidth = WidgetDimensions.Width4x,
-                    targetHeight = WidgetDimensions.Height1Row,
-                ) {
-                    ContactsWidget(state = widgetStates.contacts, onAction = {})
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun PickerPreviewCard(
-    kind: WidgetKind,
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    preview: @Composable () -> Unit,
-) {
-    val colors = RubyTheme.colors
-    val corners = RubyTheme.corners
-    val cardShape = corners.shape(22.dp)
-    Surface(
-        modifier = modifier
-            .clip(cardShape)
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = cardShape,
-        color = colors.yuzey2,
-        border = BorderStroke(1.dp, colors.kenarInce),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.yazi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+            entries.forEachIndexed { index, entry ->
+                WidgetPickerRow(
+                    entry = entry,
+                    onClick = { onSelect(entry.kind) },
                 )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(corners.pill)
-                        .background(colors.yuzey3)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "${kind.spanX}×${kind.spanY}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.yazi2,
-                        maxLines = 1,
+                if (index < entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 60.dp),
+                        thickness = 1.dp,
+                        color = colors.kenarInce,
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            preview()
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-/**
- * Measures the real widget composable at its full native size and lays it out at [PREVIEW_SCALE]
- * (0.62×) without clipping or intercepting clicks.
- *
- * Gerçek widget bileşenini tam doğal boyutunda ölçer ve kırpma olmadan [PREVIEW_SCALE] (0.62×)
- * ölçeğinde yerleştirir; tıklamaları üst karta bırakır.
- */
 @Composable
-private fun ScaledWidgetPreview(
-    targetWidth: Dp,
-    targetHeight: Dp,
-    content: @Composable () -> Unit,
+private fun WidgetPickerRow(
+    entry: WidgetPickerEntry,
+    onClick: () -> Unit,
 ) {
-    Layout(
-        content = {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = PREVIEW_SCALE
-                        scaleY = PREVIEW_SCALE
-                    }
-                    // Swallow inner widget gestures so tapping anywhere on the preview adds the widget.
-                    // İç widget dokunuşlarını yut ki önizlemenin her yerine dokunmak widget'ı eklesin.
-                    .pointerInput(Unit) {},
-            ) {
-                content()
+    val colors = RubyTheme.colors
+    val corners = RubyTheme.corners
+    val haptics = rememberRubyHaptics()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(corners.shape(16.dp))
+            .clickable(role = Role.Button) {
+                haptics.tick()
+                onClick()
             }
-        },
-    ) { measurables, _ ->
-        val fullW = targetWidth.roundToPx()
-        val fullH = targetHeight.roundToPx()
-        val placeable = measurables.first().measure(Constraints.fixed(fullW, fullH))
-        val scaledW = (fullW * PREVIEW_SCALE).roundToInt()
-        val scaledH = (fullH * PREVIEW_SCALE).roundToInt()
-        layout(scaledW, scaledH) {
-            val offsetX = (scaledW - fullW) / 2
-            val offsetY = (scaledH - fullH) / 2
-            placeable.place(offsetX, offsetY)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(corners.shape(12.dp))
+                .background(colors.ton),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = entry.icon,
+                contentDescription = null,
+                tint = colors.tonUstu,
+                modifier = Modifier.size(22.dp),
+            )
         }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(entry.titleRes),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.yazi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(entry.descRes),
+                fontSize = 12.sp,
+                color = colors.yazi2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = stringResource(R.string.widget_size_compact_label, entry.kind.spanX, entry.kind.spanY),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.yazi2,
+            maxLines = 1,
+        )
     }
 }
+
+// H4 mandated ordering of the 13 built-in RUBY widgets.
+// H4'te belirlenen 13 yerleşik RUBY widget sıralaması.
+private fun widgetPickerEntries(): List<WidgetPickerEntry> = listOf(
+    WidgetPickerEntry(WidgetKind.GLANCE, R.string.widget_name_glance, R.string.widget_desc_glance, RubyIcons.CalendarToday),
+    WidgetPickerEntry(WidgetKind.CLOCK, R.string.widget_name_clock, R.string.widget_desc_clock, RubyIcons.Schedule),
+    WidgetPickerEntry(WidgetKind.WEATHER, R.string.widget_name_weather, R.string.widget_desc_weather, RubyIcons.Cloud),
+    WidgetPickerEntry(WidgetKind.PHOTO, R.string.widget_name_photo, R.string.widget_desc_photo, RubyIcons.PhotoLibrary),
+    WidgetPickerEntry(WidgetKind.CALENDAR_MONTH, R.string.widget_name_calendar_month, R.string.widget_desc_calendar_month, RubyIcons.CalendarToday),
+    WidgetPickerEntry(WidgetKind.AGENDA, R.string.widget_name_agenda, R.string.widget_desc_agenda, RubyIcons.Description),
+    WidgetPickerEntry(WidgetKind.MUSIC, R.string.widget_name_music, R.string.widget_desc_music, RubyIcons.MusicNote),
+    WidgetPickerEntry(WidgetKind.BATTERY, R.string.widget_name_battery, R.string.widget_desc_battery, RubyIcons.BatteryStd),
+    WidgetPickerEntry(WidgetKind.NOTE, R.string.widget_name_note, R.string.widget_desc_note, RubyIcons.StickyNote),
+    WidgetPickerEntry(WidgetKind.TIMER, R.string.widget_name_timer, R.string.widget_desc_timer, RubyIcons.Timer),
+    WidgetPickerEntry(WidgetKind.STORAGE, R.string.widget_name_storage, R.string.widget_desc_storage, RubyIcons.Storage),
+    WidgetPickerEntry(WidgetKind.QUICK, R.string.widget_name_quick, R.string.widget_desc_quick, RubyIcons.Flashlight),
+    WidgetPickerEntry(WidgetKind.CONTACTS, R.string.widget_name_contacts, R.string.widget_desc_contacts, RubyIcons.Person),
+)

@@ -71,7 +71,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shurai.ruby.core.designsystem.R as DesignR
 import com.shurai.ruby.core.designsystem.component.AppIconBadge
+import com.shurai.ruby.core.designsystem.component.NetworkNoticeSheet
 import com.shurai.ruby.core.designsystem.component.RubySwitch
 import com.shurai.ruby.core.designsystem.component.toComposeShape
 import com.shurai.ruby.core.designsystem.icon.RubyIcons
@@ -406,6 +408,7 @@ fun SearchSettingsContent(
     val haptics = rememberRubyHaptics()
     val density = LocalDensity.current
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showSuggestionsNotice by remember { mutableStateOf(false) }
 
     // Draft order held locally while dragging a handle so swaps stay 60/120 Hz and commit once on drop.
     // Tutamaç sürüklenirken taslak sıra yerelde tutulur; bırakınca DataStore'a tek seferde yazılır.
@@ -630,18 +633,23 @@ fun SearchSettingsContent(
                         onSelect = { onEvent(SettingsEvent.SetWebSearchEngine(it)) },
                     )
                     SettingsGroupCard {
+                        val toggleSuggestions = { desired: Boolean ->
+                            if (desired && !state.settings.networkSearchSuggestionsNoticed) {
+                                showSuggestionsNotice = true
+                            } else {
+                                onEvent(SettingsEvent.SetSearchWebSuggestions(desired))
+                            }
+                        }
                         SettingsRow(
                             icon = RubyIcons.Public,
                             title = stringResource(R.string.settings_search_web_suggestions),
                             subtitle = stringResource(R.string.settings_search_web_suggestions_sub),
                             role = Role.Switch,
-                            onClick = {
-                                onEvent(SettingsEvent.SetSearchWebSuggestions(!state.settings.searchWebSuggestions))
-                            },
+                            onClick = { toggleSuggestions(!state.settings.searchWebSuggestions) },
                             trailing = {
                                 RubySwitch(
                                     checked = state.settings.searchWebSuggestions,
-                                    onCheckedChange = { onEvent(SettingsEvent.SetSearchWebSuggestions(it)) },
+                                    onCheckedChange = toggleSuggestions,
                                 )
                             },
                         )
@@ -793,6 +801,18 @@ fun SearchSettingsContent(
                 onDismiss = { showClearHistoryDialog = false },
             )
         }
+
+        // H5: one-time notice before enabling web search autocomplete suggestions.
+        // H5: arama önerilerini ilk kez açarken internet bildirimi göster.
+        NetworkNoticeSheet(
+            visible = showSuggestionsNotice,
+            bodyText = stringResource(DesignR.string.network_notice_search_body),
+            onContinue = {
+                showSuggestionsNotice = false
+                onEvent(SettingsEvent.ConfirmSearchSuggestionsNotice)
+            },
+            onDismiss = { showSuggestionsNotice = false },
+        )
     }
 }
 
@@ -1468,5 +1488,165 @@ fun HiddenAppsScreen(
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Privacy sub-page (H5: Features using the internet)
+//    Gizlilik alt sayfası (H5: İnternete çıkan özellikler)
+// ---------------------------------------------------------------------------
+
+private enum class PrivacyNoticeFeature {
+    WEATHER,
+    SEARCH_SUGGESTIONS,
+}
+
+@Composable
+fun PrivacyScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = koinViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    PrivacyContent(
+        state = state,
+        onEvent = viewModel::onEvent,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Stateless Privacy settings screen (H5) exposed publicly for deterministic screenshot testing (110).
+ * Kararlı ekran görüntüsü testleri (110) için herkese açık durumsuz Gizlilik ayarları ekranı (H5).
+ */
+@Composable
+fun PrivacyContent(
+    state: SettingsUiState,
+    onEvent: (SettingsEvent) -> Unit,
+    onBack: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    var pendingNotice by remember { mutableStateOf<PrivacyNoticeFeature?>(null) }
+
+    val toggleWeather = { desired: Boolean ->
+        if (desired && !state.settings.networkWeatherNoticed) {
+            pendingNotice = PrivacyNoticeFeature.WEATHER
+        } else {
+            onEvent(SettingsEvent.SetNetworkWeatherEnabled(desired))
+        }
+    }
+    val toggleSuggestions = { desired: Boolean ->
+        if (desired && !state.settings.networkSearchSuggestionsNoticed) {
+            pendingNotice = PrivacyNoticeFeature.SEARCH_SUGGESTIONS
+        } else {
+            onEvent(SettingsEvent.SetSearchWebSuggestions(desired))
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.yuzey1),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
+            SettingsTopBar(
+                title = stringResource(R.string.settings_privacy),
+                onBack = onBack,
+                showDivider = scrollState.value > 0,
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                SettingsSection(title = stringResource(R.string.settings_privacy_network_section)) {
+                    SettingsRow(
+                        icon = RubyIcons.Cloud,
+                        title = stringResource(R.string.settings_privacy_weather),
+                        subtitle = stringResource(R.string.settings_privacy_weather_sub),
+                        role = Role.Switch,
+                        onClick = { toggleWeather(!state.settings.networkWeatherEnabled) },
+                        trailing = {
+                            RubySwitch(
+                                checked = state.settings.networkWeatherEnabled,
+                                onCheckedChange = toggleWeather,
+                            )
+                        },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.Public,
+                        title = stringResource(R.string.settings_privacy_search_suggestions),
+                        subtitle = stringResource(R.string.settings_privacy_search_suggestions_sub),
+                        role = Role.Switch,
+                        onClick = { toggleSuggestions(!state.settings.searchWebSuggestions) },
+                        trailing = {
+                            RubySwitch(
+                                checked = state.settings.searchWebSuggestions,
+                                onCheckedChange = toggleSuggestions,
+                            )
+                        },
+                    )
+                    SettingsRowDivider()
+
+                    SettingsRow(
+                        icon = RubyIcons.SystemUpdate,
+                        title = stringResource(R.string.settings_privacy_updates),
+                        subtitle = stringResource(R.string.settings_privacy_updates_sub),
+                        role = Role.Switch,
+                        onClick = {
+                            onEvent(SettingsEvent.SetNetworkUpdatesEnabled(!state.settings.networkUpdatesEnabled))
+                        },
+                        trailing = {
+                            RubySwitch(
+                                checked = state.settings.networkUpdatesEnabled,
+                                onCheckedChange = { onEvent(SettingsEvent.SetNetworkUpdatesEnabled(it)) },
+                            )
+                        },
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.settings_privacy_footer),
+                    fontSize = 13.sp,
+                    color = colors.yazi2,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+
+        val noticeBody = when (pendingNotice) {
+            PrivacyNoticeFeature.WEATHER -> stringResource(DesignR.string.network_notice_weather_body)
+            PrivacyNoticeFeature.SEARCH_SUGGESTIONS -> stringResource(DesignR.string.network_notice_search_body)
+            null -> ""
+        }
+        NetworkNoticeSheet(
+            visible = pendingNotice != null,
+            bodyText = noticeBody,
+            onContinue = {
+                when (pendingNotice) {
+                    PrivacyNoticeFeature.WEATHER -> onEvent(SettingsEvent.ConfirmWeatherNotice)
+                    PrivacyNoticeFeature.SEARCH_SUGGESTIONS -> onEvent(SettingsEvent.ConfirmSearchSuggestionsNotice)
+                    null -> Unit
+                }
+                pendingNotice = null
+            },
+            onDismiss = { pendingNotice = null },
+        )
     }
 }

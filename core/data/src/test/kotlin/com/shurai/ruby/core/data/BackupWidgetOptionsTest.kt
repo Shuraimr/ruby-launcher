@@ -110,8 +110,31 @@ class BackupWidgetOptionsTest {
 
         val parsed = (inspected as BackupInspectResult.Valid).backup
         assertEquals(true, parsed.settings.syncSystemWallpaper)
+        assertEquals(false, parsed.settings.networkWeatherEnabled)
+        assertEquals(false, parsed.settings.networkWeatherNoticed)
+        assertEquals(false, parsed.settings.networkSearchSuggestionsNoticed)
+        assertEquals(true, parsed.settings.networkUpdatesEnabled)
         assertEquals(1, parsed.widgets.size)
         assertEquals(emptyMap<String, String>(), parsed.widgets[0].options)
         assertEquals(ClockWidgetOptions(), parsed.widgets[0].options.toClockWidgetOptions())
+    }
+
+    @Test
+    fun networkPrivacyFlagsRoundTripThroughBackupJson() {
+        val settings = Settings(
+            networkWeatherEnabled = true,
+            networkWeatherNoticed = true,
+            networkSearchSuggestionsNoticed = true,
+            networkUpdatesEnabled = false,
+        )
+        val rawJson = BackupRepository.serializeBackup(settings, HomeLayout(items = emptyList()), appVersion = "0.5.0")
+        val inspected = BackupRepository.parseAndInspectBackup(rawJson, installed = emptyList())
+        assertTrue(inspected is BackupInspectResult.Valid)
+
+        val restored = (inspected as BackupInspectResult.Valid).backup.settings
+        assertEquals(true, restored.networkWeatherEnabled)
+        assertEquals(true, restored.networkWeatherNoticed)
+        assertEquals(true, restored.networkSearchSuggestionsNoticed)
+        assertEquals(false, restored.networkUpdatesEnabled)
     }
 }

@@ -6,6 +6,7 @@
 package com.shurai.ruby.feature.home.vm
 
 import android.graphics.Rect
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
@@ -27,10 +28,12 @@ import com.shurai.ruby.core.model.IconLabels
 import com.shurai.ruby.core.model.IconShape
 import com.shurai.ruby.core.model.IconSize
 import com.shurai.ruby.core.model.IconStyle
+import com.shurai.ruby.core.model.NoteWidgetOptions
 import com.shurai.ruby.core.model.Settings
 import com.shurai.ruby.core.model.SwipeDownAction
 import com.shurai.ruby.core.model.SwipeUpAction
 import com.shurai.ruby.core.model.WidgetKind
+import com.shurai.ruby.core.model.toOptionsMap
 import com.shurai.ruby.core.platform.AppLauncher
 import com.shurai.ruby.core.platform.LockActionBridge
 import com.shurai.ruby.core.platform.ShortcutsSource
@@ -41,25 +44,44 @@ import com.shurai.ruby.core.platform.widget.ClockWidgetSource
 import com.shurai.ruby.core.platform.widget.ContactsWidgetSource
 import com.shurai.ruby.core.platform.widget.MusicWidgetSource
 import com.shurai.ruby.core.platform.widget.NotificationBridge
+import com.shurai.ruby.core.platform.widget.PhotoWidgetSource
 import com.shurai.ruby.core.platform.widget.QuickWidgetSource
+import com.shurai.ruby.core.platform.widget.StorageWidgetSource
+import com.shurai.ruby.core.platform.widget.TimerWidgetSource
+import com.shurai.ruby.core.platform.widget.WeatherWidgetSource
 import com.shurai.ruby.feature.home.platform.AtAGlanceInfo
 import com.shurai.ruby.feature.home.platform.HomeAtAGlanceSource
 import androidx.compose.ui.graphics.asImageBitmap
 import com.shurai.ruby.core.designsystem.theme.WallpaperColorMatcher
+import com.shurai.ruby.core.model.FocusTimerPhase
 import com.shurai.ruby.core.platform.AppSystemExtras
 import com.shurai.ruby.feature.home.widget.AgendaAction
 import com.shurai.ruby.feature.home.widget.AgendaWidgetState
 import com.shurai.ruby.feature.home.widget.BatteryAction
 import com.shurai.ruby.feature.home.widget.BatteryWidgetState
+import com.shurai.ruby.feature.home.widget.CalendarMonthWidgetState
 import com.shurai.ruby.feature.home.widget.ClockAction
 import com.shurai.ruby.feature.home.widget.ClockWidgetState
 import com.shurai.ruby.feature.home.widget.ContactsAction
 import com.shurai.ruby.feature.home.widget.ContactsWidgetState
+import com.shurai.ruby.feature.home.widget.GlanceAction
+import com.shurai.ruby.feature.home.widget.GlanceWidgetState
 import com.shurai.ruby.feature.home.widget.HomeWidgetsUiState
 import com.shurai.ruby.feature.home.widget.MusicAction
 import com.shurai.ruby.feature.home.widget.MusicWidgetState
+import com.shurai.ruby.feature.home.widget.NoteAction
+import com.shurai.ruby.feature.home.widget.PhotoAction
+import com.shurai.ruby.feature.home.widget.PhotoWidgetState
 import com.shurai.ruby.feature.home.widget.QuickAction
 import com.shurai.ruby.feature.home.widget.QuickWidgetState
+import com.shurai.ruby.feature.home.widget.StorageAction
+import com.shurai.ruby.feature.home.widget.StorageWidgetState
+import com.shurai.ruby.feature.home.widget.TimerAction
+import com.shurai.ruby.feature.home.widget.TimerWidgetState
+import com.shurai.ruby.feature.home.widget.WeatherAction
+import com.shurai.ruby.feature.home.widget.WeatherWidgetState
+import com.shurai.ruby.feature.home.widget.toGlanceWidgetState
+import com.shurai.ruby.feature.home.widget.toMonthUiState
 import com.shurai.ruby.feature.home.widget.toUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,9 +181,15 @@ data class OpenFolderState(
 )
 
 @Immutable
+data class NoteEditorState(
+    val placedItemId: Long,
+    val text: String,
+)
+
+@Immutable
 data class HomeUiState(
     val atAGlance: AtAGlanceInfo = AtAGlanceInfo(),
-    val glanceEnabled: Boolean = true,
+    val glanceEnabled: Boolean = false,
     val gridColumns: Int = 4,
     val gridRows: Int = HomeGrid.ROWS,
     val iconStyle: IconStyle = IconStyle.DEPTH,
@@ -195,6 +223,14 @@ data class HomeUiState(
     val folderAddPickerForId: Long? = null,
     val folderAddCandidates: List<AppEntry> = emptyList(),
     val widgetPickerOpen: Boolean = false,
+    /** H5 weather internet notice bottom sheet visibility. / H5 hava internet bildirimi görünürlüğü. */
+    val weatherNetworkNoticeOpen: Boolean = false,
+    /** Active Note widget editor bottom sheet state (H3). / Açık Not widget düzenleyici durumu (H3). */
+    val editingNote: NoteEditorState? = null,
+    /** Monotonic trigger asking HomeScreen to launch ACCESS_COARSE_LOCATION after H5 consent. */
+    val locationPermissionRequestSignal: Int = 0,
+    /** Monotonic trigger asking HomeScreen to launch POST_NOTIFICATIONS when starting Timer. */
+    val notificationPermissionRequestSignal: Int = 0,
     val noSpaceBannerVisible: Boolean = false,
     val lockedBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
@@ -209,7 +245,9 @@ data class HomeUiState(
             openFolder != null ||
             folderAddPickerForId != null ||
             recentAppsOpen ||
-            widgetPickerOpen
+            widgetPickerOpen ||
+            weatherNetworkNoticeOpen ||
+            editingNote != null
 
     val hasOverlay: Boolean
         get() = editMode || hasBlockingOverlay
@@ -307,12 +345,32 @@ sealed interface HomeEvent {
     data object ResetOverlays : HomeEvent
     data object CalendarPermissionResult : HomeEvent
     data object ContactsPermissionResult : HomeEvent
+    data object LocationPermissionResult : HomeEvent
+    data class EnableGlanceWeather(val placedItemId: Long, val options: Map<String, String>) : HomeEvent
+    data object ConfirmWeatherNotice : HomeEvent
+    data object DismissWeatherNotice : HomeEvent
+    data class ImportPhotos(val uris: List<Uri>) : HomeEvent
+    data object DismissNoteEditor : HomeEvent
+    data class SaveNoteText(val placedItemId: Long, val text: String) : HomeEvent
+    data class SetTimerDuration(val minutes: Int) : HomeEvent
+    data class Glance(val action: GlanceAction) : HomeEvent
     data class Music(val action: MusicAction) : HomeEvent
     data class Agenda(val action: AgendaAction) : HomeEvent
     data class Clock(val action: ClockAction) : HomeEvent
+    data class Weather(val action: WeatherAction) : HomeEvent
+    data class Photo(val action: PhotoAction) : HomeEvent
     data class Battery(val action: BatteryAction) : HomeEvent
+    data class Note(val action: NoteAction) : HomeEvent
+    data class Timer(val action: TimerAction) : HomeEvent
+    data class Storage(val action: StorageAction) : HomeEvent
     data class Quick(val action: QuickAction) : HomeEvent
     data class Contacts(val action: ContactsAction) : HomeEvent
+}
+
+private sealed interface PendingWeatherConsent {
+    data class AddWeatherWidget(val page: Int) : PendingWeatherConsent
+    data class EnableGlanceWeather(val placedItemId: Long, val options: Map<String, String>) : PendingWeatherConsent
+    data object EnableExistingWeather : PendingWeatherConsent
 }
 
 private data class HomeOverlayState(
@@ -328,6 +386,10 @@ private data class HomeOverlayState(
     val openFolderStartEditing: Boolean = false,
     val folderAddPickerForId: Long? = null,
     val widgetPickerOpen: Boolean = false,
+    val weatherNetworkNoticeOpen: Boolean = false,
+    val editingNote: NoteEditorState? = null,
+    val locationPermissionRequestSignal: Int = 0,
+    val notificationPermissionRequestSignal: Int = 0,
     val noSpaceBannerVisible: Boolean = false,
     val lockedBannerVisible: Boolean = false,
     val newlyAddedWidgetId: Long? = null,
@@ -358,6 +420,10 @@ class HomeViewModel(
     private val batterySource: BatteryWidgetSource,
     private val quickSource: QuickWidgetSource,
     private val contactsSource: ContactsWidgetSource,
+    private val weatherSource: WeatherWidgetSource,
+    private val photoSource: PhotoWidgetSource,
+    private val timerSource: TimerWidgetSource,
+    private val storageSource: StorageWidgetSource,
 ) : ViewModel() {
 
     private val overlays = MutableStateFlow(HomeOverlayState())
@@ -366,6 +432,8 @@ class HomeViewModel(
     private var noSpaceDismissJob: Job? = null
     private var knownWidgetIds: Set<Long>? = null
     private var expectAddedWidget: Boolean = false
+    private var latestSettings: Settings = Settings()
+    private var pendingWeatherConsent: PendingWeatherConsent? = null
 
     private data class HomeDataBundle(
         val layout: HomeLayout,
@@ -433,6 +501,13 @@ class HomeViewModel(
         mapper = { it.toUiState() },
     )
 
+    private val calendarMonthUiState: Flow<CalendarMonthWidgetState> = observeWhenNeeded(
+        needed = activeKinds.map { WidgetKind.CALENDAR_MONTH in it },
+        source = calendarSource.state,
+        idleValue = CalendarMonthWidgetState(),
+        mapper = { it.toMonthUiState() },
+    )
+
     private val clockUiState: Flow<ClockWidgetState> = observeWhenNeeded(
         needed = activeKinds.map { WidgetKind.CLOCK in it },
         source = clockSource.state,
@@ -440,10 +515,45 @@ class HomeViewModel(
         mapper = { it.toUiState() },
     )
 
+    private val weatherUiState: Flow<WeatherWidgetState> = observeWhenNeeded(
+        needed = activeKinds.map { WidgetKind.WEATHER in it || WidgetKind.GLANCE in it },
+        source = weatherSource.state,
+        idleValue = WeatherWidgetState(),
+        mapper = { it.toUiState() },
+    )
+
+    private val glanceUiState: Flow<GlanceWidgetState> = combine(
+        atAGlanceSource.info,
+        weatherUiState,
+    ) { info, weather ->
+        info.toGlanceWidgetState(weather)
+    }
+
+    private val photoUiState: Flow<PhotoWidgetState> = observeWhenNeeded(
+        needed = activeKinds.map { WidgetKind.PHOTO in it },
+        source = photoSource.state,
+        idleValue = PhotoWidgetState(),
+        mapper = { it.toUiState() },
+    )
+
     private val batteryUiState: Flow<BatteryWidgetState> = observeWhenNeeded(
         needed = activeKinds.map { WidgetKind.BATTERY in it },
         source = batterySource.state,
         idleValue = BatteryWidgetState(),
+        mapper = { it.toUiState() },
+    )
+
+    private val timerUiState: Flow<TimerWidgetState> = observeWhenNeeded(
+        needed = activeKinds.map { WidgetKind.TIMER in it },
+        source = timerSource.state,
+        idleValue = TimerWidgetState(),
+        mapper = { it.toUiState() },
+    )
+
+    private val storageUiState: Flow<StorageWidgetState> = observeWhenNeeded(
+        needed = activeKinds.map { WidgetKind.STORAGE in it },
+        source = storageSource.state,
+        idleValue = StorageWidgetState(),
         mapper = { it.toUiState() },
     )
 
@@ -461,17 +571,34 @@ class HomeViewModel(
         mapper = { it.toUiState() },
     )
 
+    private val widgetsGroupA = combine(glanceUiState, musicUiState, agendaUiState, calendarMonthUiState) { g, m, a, cm ->
+        listOf(g, m, a, cm)
+    }
+    private val widgetsGroupB = combine(clockUiState, weatherUiState, photoUiState, batteryUiState) { c, w, p, b ->
+        listOf(c, w, p, b)
+    }
+    private val widgetsGroupC = combine(timerUiState, storageUiState, quickUiState, contactsUiState) { t, s, q, ct ->
+        listOf(t, s, q, ct)
+    }
+
     val widgetsState: StateFlow<HomeWidgetsUiState> = combine(
-        combine(musicUiState, agendaUiState, clockUiState) { m, a, c -> Triple(m, a, c) },
-        combine(batteryUiState, quickUiState, contactsUiState) { b, q, ct -> Triple(b, q, ct) },
-    ) { (music, agenda, clock), (battery, quick, contacts) ->
+        widgetsGroupA,
+        widgetsGroupB,
+        widgetsGroupC,
+    ) { a, b, c ->
         HomeWidgetsUiState(
-            music = music,
-            agenda = agenda,
-            clock = clock,
-            battery = battery,
-            quick = quick,
-            contacts = contacts,
+            glance = a[0] as GlanceWidgetState,
+            music = a[1] as MusicWidgetState,
+            agenda = a[2] as AgendaWidgetState,
+            calendarMonth = a[3] as CalendarMonthWidgetState,
+            clock = b[0] as ClockWidgetState,
+            weather = b[1] as WeatherWidgetState,
+            photo = b[2] as PhotoWidgetState,
+            battery = b[3] as BatteryWidgetState,
+            timer = c[0] as TimerWidgetState,
+            storage = c[1] as StorageWidgetState,
+            quick = c[2] as QuickWidgetState,
+            contacts = c[3] as ContactsWidgetState,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -482,6 +609,12 @@ class HomeViewModel(
     init {
         refreshSystemState()
         viewModelScope.launch { usageCounter.load() }
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                latestSettings = settings
+                weatherSource.setNetworkEnabled(settings.networkWeatherEnabled)
+            }
+        }
     }
 
     /** Async system-app lookup for drag top-target pill ("Disable" vs "Uninstall"). */
@@ -794,19 +927,97 @@ class HomeViewModel(
             }
 
             is HomeEvent.AddWidget -> {
+                if (event.kind == WidgetKind.WEATHER &&
+                    (!latestSettings.networkWeatherNoticed || !latestSettings.networkWeatherEnabled)
+                ) {
+                    // H5: inform the user before Weather accesses the internet or requests location.
+                    // H5: Hava internete çıkmadan ve konum istemeden önce kullanıcıya haber ver.
+                    pendingWeatherConsent = PendingWeatherConsent.AddWeatherWidget(event.page)
+                    overlays.value = overlays.value.copy(
+                        widgetPickerOpen = false,
+                        weatherNetworkNoticeOpen = true,
+                    )
+                    return
+                }
+                addWidgetInternal(event.kind, event.page)
+                if (event.kind == WidgetKind.WEATHER && !weatherSource.hasLocationPermission()) {
+                    requestLocationPermissionSignal()
+                }
+            }
+
+            is HomeEvent.EnableGlanceWeather -> {
+                if (!latestSettings.networkWeatherNoticed || !latestSettings.networkWeatherEnabled) {
+                    pendingWeatherConsent = PendingWeatherConsent.EnableGlanceWeather(
+                        placedItemId = event.placedItemId,
+                        options = event.options,
+                    )
+                    overlays.value = overlays.value.copy(
+                        widgetSettingsId = null,
+                        weatherNetworkNoticeOpen = true,
+                    )
+                    return
+                }
                 viewModelScope.launch {
-                    expectAddedWidget = true
-                    val added = homeRepository.addWidget(event.kind, page = event.page)
-                    if (added) {
-                        overlays.value = overlays.value.copy(
-                            widgetPickerOpen = false,
-                            noSpaceBannerVisible = false,
-                        )
-                    } else {
-                        expectAddedWidget = false
-                        showNoSpaceBanner()
+                    homeRepository.updateWidgetOptions(event.placedItemId, event.options)
+                }
+                if (!weatherSource.hasLocationPermission()) {
+                    requestLocationPermissionSignal()
+                }
+            }
+
+            HomeEvent.ConfirmWeatherNotice -> {
+                val pending = pendingWeatherConsent
+                pendingWeatherConsent = null
+                overlays.value = overlays.value.copy(weatherNetworkNoticeOpen = false)
+                viewModelScope.launch {
+                    settingsRepository.confirmWeatherNetworkNotice()
+                    weatherSource.setNetworkEnabled(true)
+                    when (pending) {
+                        is PendingWeatherConsent.AddWeatherWidget -> {
+                            addWidgetInternal(WidgetKind.WEATHER, pending.page)
+                        }
+
+                        is PendingWeatherConsent.EnableGlanceWeather -> {
+                            homeRepository.updateWidgetOptions(pending.placedItemId, pending.options)
+                        }
+
+                        PendingWeatherConsent.EnableExistingWeather, null -> {
+                            weatherSource.refresh(force = true)
+                        }
+                    }
+                    if (!weatherSource.hasLocationPermission()) {
+                        requestLocationPermissionSignal()
                     }
                 }
+            }
+
+            HomeEvent.DismissWeatherNotice -> {
+                pendingWeatherConsent = null
+                overlays.value = overlays.value.copy(weatherNetworkNoticeOpen = false)
+            }
+
+            HomeEvent.LocationPermissionResult -> weatherSource.refresh(force = true)
+
+            is HomeEvent.ImportPhotos -> {
+                viewModelScope.launch { photoSource.importPhotos(event.uris) }
+            }
+
+            HomeEvent.DismissNoteEditor -> {
+                overlays.value = overlays.value.copy(editingNote = null)
+            }
+
+            is HomeEvent.SaveNoteText -> {
+                overlays.value = overlays.value.copy(editingNote = null)
+                viewModelScope.launch {
+                    homeRepository.updateWidgetOptions(
+                        event.placedItemId,
+                        NoteWidgetOptions(text = event.text).toOptionsMap(),
+                    )
+                }
+            }
+
+            is HomeEvent.SetTimerDuration -> {
+                timerSource.setDurationMinutes(event.minutes)
             }
 
             HomeEvent.OpenCalendar -> viewModelScope.launch { extras.openCalendar() }
@@ -831,22 +1042,116 @@ class HomeViewModel(
                 batterySource.refresh()
                 quickSource.refresh()
                 contactsSource.refresh()
+                weatherSource.refresh(force = false)
+                photoSource.refresh()
+                timerSource.refresh()
+                storageSource.refresh()
             }
 
             HomeEvent.ResetOverlays -> {
                 menuLoadJob?.cancel()
+                pendingWeatherConsent = null
                 overlays.value = clearTransientOverlays()
             }
 
             HomeEvent.CalendarPermissionResult -> calendarSource.refresh()
             HomeEvent.ContactsPermissionResult -> contactsSource.refresh()
 
+            is HomeEvent.Glance -> handleGlanceAction(event.action)
             is HomeEvent.Music -> handleMusicAction(event.action)
             is HomeEvent.Agenda -> handleAgendaAction(event.action)
             is HomeEvent.Clock -> handleClockAction(event.action)
+            is HomeEvent.Weather -> handleWeatherAction(event.action)
+            is HomeEvent.Photo -> Unit // Handled by Compose photo picker launcher.
             is HomeEvent.Battery -> handleBatteryAction(event.action)
+            is HomeEvent.Note -> handleNoteAction(event.action)
+            is HomeEvent.Timer -> handleTimerAction(event.action)
+            is HomeEvent.Storage -> handleStorageAction(event.action)
             is HomeEvent.Quick -> handleQuickAction(event.action)
             is HomeEvent.Contacts -> handleContactsAction(event.action)
+        }
+    }
+
+    private fun addWidgetInternal(kind: WidgetKind, page: Int) {
+        viewModelScope.launch {
+            expectAddedWidget = true
+            val added = homeRepository.addWidget(kind, page = page)
+            if (added) {
+                overlays.value = overlays.value.copy(
+                    widgetPickerOpen = false,
+                    noSpaceBannerVisible = false,
+                )
+            } else {
+                expectAddedWidget = false
+                showNoSpaceBanner()
+            }
+        }
+    }
+
+    private fun requestLocationPermissionSignal() {
+        overlays.value = overlays.value.copy(
+            locationPermissionRequestSignal = overlays.value.locationPermissionRequestSignal + 1,
+        )
+    }
+
+    private fun handleGlanceAction(action: GlanceAction) {
+        viewModelScope.launch {
+            when (action) {
+                GlanceAction.OpenCalendar -> extras.openCalendar()
+                GlanceAction.OpenAlarms -> extras.openAlarms()
+            }
+        }
+    }
+
+    private fun handleWeatherAction(action: WeatherAction) {
+        when (action) {
+            WeatherAction.EnableNetwork -> {
+                pendingWeatherConsent = PendingWeatherConsent.EnableExistingWeather
+                overlays.value = overlays.value.copy(weatherNetworkNoticeOpen = true)
+            }
+
+            WeatherAction.RequestLocationPermission -> Unit // Handled by Compose permission launcher.
+
+            WeatherAction.Refresh -> weatherSource.refresh(force = true)
+        }
+    }
+
+    private fun handleNoteAction(action: NoteAction) {
+        when (action) {
+            is NoteAction.OpenEditor -> {
+                overlays.value = clearTransientOverlays().copy(
+                    editingNote = NoteEditorState(action.placedItemId, action.currentText),
+                )
+            }
+        }
+    }
+
+    private fun handleTimerAction(action: TimerAction) {
+        when (action) {
+            TimerAction.ToggleStartPause -> {
+                val starting = timerSource.state.value.phase != FocusTimerPhase.RUNNING
+                if (starting && !timerSource.hasNotificationPermission()) {
+                    overlays.value = overlays.value.copy(
+                        notificationPermissionRequestSignal = overlays.value.notificationPermissionRequestSignal + 1,
+                    )
+                }
+                timerSource.toggleStartPause()
+            }
+
+            TimerAction.Reset -> {
+                // Clear editingWidgetId if long-pressing the timer button triggered widgetLongPress simultaneously.
+                // Zamanlayıcı düğmesine uzun basınca düzenleme çerçevesi açıldıysa kapat.
+                overlays.value = overlays.value.copy(editingWidgetId = null)
+                timerSource.reset()
+            }
+        }
+    }
+
+    private fun handleStorageAction(action: StorageAction) {
+        viewModelScope.launch {
+            when (action) {
+                StorageAction.OpenStorageSettings -> storageSource.openStorageSettings()
+            }
         }
     }
 
@@ -938,6 +1243,8 @@ class HomeViewModel(
     private fun clearTransientOverlays(keepEditMode: Boolean = false): HomeOverlayState = HomeOverlayState(
         editMode = if (keepEditMode) overlays.value.editMode else false,
         selectedItemIds = if (keepEditMode && overlays.value.editMode) overlays.value.selectedItemIds else emptySet(),
+        locationPermissionRequestSignal = overlays.value.locationPermissionRequestSignal,
+        notificationPermissionRequestSignal = overlays.value.notificationPermissionRequestSignal,
         removingWidgetIds = overlays.value.removingWidgetIds,
     )
 
@@ -1024,7 +1331,6 @@ class HomeViewModel(
 
         val pageCount = layout.pageCount.coerceAtLeast(1)
         val pages = ArrayList<List<HomeGridSlot>>(pageCount)
-        var hasClockWidgetOnPage0 = false
         val currentWidgetIds = HashSet<Long>()
 
         for (pageIndex in 0 until pageCount) {
@@ -1060,7 +1366,6 @@ class HomeViewModel(
 
                     is HomeItem.Widget -> {
                         currentWidgetIds += item.id
-                        if (pageIndex == 0 && item.kind == WidgetKind.CLOCK) hasClockWidgetOnPage0 = true
                         pageSlots += HomeGridSlot.Widget(
                             placedItemId = item.id,
                             kind = item.kind,
@@ -1140,9 +1445,9 @@ class HomeViewModel(
 
         return HomeUiState(
             atAGlance = atAGlance,
-            // Hide at-a-glance when the Clock widget is on page 0 to avoid repeating date/alarm.
-            // Sayfa 0'da Saat widget'ı varken tarih/alarm tekrarını önlemek için bir bakışta başlığını gizle.
-            glanceEnabled = settings.glanceEnabled && !hasClockWidgetOnPage0,
+            // H1: Fixed top header is retired; "At a glance" is now a removable 4×1 GLANCE widget.
+            // H1: Sabit üst başlık kaldırıldı; "Bir bakışta" artık kaldırılabilir 4×1 GLANCE widget'ı.
+            glanceEnabled = false,
             gridColumns = settings.gridColumns,
             gridRows = settings.gridRows,
             iconStyle = settings.iconStyle,
@@ -1172,6 +1477,10 @@ class HomeViewModel(
             folderAddPickerForId = activeFolderPickerId,
             folderAddCandidates = folderAddCandidates,
             widgetPickerOpen = overlay.widgetPickerOpen,
+            weatherNetworkNoticeOpen = overlay.weatherNetworkNoticeOpen,
+            editingNote = overlay.editingNote,
+            locationPermissionRequestSignal = overlay.locationPermissionRequestSignal,
+            notificationPermissionRequestSignal = overlay.notificationPermissionRequestSignal,
             noSpaceBannerVisible = overlay.noSpaceBannerVisible,
             lockedBannerVisible = overlay.lockedBannerVisible,
             newlyAddedWidgetId = newlyAddedId,

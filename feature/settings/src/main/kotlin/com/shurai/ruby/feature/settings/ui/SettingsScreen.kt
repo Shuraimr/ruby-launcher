@@ -98,6 +98,7 @@ fun SettingsScreen(
     onRequestDefaultHome: () -> Unit,
     refreshDefaultHomeSignal: Int,
     modifier: Modifier = Modifier,
+    onOpenPrivacy: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,6 +123,7 @@ fun SettingsScreen(
         onOpenHiddenApps = onOpenHiddenApps,
         onOpenGestures = onOpenGestures,
         onOpenSearch = onOpenSearch,
+        onOpenPrivacy = onOpenPrivacy,
         onOpenUpdates = onOpenUpdates,
         onOpenBackup = onOpenBackup,
         onRequestDefaultHome = onRequestDefaultHome,
@@ -144,6 +146,7 @@ fun SettingsContent(
     onOpenHiddenApps: () -> Unit = {},
     onOpenGestures: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
     onOpenUpdates: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
     onRequestDefaultHome: () -> Unit = {},
@@ -229,21 +232,6 @@ fun SettingsContent(
                         subtitle = widgetsSummary,
                         onClick = onOpenWidgets,
                         trailing = { SettingsChevron() },
-                    )
-                    SettingsRowDivider()
-
-                    SettingsRow(
-                        icon = RubyIcons.CalendarToday,
-                        title = stringResource(R.string.settings_glance),
-                        subtitle = stringResource(R.string.settings_glance_summary),
-                        role = Role.Switch,
-                        onClick = { onEvent(SettingsEvent.SetGlanceEnabled(!state.settings.glanceEnabled)) },
-                        trailing = {
-                            RubySwitch(
-                                checked = state.settings.glanceEnabled,
-                                onCheckedChange = { onEvent(SettingsEvent.SetGlanceEnabled(it)) },
-                            )
-                        },
                     )
                     SettingsRowDivider()
 
@@ -411,6 +399,20 @@ fun SettingsContent(
 
                 // 7. System / Sistem
                 SettingsSection(title = stringResource(R.string.settings_section_system)) {
+                    val activeOnlineCount = listOf(
+                        state.settings.networkWeatherEnabled,
+                        state.settings.searchWebSuggestions,
+                        state.settings.networkUpdatesEnabled,
+                    ).count { it }
+                    SettingsRow(
+                        icon = RubyIcons.Shield,
+                        title = stringResource(R.string.settings_privacy),
+                        subtitle = stringResource(R.string.settings_privacy_summary, activeOnlineCount),
+                        onClick = onOpenPrivacy,
+                        trailing = { SettingsChevron() },
+                    )
+                    SettingsRowDivider()
+
                     val (updateSubtitle, updateStatus) = updateRowSummary(state.updateState, state.versionName)
                     SettingsRow(
                         icon = RubyIcons.SystemUpdate,
@@ -777,6 +779,14 @@ private fun AboutRubyCard(
                     Text(
                         text = stringResource(R.string.settings_about_subtitle),
                         fontSize = 13.sp,
+                        color = colors.yazi2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_about_weather_attribution),
+                        fontSize = 12.sp,
                         color = colors.yazi2,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

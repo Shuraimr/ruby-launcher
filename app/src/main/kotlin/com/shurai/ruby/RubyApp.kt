@@ -4,6 +4,7 @@ package com.shurai.ruby
 
 import android.app.Application
 import android.content.ComponentName
+import com.shurai.ruby.core.data.SettingsRepository
 import com.shurai.ruby.core.data.dataModule
 import com.shurai.ruby.core.designsystem.icon.AppIconLoader
 import com.shurai.ruby.core.platform.LockServiceComponent
@@ -15,6 +16,7 @@ import com.shurai.ruby.feature.drawer.di.drawerModule
 import com.shurai.ruby.feature.home.di.homeModule
 import com.shurai.ruby.feature.search.di.searchModule
 import com.shurai.ruby.feature.settings.di.settingsModule
+import kotlinx.coroutines.flow.first
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -41,8 +43,11 @@ class RubyApp : Application() {
                 appModule,
             )
         }
-        // Background check, throttled to once every 6 hours inside the repository; the result shows in Settings.
-        // Arka planda denetim; depo içinde 6 saatte bire sınırlı, sonuç Ayarlar'da görünür.
-        koinApp.koin.get<UpdateRepository>().check(force = false)
+        // Gate GitHub Releases checks behind the H5 Privacy toggle before scheduling startup check.
+        // Açılış güncelleme denetimini H5 Gizlilik anahtarına bağla.
+        val settingsRepo = koinApp.koin.get<SettingsRepository>()
+        val updateRepo = koinApp.koin.get<UpdateRepository>()
+        updateRepo.setNetworkGate { settingsRepo.settings.first().networkUpdatesEnabled }
+        updateRepo.check(force = false)
     }
 }

@@ -186,6 +186,21 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
+    /**
+     * Updates icon corner radius and switches [IconShape] to [IconShape.ROUNDED] atomically
+     * so touching the corner slider always produces immediate visual feedback (H2).
+     *
+     * Simge köşesini günceller ve [IconShape]'i atomik olarak [IconShape.ROUNDED] yapar;
+     * böylece kaydırıcıya dokununca değişiklik anında görünür (H2).
+     */
+    suspend fun setIconCornerAndRoundShape(percent: Int) = update {
+        it[ICON_SHAPE] = IconShape.ROUNDED.name
+        it[ICON_CORNER_PERCENT] = percent.coerceIn(
+            Settings.MIN_ICON_CORNER_PERCENT,
+            Settings.MAX_ICON_CORNER_PERCENT,
+        )
+    }
+
     suspend fun setUiCornerPercent(percent: Int) = update {
         it[UI_CORNER_PERCENT] = percent.coerceIn(
             Settings.MIN_UI_CORNER_PERCENT,
@@ -237,6 +252,22 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDoubleTap(action: DoubleTapAction) = update { it[DOUBLE_TAP] = action.name }
 
     suspend fun setNotificationDots(enabled: Boolean) = update { it[NOTIFICATION_DOTS] = enabled }
+
+    suspend fun setNetworkWeatherEnabled(enabled: Boolean) = update { it[NETWORK_WEATHER_ENABLED] = enabled }
+
+    /** Records one-time weather internet consent and enables weather fetches atomically (H5). */
+    suspend fun confirmWeatherNetworkNotice() = update {
+        it[NETWORK_WEATHER_NOTICED] = true
+        it[NETWORK_WEATHER_ENABLED] = true
+    }
+
+    /** Records one-time web search suggestions consent and enables suggestions atomically (H5). */
+    suspend fun confirmSearchSuggestionsNetworkNotice() = update {
+        it[NETWORK_SEARCH_SUGGESTIONS_NOTICED] = true
+        it[SEARCH_WEB_SUGGESTIONS] = true
+    }
+
+    suspend fun setNetworkUpdatesEnabled(enabled: Boolean) = update { it[NETWORK_UPDATES_ENABLED] = enabled }
 
     suspend fun setAnimationSpeed(speed: AnimationSpeed) = update { it[ANIMATION_SPEED] = speed.name }
 
@@ -333,11 +364,16 @@ class SettingsRepository(private val context: Context) {
         prefs[SEARCH_LIVE_MOTION] = restored.searchLiveMotion
         prefs[SEARCH_SAVE_HISTORY] = restored.searchSaveHistory
         prefs[NOTIFICATION_DOTS] = restored.notificationDots
+        prefs[NETWORK_WEATHER_ENABLED] = restored.networkWeatherEnabled
+        prefs[NETWORK_WEATHER_NOTICED] = restored.networkWeatherNoticed
+        prefs[NETWORK_SEARCH_SUGGESTIONS_NOTICED] = restored.networkSearchSuggestionsNoticed
+        prefs[NETWORK_UPDATES_ENABLED] = restored.networkUpdatesEnabled
         prefs[ANIMATION_SPEED] = restored.animationSpeed.name
         prefs[HAPTICS] = restored.haptics.name
         prefs[HOME_SEEDED] = true
         prefs[HOME_FILLED_V2] = true
         prefs[HOME_FILLED_V3] = true
+        prefs[GLANCE_MIGRATED_TO_WIDGET] = true
     }
 
     /**
@@ -390,6 +426,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun isHomeFilledV3(): Boolean = context.settingsStore.data.first()[HOME_FILLED_V3] ?: false
 
     suspend fun markHomeFilledV3() = update { it[HOME_FILLED_V3] = true }
+
+    /** H1 one-time migration flag converting the fixed At-a-glance header into a 4×1 GLANCE widget. / H1 tek seferlik Bir bakışta widget taşıma bayrağı. */
+    suspend fun isGlanceMigratedToWidget(): Boolean = context.settingsStore.data.first()[GLANCE_MIGRATED_TO_WIDGET] ?: false
+
+    suspend fun markGlanceMigratedToWidget() = update { it[GLANCE_MIGRATED_TO_WIDGET] = true }
 
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.settingsStore.edit { prefs -> block(prefs) }
@@ -447,12 +488,17 @@ class SettingsRepository(private val context: Context) {
         val SEARCH_LIVE_MOTION = booleanPreferencesKey("search_live_motion")
         val SEARCH_SAVE_HISTORY = booleanPreferencesKey("search_save_history")
         val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
+        val NETWORK_WEATHER_ENABLED = booleanPreferencesKey("network_weather_enabled")
+        val NETWORK_WEATHER_NOTICED = booleanPreferencesKey("network_weather_noticed")
+        val NETWORK_SEARCH_SUGGESTIONS_NOTICED = booleanPreferencesKey("network_search_suggestions_noticed")
+        val NETWORK_UPDATES_ENABLED = booleanPreferencesKey("network_updates_enabled")
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val HAPTICS = stringPreferencesKey("haptics")
         val DEFAULT_HOME_PROMPT_DISMISSED = booleanPreferencesKey("default_home_prompt_dismissed")
         val HOME_SEEDED = booleanPreferencesKey("home_seeded")
         val HOME_FILLED_V2 = booleanPreferencesKey("home_filled_v2")
         val HOME_FILLED_V3 = booleanPreferencesKey("home_filled_v3")
+        val GLANCE_MIGRATED_TO_WIDGET = booleanPreferencesKey("glance_migrated_to_widget")
 
         internal fun preferencesToSettings(prefs: Preferences): Settings {
             val defaults = Settings()
@@ -536,6 +582,11 @@ class SettingsRepository(private val context: Context) {
                 searchLiveMotion = prefs[SEARCH_LIVE_MOTION] ?: defaults.searchLiveMotion,
                 searchSaveHistory = prefs[SEARCH_SAVE_HISTORY] ?: defaults.searchSaveHistory,
                 notificationDots = prefs[NOTIFICATION_DOTS] ?: defaults.notificationDots,
+                networkWeatherEnabled = prefs[NETWORK_WEATHER_ENABLED] ?: defaults.networkWeatherEnabled,
+                networkWeatherNoticed = prefs[NETWORK_WEATHER_NOTICED] ?: defaults.networkWeatherNoticed,
+                networkSearchSuggestionsNoticed = prefs[NETWORK_SEARCH_SUGGESTIONS_NOTICED]
+                    ?: defaults.networkSearchSuggestionsNoticed,
+                networkUpdatesEnabled = prefs[NETWORK_UPDATES_ENABLED] ?: defaults.networkUpdatesEnabled,
                 animationSpeed = enumOrNull<AnimationSpeed>(prefs[ANIMATION_SPEED]) ?: defaults.animationSpeed,
                 haptics = enumOrNull<HapticsLevel>(prefs[HAPTICS]) ?: defaults.haptics,
                 defaultHomePromptDismissed = prefs[DEFAULT_HOME_PROMPT_DISMISSED] ?: defaults.defaultHomePromptDismissed,

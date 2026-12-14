@@ -5,4 +5,7 @@
     <string name="notification_listener_label">RUBY medya ve bildirim noktaları</string>
     <string name="lock_service_label">RUBY ekran kilidi</string>
     <string name="lock_service_description">Yalnızca ana ekrana çift dokununca ekranı kilitlemek için kullanılır. Ekrandaki hiçbir şeyi okumaz.</string>
+    <string name="timer_notification_channel">Odak zamanlayıcısı</string>
+    <string name="timer_notification_title">Süre doldu</string>
+    <string name="timer_notification_body">Odak zamanlayıcısı tamamlandı.</string>
 </resources>

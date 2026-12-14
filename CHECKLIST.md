@@ -17,6 +17,12 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
 - [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
 
+## v0.4.10: Bir bakışta widget, simge köşesi, yeni widget'lar, internet bildirimi (görev 11, 2026-12-14, telefonda doğrulanmadı)
+- [ ] Bir bakışta: eski başlık kalktı, ilk sayfaya widget olarak eklendi, kaldırılabiliyor
+- [ ] Hava: bildirim → konum izni → veri geliyor (HyperOS'ta NETWORK_PROVIDER kapalıysa yedek sağlayıcı gerekebilir)
+- [ ] Fotoğraf seçici, takvim noktaları, not düzenleme, zamanlayıcı bitince bildirim (HyperOS arka plan kısıtı), depolama
+- [ ] Ayarlar › Gizlilik: kapatılan özellik internete çıkmıyor
+
 ## v0.4.8: widget düzenleme, widget stilleri, son çalınan müzik, sistem duvar kâğıdı (görev 10, 2026-12-14, telefonda doğrulanmadı)
 - [ ] Widget'a basılı tut → çerçeve + hap (Kaldır / Ayarla / boyut); tutamaçla boyutlandırma ve komşuların kayması
 - [ ] Saat stilleri (Çerez / Dijital / Yazı), pil halkası, ayarların yeniden başlatınca kalması (Room 2→3 göçü: eski düzen korunuyor mu)

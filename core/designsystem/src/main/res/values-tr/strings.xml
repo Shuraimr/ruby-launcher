@@ -4,4 +4,9 @@
     <string name="back">Geri</string>
     <string name="action_app_info">Bilgi</string>
     <string name="action_uninstall">Kaldır</string>
+    <string name="network_notice_title">Bu özellik internete çıkar</string>
+    <string name="network_notice_weather_body">Hava durumu için yaklaşık konumun (yaklaşık 1 km) Open-Meteo\u2019ya gönderilir. Hesap ya da kimlik gönderilmez. Bu ayarı istediğin zaman kapatabilirsin.</string>
+    <string name="network_notice_search_body">Yazdıkların öneri için Google/DuckDuckGo\u2019ya gönderilir. Hesap ya da kimlik gönderilmez. Bu ayarı istediğin zaman kapatabilirsin.</string>
+    <string name="network_notice_cancel">Vazgeç</string>
+    <string name="network_notice_continue">Devam et</string>
 </resources>

@@ -88,9 +88,12 @@
     <string name="settings_font_atkinson">Atkinson</string>
     <string name="settings_font_maple">Maple Mono</string>
 
+    <string name="settings_corners_section">Köşeler</string>
     <string name="settings_ui_corners">Arayüz köşeleri</string>
     <string name="settings_ui_corners_sharp">Keskin</string>
     <string name="settings_ui_corners_round">Yuvarlak</string>
+    <string name="settings_icon_corners_title">Uygulama simgesi köşeleri</string>
+    <string name="settings_icon_corners_hint">Simge şekli Yuvarlak değilse kaydırıcıya dokununca Yuvarlak\u2019a geçer.</string>
     <string name="settings_percent_value">%%%1$d</string>
 
     <string name="settings_icons_section">Simgeler</string>
@@ -138,11 +141,18 @@
     <string name="settings_widgets">Widget\'lar</string>
     <string name="settings_widgets_none">Yok · eklemek için dokun</string>
     <string name="settings_widgets_summary">%1$d · %2$s</string>
+    <string name="settings_widget_glance">Bir bakışta</string>
     <string name="settings_widget_music">Müzik</string>
     <string name="settings_widget_music_compact">Müzik</string>
-    <string name="settings_widget_agenda">Takvim</string>
+    <string name="settings_widget_agenda">Ajanda</string>
+    <string name="settings_widget_calendar_month">Takvim (ay)</string>
     <string name="settings_widget_clock">Saat</string>
+    <string name="settings_widget_weather">Hava durumu</string>
+    <string name="settings_widget_photo">Fotoğraf</string>
     <string name="settings_widget_battery">Pil</string>
+    <string name="settings_widget_note">Not</string>
+    <string name="settings_widget_timer">Zamanlayıcı</string>
+    <string name="settings_widget_storage">Depolama</string>
     <string name="settings_widget_quick">Hızlı</string>
     <string name="settings_widget_contacts">Kişiler</string>
     <string name="settings_glance">Bir bakışta</string>
@@ -260,6 +270,16 @@
 
     <!-- Sistem grubu -->
     <string name="settings_section_system">Sistem</string>
+    <string name="settings_privacy">Gizlilik</string>
+    <string name="settings_privacy_summary">3 internet özelliğinden %1$d tanesi açık</string>
+    <string name="settings_privacy_network_section">İnternete çıkan özellikler</string>
+    <string name="settings_privacy_weather">Hava durumu</string>
+    <string name="settings_privacy_weather_sub">Yaklaşık konum (~1 km) Open-Meteo.com\u2019a gönderilir</string>
+    <string name="settings_privacy_search_suggestions">Arama önerileri</string>
+    <string name="settings_privacy_search_suggestions_sub">Yazdıkların öneri için Google/DuckDuckGo\u2019ya gönderilir</string>
+    <string name="settings_privacy_updates">Güncelleme denetimi</string>
+    <string name="settings_privacy_updates_sub">Yeni RUBY sürümleri için GitHub Releases denetlenir</string>
+    <string name="settings_privacy_footer">Kapatılan özellikler internete hiç çıkmaz.</string>
     <string name="settings_updates">Güncellemeler</string>
     <string name="settings_update_row_available">%1$s hazır · indir</string>
     <string name="settings_update_row_ready">%1$s kuruluma hazır</string>
@@ -298,6 +318,7 @@
     <string name="settings_section_about">Hakkında</string>
     <string name="settings_about_title">RUBY %1$s</string>
     <string name="settings_about_subtitle">Açık kaynak Android başlatıcı</string>
+    <string name="settings_about_weather_attribution">Hava verisi: Open-Meteo.com</string>
     <string name="settings_about_release_notes">Sürüm notları</string>
     <string name="settings_about_github">GitHub</string>
 

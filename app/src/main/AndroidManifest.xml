@@ -34,6 +34,14 @@
     <!-- Son uygulamalar ekranı RUBY gibi görünsün diye sistem duvar kâğıdını eşitler (normal izin, G5). -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!-- Approximate (~1 km) location for the Weather widget & optional Glance weather line (H3/H5; FINE is never requested). -->
+    <!-- Hava durumu widget'ı ve isteğe bağlı Bir bakışta havası için yaklaşık konum (~1 km; FINE istenmez). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Optional runtime permission on Android 13+ for Focus Timer completion notifications (H3). -->
+    <!-- Android 13+ üzerinde Odak Zamanlayıcısı bitiş bildirimi için isteğe bağlı çalışma anı izni (H3). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- File search on Android 13+ (MediaStore images/video/audio); asked at runtime only when the user taps Allow. -->
     <!-- Android 13+ dosya araması (MediaStore görsel/video/ses); yalnız kullanıcı "İzin ver"e dokununca çalışma anında istenir. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -182,6 +190,16 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/lock_service_config" />
         </service>
+
+        <!-- Focus Timer widget completion notification broadcast receiver (non-exact AlarmManager). -->
+        <!-- Odak Zamanlayıcısı widget'ı bitiş bildirimi yayın alıcısı. -->
+        <receiver
+            android:name=".TimerAlertReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.shurai.ruby.action.TIMER_FINISHED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Shares only cacheDir/updates with the package installer. / Yükleyiciyle yalnız cacheDir/updates paylaşılır. -->
         <provider

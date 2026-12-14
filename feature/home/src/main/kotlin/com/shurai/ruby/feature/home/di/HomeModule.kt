@@ -30,6 +30,10 @@ val homeModule = module {
             batterySource = get(),
             quickSource = get(),
             contactsSource = get(),
+            weatherSource = get(),
+            photoSource = get(),
+            timerSource = get(),
+            storageSource = get(),
         )
     }
 }

@@ -166,6 +166,19 @@ abstract class HomeDao {
     }
 
     /**
+     * Atomically inserts a widget (e.g. H1 GLANCE migration) together with reflow moves.
+     * Bir widget'ı (ör. H1 GLANCE taşıması) yeniden yerleşim hareketleriyle tek işlemde ekler.
+     */
+    @Transaction
+    open suspend fun insertWidgetWithMoves(newItem: HomeItemEntity, moves: List<HomeItemMove>) {
+        for (m in moves) {
+            move(m.id, m.page, m.x, m.y)
+        }
+        insert(newItem)
+        compactEmptyPagesInternal()
+    }
+
+    /**
      * Atomically creates a folder at [targetItemId]'s cell containing [targetItemId] and the dragged app.
      * [targetItemId]'nin hücresinde hedef uygulama ile sürüklenen uygulamadan atomik olarak klasör kurar.
      */

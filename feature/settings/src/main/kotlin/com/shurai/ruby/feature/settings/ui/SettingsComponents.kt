@@ -977,11 +977,18 @@ internal fun hapticsLevelLabelRes(level: HapticsLevel): Int = when (level) {
 }
 
 internal fun widgetKindLabelRes(kind: WidgetKind): Int = when (kind) {
+    WidgetKind.GLANCE -> R.string.settings_widget_glance
     WidgetKind.MUSIC -> R.string.settings_widget_music
     WidgetKind.MUSIC_COMPACT -> R.string.settings_widget_music_compact
     WidgetKind.AGENDA -> R.string.settings_widget_agenda
+    WidgetKind.CALENDAR_MONTH -> R.string.settings_widget_calendar_month
     WidgetKind.CLOCK -> R.string.settings_widget_clock
+    WidgetKind.WEATHER -> R.string.settings_widget_weather
+    WidgetKind.PHOTO -> R.string.settings_widget_photo
     WidgetKind.BATTERY -> R.string.settings_widget_battery
+    WidgetKind.NOTE -> R.string.settings_widget_note
+    WidgetKind.TIMER -> R.string.settings_widget_timer
+    WidgetKind.STORAGE -> R.string.settings_widget_storage
     WidgetKind.QUICK -> R.string.settings_widget_quick
     WidgetKind.CONTACTS -> R.string.settings_widget_contacts
 }

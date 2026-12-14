@@ -59,6 +59,7 @@ import com.shurai.ruby.feature.settings.ui.BackupScreen
 import com.shurai.ruby.feature.settings.ui.GesturesScreen
 import com.shurai.ruby.feature.settings.ui.GridSettingsScreen
 import com.shurai.ruby.feature.settings.ui.HiddenAppsScreen
+import com.shurai.ruby.feature.settings.ui.PrivacyScreen
 import com.shurai.ruby.feature.settings.ui.SearchSettingsScreen
 import com.shurai.ruby.feature.settings.ui.SettingsScreen
 import com.shurai.ruby.feature.settings.ui.UpdatesScreen
@@ -81,6 +82,7 @@ sealed interface RubyRoute {
     data object HiddenApps : RubyRoute
     data object Gestures : RubyRoute
     data object SearchSettings : RubyRoute
+    data object Privacy : RubyRoute
     data object Updates : RubyRoute
     data object Backup : RubyRoute
 }
@@ -459,6 +461,7 @@ fun RubyRoot(
                                 onOpenHiddenApps = { pushRoute(RubyRoute.HiddenApps) },
                                 onOpenGestures = { pushRoute(RubyRoute.Gestures) },
                                 onOpenSearch = { pushRoute(RubyRoute.SearchSettings) },
+                                onOpenPrivacy = { pushRoute(RubyRoute.Privacy) },
                                 onOpenUpdates = { pushRoute(RubyRoute.Updates) },
                                 onOpenBackup = { pushRoute(RubyRoute.Backup) },
                                 onRequestDefaultHome = onRequestDefaultHome,
@@ -498,6 +501,10 @@ fun RubyRoot(
                                 onBack = ::popRoute,
                                 refreshSignal = refreshSystemSignal,
                             )
+                        }
+
+                        RubyRoute.Privacy -> NavEntry(route) {
+                            PrivacyScreen(onBack = ::popRoute)
                         }
 
                         RubyRoute.Updates -> NavEntry(route) {

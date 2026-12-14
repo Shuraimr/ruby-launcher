@@ -52,13 +52,34 @@
     <string name="widget_action_size_large">Boyut: 4×2</string>
     <string name="widget_action_allow">İzin ver</string>
 
+    <string name="widget_name_glance">Bir bakışta</string>
     <string name="widget_name_music">Müzik</string>
     <string name="widget_name_music_compact">Müzik (küçük)</string>
-    <string name="widget_name_agenda">Takvim</string>
+    <string name="widget_name_agenda">Ajanda</string>
+    <string name="widget_name_calendar_month">Takvim (ay)</string>
     <string name="widget_name_clock">Saat</string>
+    <string name="widget_name_weather">Hava durumu</string>
+    <string name="widget_name_photo">Fotoğraf</string>
     <string name="widget_name_battery">Pil</string>
+    <string name="widget_name_note">Not</string>
+    <string name="widget_name_timer">Zamanlayıcı</string>
+    <string name="widget_name_storage">Depolama</string>
     <string name="widget_name_quick">Hızlı</string>
     <string name="widget_name_contacts">Kişiler</string>
+
+    <string name="widget_desc_glance">Tarih, alarm, hava</string>
+    <string name="widget_desc_clock">Analog, dijital veya yazı</string>
+    <string name="widget_desc_weather">Konuma göre, saatlik</string>
+    <string name="widget_desc_photo">Seçtiğin albümden</string>
+    <string name="widget_desc_calendar_month">Etkinlik noktalarıyla</string>
+    <string name="widget_desc_agenda">7 günlük şerit ve etkinlikler</string>
+    <string name="widget_desc_music">Çalan parça ve denetimler</string>
+    <string name="widget_desc_battery">Telefon ve Bluetooth</string>
+    <string name="widget_desc_note">Hızlı not, dokun = düzenle</string>
+    <string name="widget_desc_timer">Odak / mola</string>
+    <string name="widget_desc_storage">Boş alan</string>
+    <string name="widget_desc_quick">Fener, Wi-Fi, sessiz</string>
+    <string name="widget_desc_contacts">Yıldızlı kişiler</string>
 
     <!-- Müzik widget'ı -->
     <string name="widget_music_permission_title">Bildirim erişimi gerekli</string>
@@ -125,4 +146,61 @@
     <string name="widget_contacts_empty">Yıldızlı kişi yok</string>
     <string name="widget_contacts_call">Ara</string>
     <string name="widget_contacts_message">Mesaj</string>
+
+    <!-- Bir bakışta widget'ı (H1) -->
+    <string name="widget_glance_show_alarm">Alarmı göster</string>
+    <string name="widget_glance_show_weather">Havayı göster</string>
+    <string name="widget_glance_date_format">Tarih biçimi</string>
+    <string name="widget_glance_date_long">Pazartesi, 14 Aralık</string>
+    <string name="widget_glance_date_short">14 Ara Pzt</string>
+
+    <!-- Hava durumu widget'ı (H3) -->
+    <string name="widget_weather_unit">Birim</string>
+    <string name="widget_weather_unit_c">°C</string>
+    <string name="widget_weather_unit_f">°F</string>
+    <string name="widget_weather_internet_off">İnternet kapalı</string>
+    <string name="widget_weather_internet_off_action">Aç</string>
+    <string name="widget_weather_permission_title">Konum izni</string>
+    <string name="widget_weather_permission_body">Yerel hava için yaklaşık konum (~1 km)</string>
+    <string name="widget_weather_stale">Güncellenemedi</string>
+    <string name="widget_weather_loading">Yükleniyor…</string>
+    <string name="widget_weather_high_low">Y %1$d°  D %2$d°</string>
+    <string name="wmo_clear">Açık</string>
+    <string name="wmo_partly_cloudy">Parçalı bulutlu</string>
+    <string name="wmo_overcast">Kapalı</string>
+    <string name="wmo_fog">Sisli</string>
+    <string name="wmo_drizzle">Çisenti</string>
+    <string name="wmo_rain">Yağmurlu</string>
+    <string name="wmo_snow">Karlı</string>
+    <string name="wmo_showers">Sağanak</string>
+    <string name="wmo_thunderstorm">Gök gürültülü</string>
+
+    <!-- Fotoğraf widget'ı (H3) -->
+    <string name="widget_photo_empty">Fotoğraf seç</string>
+    <string name="widget_photo_pick_action">Fotoğrafları seç</string>
+    <string name="widget_photo_borderless">Kenar boşluğu yok</string>
+    <string name="widget_photo_one_year_ago">Bir yıl önce bugün</string>
+    <string name="widget_photo_years_ago">%1$d yıl önce bugün</string>
+
+    <!-- Not widget'ı (H3) -->
+    <string name="widget_note_label">Not</string>
+    <string name="widget_note_placeholder">Hızlı not yaz…</string>
+    <string name="widget_note_editor_title">Hızlı not</string>
+    <string name="widget_note_save">Kaydet</string>
+    <string name="widget_note_clear">Temizle</string>
+    <string name="widget_note_edit_cd">Notu düzenle</string>
+
+    <!-- Zamanlayıcı widget'ı (H3) -->
+    <string name="widget_timer_duration">Süre</string>
+    <string name="widget_timer_min_short">%1$d dk</string>
+    <string name="widget_timer_focus_start">Odak · başlat</string>
+    <string name="widget_timer_focus_pause">Odak · duraklat</string>
+    <string name="widget_timer_focus_paused">Duraklatıldı</string>
+    <string name="widget_timer_finished">Süre doldu</string>
+    <string name="widget_timer_start_cd">Zamanlayıcıyı başlat</string>
+    <string name="widget_timer_pause_cd">Zamanlayıcıyı duraklat</string>
+
+    <!-- Depolama widget'ı (H3) -->
+    <string name="widget_storage_label">Depolama</string>
+    <string name="widget_storage_gb_pair">%1$d / %2$d GB</string>
 </resources>

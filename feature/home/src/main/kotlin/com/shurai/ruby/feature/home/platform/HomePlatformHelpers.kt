@@ -21,9 +21,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
-/** Snapshot shown in the top-left at-a-glance area. / Sol üst bir bakışta alanında gösterilen özet. */
+/** Snapshot shown in the Glance widget. / Bir bakışta widget'ında gösterilen özet. */
 data class AtAGlanceInfo(
     val formattedDate: String = "",
+    val shortDate: String = "",
     val nextAlarmText: String? = null,
 )
 
@@ -69,18 +70,28 @@ class HomeAtAGlanceSource(private val context: Context) {
 
     fun readSnapshot(): AtAGlanceInfo {
         val locale = Locale.getDefault()
-        val rawDate = LocalDate.now().format(DateTimeFormatter.ofPattern(DATE_PATTERN, locale))
+        val today = LocalDate.now()
+        val rawDate = today.format(DateTimeFormatter.ofPattern(DATE_PATTERN, locale))
         val formattedDate = rawDate.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
+        }
+        val rawShort = today.format(DateTimeFormatter.ofPattern(SHORT_DATE_PATTERN, locale))
+        val shortDate = rawShort.replaceFirstChar { ch ->
             if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
         }
         val triggerTime = runCatching { alarmManager?.nextAlarmClock?.triggerTime }.getOrNull()
         val alarmText = triggerTime?.let { millis ->
             DateFormat.getTimeFormat(context).format(Date(millis))
         }
-        return AtAGlanceInfo(formattedDate = formattedDate, nextAlarmText = alarmText)
+        return AtAGlanceInfo(
+            formattedDate = formattedDate,
+            shortDate = shortDate,
+            nextAlarmText = alarmText,
+        )
     }
 
     private companion object {
         const val DATE_PATTERN = "EEEE, d MMMM"
+        const val SHORT_DATE_PATTERN = "d MMM EEE"
     }
 }

@@ -5,4 +5,9 @@
     <string name="back">Back</string>
     <string name="action_app_info">App info</string>
     <string name="action_uninstall">Uninstall</string>
+    <string name="network_notice_title">This feature uses the internet</string>
+    <string name="network_notice_weather_body">For weather, your approximate location (about 1 km) is sent to Open-Meteo. No account or identifier is sent. You can turn this off anytime.</string>
+    <string name="network_notice_search_body">What you type is sent to Google/DuckDuckGo for suggestions. No account or identifier is sent. You can turn this off anytime.</string>
+    <string name="network_notice_cancel">Cancel</string>
+    <string name="network_notice_continue">Continue</string>
 </resources>

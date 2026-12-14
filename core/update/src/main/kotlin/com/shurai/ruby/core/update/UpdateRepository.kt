@@ -57,6 +57,7 @@ class UpdateRepository(
     private val preferences: UpdatePreferences,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val isNetworkAllowed: suspend () -> Boolean = { true },
 ) {
 
     private val _state = MutableStateFlow<UpdateUiModel>(UpdateUiModel.Idle)
@@ -66,6 +67,13 @@ class UpdateRepository(
 
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
+    @Volatile
+    private var networkGate: suspend () -> Boolean = isNetworkAllowed
+
+    /** Installs the H5 Privacy network gate at app startup. / Uygulama açılışında H5 Gizlilik ağ kilidini bağlar. */
+    fun setNetworkGate(gate: suspend () -> Boolean) {
+        networkGate = gate
+    }
 
     /**
      * Checks GitHub Releases for a newer build.
@@ -84,6 +92,10 @@ class UpdateRepository(
         }
 
         checkJob = scope.launch {
+            if (!networkGate()) {
+                _state.value = UpdateUiModel.Idle
+                return@launch
+            }
             if (!force) {
                 val lastCheck = preferences.getLastCheckEpochMs()
                 val elapsed = nowMs() - lastCheck

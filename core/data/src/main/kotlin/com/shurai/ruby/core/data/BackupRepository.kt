@@ -238,6 +238,10 @@ class BackupRepository(
                 put("searchLiveMotion", settings.searchLiveMotion)
                 put("searchSaveHistory", settings.searchSaveHistory)
                 put("notificationDots", settings.notificationDots)
+                put("networkWeatherEnabled", settings.networkWeatherEnabled)
+                put("networkWeatherNoticed", settings.networkWeatherNoticed)
+                put("networkSearchSuggestionsNoticed", settings.networkSearchSuggestionsNoticed)
+                put("networkUpdatesEnabled", settings.networkUpdatesEnabled)
                 put("animationSpeed", settings.animationSpeed.name)
                 put("haptics", settings.haptics.name)
             }
@@ -447,6 +451,13 @@ class BackupRepository(
                 searchLiveMotion = settingsObj.optBoolean("searchLiveMotion", defaults.searchLiveMotion),
                 searchSaveHistory = settingsObj.optBoolean("searchSaveHistory", defaults.searchSaveHistory),
                 notificationDots = settingsObj.optBoolean("notificationDots", defaults.notificationDots),
+                networkWeatherEnabled = settingsObj.optBoolean("networkWeatherEnabled", defaults.networkWeatherEnabled),
+                networkWeatherNoticed = settingsObj.optBoolean("networkWeatherNoticed", defaults.networkWeatherNoticed),
+                networkSearchSuggestionsNoticed = settingsObj.optBoolean(
+                    "networkSearchSuggestionsNoticed",
+                    defaults.networkSearchSuggestionsNoticed,
+                ),
+                networkUpdatesEnabled = settingsObj.optBoolean("networkUpdatesEnabled", defaults.networkUpdatesEnabled),
                 animationSpeed = enumOrNull<AnimationSpeed>(settingsObj.optString("animationSpeed")) ?: defaults.animationSpeed,
                 haptics = enumOrNull<HapticsLevel>(settingsObj.optString("haptics")) ?: defaults.haptics,
             )

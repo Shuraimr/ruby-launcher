@@ -270,6 +270,14 @@ data class Settings(
     val searchSaveHistory: Boolean = true,
     /** Shows a 10 dp accent dot on app icons with active notifications. / Etkin bildirimi olan uygulama simgelerinde 10 dp vurgu nokta gösterir. */
     val notificationDots: Boolean = false,
+    /** Allows weather widget and Glance weather line to query Open-Meteo (H5). / Hava widget'ı ve Bir bakışta havası için Open-Meteo erişimi (H5). */
+    val networkWeatherEnabled: Boolean = false,
+    /** True once the user accepted the one-time weather network notice (H5). / Kullanıcı hava internet bildirimini bir kez onayladıysa true (H5). */
+    val networkWeatherNoticed: Boolean = false,
+    /** True once the user accepted the one-time search web suggestions network notice (H5). / Kullanıcı arama önerisi internet bildirimini bir kez onayladıysa true (H5). */
+    val networkSearchSuggestionsNoticed: Boolean = false,
+    /** Allows background and manual GitHub Releases update checks (H5). / GitHub Releases güncelleme denetimine izin verir (H5). */
+    val networkUpdatesEnabled: Boolean = true,
     val animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
     val haptics: HapticsLevel = HapticsLevel.LIGHT,
     /** The "make RUBY default" card was closed by the user. / "RUBY'yi varsayılan yap" kartı kullanıcı tarafından kapatıldı. */
