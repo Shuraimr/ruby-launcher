@@ -4,6 +4,10 @@
 // uyan ortak Ayarlar v2 bileşenleri.
 package com.shurai.ruby.feature.settings.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -1064,11 +1068,35 @@ internal fun DmsCardRow(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val surfaces = RubyTheme.surfaces
+    val corners = RubyTheme.corners
     val haptics = rememberRubyHaptics()
+    // The group clips its outer 24 dp corners, but each row draws its own outline. If the row kept
+    // a 6 dp shape there, the clip would cut its outline at the group's corners. So the row learns
+    // from its placement whether it is first/last and rounds those outer corners itself.
+    // Grup dış 24 dp köşeyi keser ama her satır kendi kenarını çizer. Satır 6 dp kalsaydı kesim,
+    // grubun köşelerinde kenarı koparırdı. Bu yüzden satır yerleşiminden ilk/son olduğunu öğrenip
+    // dış köşelerini kendisi yuvarlar.
+    var isFirst by remember { mutableStateOf(false) }
+    var isLast by remember { mutableStateOf(false) }
+    val outer = 24.dp
+    val inner = 6.dp
+    val shape = corners.shape(
+        topStart = if (isFirst) outer else inner,
+        topEnd = if (isFirst) outer else inner,
+        bottomEnd = if (isLast) outer else inner,
+        bottomStart = if (isLast) outer else inner,
+    )
     RubySurface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .onPlaced { coords ->
+                val parentHeight = coords.parentLayoutCoordinates?.size?.height ?: return@onPlaced
+                val top = coords.positionInParent().y
+                isFirst = top < 1f
+                isLast = top + coords.size.height >= parentHeight - 1f
+            },
         role = SurfaceRole.CARD,
-        shape = RubyTheme.corners.shape(6.dp),
+        shape = shape,
         color = RubyTheme.colors.yuzey2,
     ) {
         Column(

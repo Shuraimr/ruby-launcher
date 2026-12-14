@@ -158,7 +158,11 @@ fun RubySurface(
     }
 
     CompositionLocalProvider(LocalContentColor provides contentColor) {
-        Box(modifier = surfaceModifier, content = content)
+        // Like Material Surface: children get the surface's min size so `contentAlignment` inside
+        // them (e.g. a centred icon in a round button) works without an extra fillMaxSize.
+        // Material Surface gibi: çocuklar yüzeyin en küçük boyutunu alır; böylece içteki
+        // ortalama (ör. yuvarlak düğmedeki simge) ayrıca fillMaxSize yazmadan çalışır.
+        Box(modifier = surfaceModifier, propagateMinConstraints = true, content = content)
     }
 }
 

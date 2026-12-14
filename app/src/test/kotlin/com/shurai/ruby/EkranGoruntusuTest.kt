@@ -2373,6 +2373,21 @@ class EkranGoruntusuTest {
             }
         }
 
+        // 121: Katman kenarı açık — grup satırlarının kenarı dış köşeleri kesintisiz izlemeli
+        captureRoboImage("build/outputs/roborazzi/121-arayuz-stili-katman-kenari.png") {
+            RubyTheme(
+                themeMode = ThemeMode.DARK,
+                animationSpeed = AnimationSpeed.OFF,
+                layerOutline = true,
+            ) {
+                UiStyleContent(
+                    state = uiStyleState.copy(settings = uiStyleSettings.copy(layerOutline = true)),
+                    onEvent = {},
+                    scrollState = ScrollState(initial = 0),
+                )
+            }
+        }
+
         // 114: I2 mid — Kenarlık + Bulanıklık + Gölge + Köşeler + Renkler
         captureRoboImage("build/outputs/roborazzi/114-arayuz-stili-orta.png") {
             RubyTheme(

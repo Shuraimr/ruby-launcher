@@ -1,13 +1,13 @@
 // Single-progress container transform for Samsung-style open folder card (F3, v6):
 // One spring Animatable (`progress` 0 -> 1) drives scrim opacity (0 -> 0.60), container bounds
-// (closed folder box -> centered card), corner radius (badge corner -> 32 dp), background color
-// (`zemin` 50% -> `yuzey2` 95%), border, 3×3 mini icon fade-out (0..40%) and card content scale-in
+// (closed folder box -> centered card), corner radius (badge corner -> 32 dp), background (closed folder material kept)
+// (`zemin` 50% throughout), border, 3×3 mini icon fade-out (0..40%) and card content scale-in
 // (30..100%, 0.92 -> 1.0) so nothing ever flashes or disappears mid-flight.
 //
 // Samsung tarzı açık klasör kartı için tek ilerlemeli kap dönüşümü (F3, v6):
 // Tek bir yay Animatable (`progress` 0 -> 1) perde opaklığını (0 -> 0,60), kap sınırlarını
 // (kapalı kutu -> ortalı kart), köşe yarıçapını (rozet köşesi -> 32 dp), zemin rengini
-// (`zemin` %50 -> `yuzey2` %95), çerçeveyi, 3×3 mini simgelerin sönmesini (%0..40) ve kart
+// (`zemin` %50, değişmez), çerçeveyi, 3×3 mini simgelerin sönmesini (%0..40) ve kart
 // içeriğinin 0,92 -> 1 ölçekle belirmesini (%30..100) birlikte sürer; sıçrama olmaz.
 package com.shurai.ruby.feature.home.ui
 
@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.shurai.ruby.core.designsystem.theme.RubyTheme
-import com.shurai.ruby.core.designsystem.wallpaper.BackdropCropMath
+import com.shurai.ruby.core.designsystem.wallpaper.drawBackdrop
 import com.shurai.ruby.core.designsystem.wallpaper.LocalBackdrop
 import com.shurai.ruby.core.model.AppEntry
 import com.shurai.ruby.core.model.IconShape
@@ -115,9 +115,19 @@ internal fun FolderContainerTransform(
     val miniSize = (boxSideDp * SAMSUNG_FOLDER_MINI_RATIO).coerceAtLeast(6.dp)
     val miniGap = (boxSideDp * SAMSUNG_FOLDER_GAP_RATIO).coerceAtLeast(1.5.dp)
 
+    // The open card keeps exactly the closed folder's background (user decision 2026-12-14): the
+    // folder only grows, it never changes material. Values match GridFolderIconCell's RubySurface.
+    // Açık kart kapalı klasörün arka planını aynen korur (kullanıcı kararı 2026-12-14): klasör
+    // yalnızca büyür, malzemesi değişmez. Değerler GridFolderIconCell'deki RubySurface ile aynı.
+    // Exception: without a blurred backdrop (blur off, power saver) a 50% card would let the widgets
+    // under it show through, so then it grows into the opaque `yuzey2` card as before.
+    // İstisna: bulanık arka plan yoksa (bulanıklık kapalı, pil tasarrufu) %50 kart altındaki widget'ları
+    // gösterirdi; o durumda eskisi gibi dolu `yuzey2` karta büyür.
     val sourceBg = colors.zemin.copy(alpha = surfaces.effectiveForegroundAlpha(0.50f))
-    val targetBg = colors.yuzey2.copy(alpha = surfaces.effectiveForegroundAlpha(0.95f))
-    val sourceBorder = colors.yazi.copy(alpha = 0.10f)
+    val hasBackdrop = surfaces.backgroundBlurEnabled && backdrop != null &&
+        backdrop.rootWidthPx > 0f && backdrop.rootHeightPx > 0f
+    val targetBg = if (hasBackdrop) sourceBg else colors.yuzey2.copy(alpha = surfaces.effectiveForegroundAlpha(0.95f))
+    val sourceBorder = if (surfaces.layerOutline) surfaces.layerOutlineColor(colors) else colors.yazi.copy(alpha = 0.10f)
     val targetBorder = if (surfaces.layerOutline) surfaces.layerOutlineColor(colors) else colors.kenar.copy(alpha = 0.40f)
     val scrimBase = colors.zemin
     val scrimTargetAlpha = surfaces.effectiveScrimAlpha(0.60f)
@@ -225,27 +235,17 @@ internal fun FolderContainerTransform(
                             targetBorder.copy(alpha = targetBorder.alpha * fc)
                         }
 
-                        if (surfaces.backgroundBlurEnabled && backdrop != null && bg.alpha < 0.995f && backdrop.rootWidthPx > 0f && backdrop.rootHeightPx > 0f) {
-                            val src = BackdropCropMath.computeSourceRect(
-                                surfaceLeftPx = rect.left - backdrop.rootOriginX,
-                                surfaceTopPx = rect.top - backdrop.rootOriginY,
-                                surfaceRightPx = rect.right - backdrop.rootOriginX,
-                                surfaceBottomPx = rect.bottom - backdrop.rootOriginY,
-                                rootWidthPx = backdrop.rootWidthPx,
-                                rootHeightPx = backdrop.rootHeightPx,
-                                bitmapWidth = backdrop.bitmapWidth,
-                                bitmapHeight = backdrop.bitmapHeight,
-                                scrollOffsetRatio = backdrop.scrollOffsetRatio,
-                                scrollScale = backdrop.scrollScale,
-                            )
+                        if (hasBackdrop && backdrop != null && bg.alpha < 0.995f) {
+                            // From a closed folder the blur is already fully visible, so it stays at
+                            // full strength; only a folder with no source rect fades it in.
+                            // Kapalı klasörden açılırken bulanıklık zaten tam görünür, tam kalır;
+                            // kaynağı olmayan açılışta yavaşça belirir.
                             clipPath(path) {
-                                drawImage(
-                                    image = backdrop.image,
-                                    srcOffset = IntOffset(src.left, src.top),
-                                    srcSize = IntSize(src.width, src.height),
-                                    dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
-                                    dstSize = IntSize(rect.width.roundToInt().coerceAtLeast(1), rect.height.roundToInt().coerceAtLeast(1)),
-                                    alpha = fc,
+                                drawBackdrop(
+                                    backdrop = backdrop,
+                                    surfaceLeftInRoot = 0f,
+                                    surfaceTopInRoot = 0f,
+                                    alpha = if (sourceRect != null) 1f else fc,
                                 )
                             }
                         }

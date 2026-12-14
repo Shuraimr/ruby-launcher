@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -352,57 +355,55 @@ fun Modifier.rubyBackdrop(
             bounds = coords.boundsInRoot()
         }
         .drawWithContent {
-            val w = size.width.roundToInt()
-            val h = size.height.roundToInt()
-            if (w > 0 && h > 0 && bounds.width > 0f && bounds.height > 0f) {
-                val src = BackdropCropMath.computeSourceRect(
-                    surfaceLeftPx = bounds.left - backdrop.rootOriginX,
-                    surfaceTopPx = bounds.top - backdrop.rootOriginY,
-                    surfaceRightPx = bounds.right - backdrop.rootOriginX,
-                    surfaceBottomPx = bounds.bottom - backdrop.rootOriginY,
-                    rootWidthPx = backdrop.rootWidthPx,
-                    rootHeightPx = backdrop.rootHeightPx,
-                    bitmapWidth = backdrop.bitmapWidth,
-                    bitmapHeight = backdrop.bitmapHeight,
-                    scrollOffsetRatio = backdrop.scrollOffsetRatio,
-                    scrollScale = backdrop.scrollScale,
-                )
+            if (size.width > 0f && size.height > 0f && bounds.width > 0f && bounds.height > 0f) {
                 val outline = shape.createOutline(size, layoutDirection, this)
+                val draw: DrawScope.() -> Unit = {
+                    drawBackdrop(backdrop, surfaceLeftInRoot = bounds.left, surfaceTopInRoot = bounds.top)
+                }
                 when (outline) {
-                    is Outline.Rectangle -> clipRect {
-                        drawImage(
-                            image = backdrop.image,
-                            srcOffset = IntOffset(src.left, src.top),
-                            srcSize = IntSize(src.width, src.height),
-                            dstOffset = IntOffset.Zero,
-                            dstSize = IntSize(w, h),
-                        )
-                    }
-
-                    is Outline.Rounded -> {
-                        val path = Path().apply { addRoundRect(outline.roundRect) }
-                        clipPath(path) {
-                            drawImage(
-                                image = backdrop.image,
-                                srcOffset = IntOffset(src.left, src.top),
-                                srcSize = IntSize(src.width, src.height),
-                                dstOffset = IntOffset.Zero,
-                                dstSize = IntSize(w, h),
-                            )
-                        }
-                    }
-
-                    is Outline.Generic -> clipPath(outline.path) {
-                        drawImage(
-                            image = backdrop.image,
-                            srcOffset = IntOffset(src.left, src.top),
-                            srcSize = IntSize(src.width, src.height),
-                            dstOffset = IntOffset.Zero,
-                            dstSize = IntSize(w, h),
-                        )
-                    }
+                    is Outline.Rectangle -> clipRect(block = draw)
+                    is Outline.Rounded -> clipPath(Path().apply { addRoundRect(outline.roundRect) }, block = draw)
+                    is Outline.Generic -> clipPath(outline.path, block = draw)
                 }
             }
             drawContent()
         }
+}
+
+/**
+ * Draws the whole blurred backdrop at its exact on-screen place (sub-pixel translate + scale), so the
+ * caller only has to clip it to its shape. Older code cropped an integer rectangle out of the 1/4-size
+ * bitmap and stretched it; while a surface moved (folder opening, page swipe) that crop snapped in
+ * ~4 px steps and the blur visibly jittered.
+ *
+ * Bulanık arka planın tamamını ekrandaki tam yerine (piksel altı kaydırma + ölçek) çizer; çağıran
+ * yalnızca kendi şekline göre keser. Eski kod 1/4 boyutlu bitmap'ten tamsayı bir dikdörtgen kırpıp
+ * esnetiyordu; yüzey hareket ederken (klasör açılışı, sayfa kaydırma) kırpım ~4 px adımlarla sıçrıyor
+ * ve bulanıklık titriyordu.
+ *
+ * @param surfaceLeftInRoot / surfaceTopInRoot the drawing scope's origin in root coordinates.
+ *   Çizim alanının başlangıcının kök koordinatlarındaki yeri.
+ */
+fun DrawScope.drawBackdrop(
+    backdrop: RubyBackdropState,
+    surfaceLeftInRoot: Float,
+    surfaceTopInRoot: Float,
+    alpha: Float = 1f,
+) {
+    if (backdrop.rootWidthPx <= 0f || backdrop.rootHeightPx <= 0f) return
+    val scale = backdrop.scrollScale.coerceAtLeast(1f)
+    // Same transform the wallpaper layer uses: screenU = 0.5 + (bitmapU - 0.5) * scale + offset.
+    // Duvar kâğıdı katmanıyla aynı dönüşüm.
+    val imageLeft = backdrop.rootWidthPx * (0.5f - 0.5f * scale + backdrop.scrollOffsetRatio)
+    val imageTop = backdrop.rootHeightPx * (0.5f - 0.5f * scale)
+    val dx = imageLeft - (surfaceLeftInRoot - backdrop.rootOriginX)
+    val dy = imageTop - (surfaceTopInRoot - backdrop.rootOriginY)
+    val sx = backdrop.rootWidthPx * scale / backdrop.bitmapWidth.coerceAtLeast(1)
+    val sy = backdrop.rootHeightPx * scale / backdrop.bitmapHeight.coerceAtLeast(1)
+    withTransform({
+        translate(dx, dy)
+        scale(sx, sy, pivot = Offset.Zero)
+    }) {
+        drawImage(image = backdrop.image, alpha = alpha)
+    }
 }

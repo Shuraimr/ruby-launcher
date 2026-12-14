@@ -17,6 +17,12 @@ Ertelenen işler buraya. Kodlanınca değil, doğrulanınca tikle.
 - [ ] Telefonda dene: 5 stil, köşe 0 ve %50, arayüz köşesi 0
 - [ ] C için gerçek bulanıklık (Haze? yeni kütüphane, kullanıcıya sor)
 
+## v0.4.12: düzeltmeler (2026-12-14, telefonda doğrulanmadı)
+- [ ] Düzenleme modu yuvarlak düğmelerinde simge ortada
+- [ ] Katman kenarı açıkken ayar grubu köşelerinde kenar kesintisiz
+- [ ] Bulanıklık sayfa kaydırma ve klasör açılışında titremiyor
+- [ ] Bulanıklık açıkken açık klasör, kapalı klasörle aynı zeminde; kapalıyken dolu karta geçiyor
+
 ## v0.4.11: Arayüz stili sayfası (görev 12, 2026-12-14, telefonda doğrulanmadı)
 - [ ] Ayarlar › Arayüz stili açılıyor; canlı önizleme ayarla birlikte değişiyor
 - [ ] Bulanıklık: widget, dock, menü arkasında duvar kâğıdı bulanık; paralaksta hizalı; pil tasarrufunda düz yüzey
